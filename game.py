@@ -1,0 +1,149 @@
+import secrets
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+COLORS = "rbgy"
+TITLES = ["Без звания", "долбаеб", "хуесос", "ебанат", "уебок", "пидормот", "Заслуженный Гондон Уно [ЗГУ]"]
+rng = secrets.SystemRandom()
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def today():
+    return datetime.now(ZoneInfo("Europe/Moscow")).date().isoformat()
+
+
+def lobby():
+    return dict(phase="lobby", players=[], names={}, hands={}, places=[], pending=None,
+                notice="Собираемся за столом", rev=0)
+
+
+def deal(s):
+    cards = [c + v for c in COLORS for v in "0123456789SRD123456789SRD"]
+    cards += ["wC", "wF"] * 4
+    rng.shuffle(cards)
+    first = next(i for i, card in enumerate(cards) if card[1].isdigit())
+    top = cards.pop(first)
+    s.update(phase="game", deck=cards, pile=[top], color=top[0], direction=1,
+             turn=s["players"][0], penalty=0, forced=None, notice="Карты розданы")
+    s["hands"] = {p: [cards.pop() for _ in range(7)] for p in s["players"]}
+
+
+def draw(s, p):
+    if not s["deck"]:
+        s["deck"] = s["pile"][:-1]
+        rng.shuffle(s["deck"])
+        s["pile"] = s["pile"][-1:]
+    if s["deck"]:
+        card = s["deck"].pop()
+        s["hands"][p].append(card)
+        return card
+
+
+def fits(s, card):
+    return card[0] in ("w", s["color"]) or card[1] == s["pile"][-1][1]
+
+
+def advance(s, p, steps):
+    i = s["players"].index(p)
+    for _ in range(steps):
+        while True:
+            i = (i + s["direction"]) % len(s["players"])
+            if s["players"][i] not in s["places"] and s["hands"][s["players"][i]]:
+                break
+    return s["players"][i]
+
+
+def settle(s):
+    pending = s["pending"]
+    if pending and not s["hands"][pending]:
+        s["places"].append(pending)
+    s["pending"] = None
+    if len(s["places"]) == len(s["players"]) - 1:
+        s["places"].extend(p for p in s["players"] if p not in s["places"])
+        s["phase"] = "done"
+        s["day"] = today()
+        return True
+    return False
+
+
+def act(s, p, name, a):
+    op = a["op"]
+    if op == "join":
+        require(s["phase"] == "lobby" and len(s["players"]) < 10, "Стол закрыт")
+        if p not in s["players"]:
+            s["players"].append(p)
+        s["names"][p] = name
+        return
+    require(p in s["players"], "Сначала зайдите за стол")
+    if op == "start":
+        require(s["phase"] == "lobby" and p == s["players"][0] and len(s["players"]) >= 2, "Нужно минимум два игрока и ведущий")
+        deal(s)
+        return
+    require(s["phase"] == "game", "Партия уже завершена")
+    if op == "catch":
+        q = s["pending"]
+        require(q and q != p and p not in s["places"], "Сейчас нельзя поймать игрока")
+        for _ in range(2):
+            draw(s, q)
+        s["pending"] = None
+        s["notice"] = s["names"][q] + " забыл(а) Уно! Штраф — две карты."
+        return
+    require(p == s["turn"], "Сейчас ход другого игрока")
+    if op == "confirm":
+        require(s["pending"] and len(s["places"]) == len(s["players"]) - 2
+                and not s["hands"][s["pending"]], "Партия ещё идёт")
+        settle(s)
+        return
+    require(op in ("play", "draw"), "Неизвестный ход")
+    if settle(s):
+        return
+    hand = s["hands"][p]
+    if op == "draw":
+        if s["penalty"]:
+            for _ in range(s["penalty"]):
+                draw(s, p)
+            s["penalty"] = 0
+        else:
+            require(not any(fits(s, c) for c in hand), "У вас есть подходящая карта")
+            while (card := draw(s, p)):
+                if fits(s, card):
+                    s["forced"] = card
+                    s["notice"] = "Добор окончен. Сыграйте взятую карту."
+                    return
+        s["turn"] = advance(s, p, 1)
+        s["notice"] = s["names"][p] + " завершил(а) добор"
+        return
+    cards = a.get("cards")
+    require(isinstance(cards, list) and 0 < len(cards) <= len(hand), "Выберите карты")
+    for c in cards:
+        require(c in hand and c[1] == cards[0][1], "Проверьте выбранные карты")
+        hand.remove(c)
+    first = cards[0]
+    required = {2: "D", 4: "F"}.get(s["penalty"])
+    require(first[1] == required if required else fits(s, first), "Первая карта не подходит")
+    require(not s["forced"] or s["forced"] == first, "Начните со взятой карты")
+    color = a.get("color") if first[0] == "w" else cards[-1][0]
+    require(color in list(COLORS), "Выберите цвет")
+    s["pile"].extend(cards)
+    s.update(color=color, forced=None, penalty={"D": 2, "F": 4}.get(first[1], 0))
+    missing = (len(hand) == 1 or (not hand and len(cards) > 1)) and not a.get("uno")
+    if missing:
+        s["pending"] = p
+    elif not hand:
+        s["places"].append(p)
+        if settle(s):
+            return
+    steps = 1
+    if first[1] == "S":
+        steps += len(cards)
+    if first[1] == "R":
+        if len(cards) % 2:
+            s["direction"] *= -1
+        if len(s["players"]) - len(s["places"]) == 2:
+            steps += len(cards)
+    s["turn"] = advance(s, p, steps)
+    s["notice"] = s["names"][p] + (" объявляет Уно!" if a.get("uno") else " играет") + " · карт: " + str(len(cards))

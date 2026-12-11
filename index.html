@@ -1,0 +1,46 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Уно · стол группы</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f6faf1;background:#0a2723;font:16px/1.45 system-ui,sans-serif}main{max-width:680px;margin:auto;padding:20px 16px 48px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}h1{font-size:38px;letter-spacing:-.07em;margin:0}h2{font-size:19px;margin:12px 0}section,details{margin-top:16px;padding:16px;border:1px solid #45655b;border-radius:20px;background:#10392f}button,select{font:inherit;border:0;border-radius:12px;padding:10px 14px;color:#10271e;background:#d7ff88;cursor:pointer}button:disabled{opacity:.5}#table{padding:18px;text-align:center;background:radial-gradient(ellipse,#26684e,#113d32);border-radius:16px}#hand{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.card{width:64px;height:91px;display:inline-grid;place-content:center;position:relative;text-align:center;border:3px solid #fff9e3;border-radius:10px;color:white;font-size:23px;font-weight:900;box-shadow:0 3px 4px #071a1740}.card small{font-size:10px}.r{background:#a62d40}.b{background:#2559ac}.g{background:#216e4e}.y{background:#e8bc4e;color:#29230e}.w{background:#282738}.sel{outline:3px solid #d7ff88;transform:translateY(-4px)}sup{position:absolute;top:0;right:4px;font-size:13px}p{margin:8px 0}label{display:inline-block;margin:8px 0}summary{cursor:pointer;font-weight:bold}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:7px 3px;border-bottom:1px solid #45655b;overflow-wrap:anywhere}#err{color:#ffd891}#actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}#players{color:#d2e8d8}select{background:#eff6e7}
+</style><main><header><h1>Уно</h1><span id="phase">Стол группы</span></header><p id="err" role="status"></p><section><p id="players"></p><div id="table"></div><p id="msg"></p><div id="hand"></div><div id="options" hidden><label><input id="uno" type="checkbox"> Объявить «Уно!»</label> <select id="color" aria-label="Следующий цвет" hidden><option value="r">Красный</option><option value="b">Синий</option><option value="g">Зелёный</option><option value="y">Жёлтый</option></select></div><div id="actions"></div></section><details><summary>Таблица группы</summary><div id="scores"></div></details></main>
+<script>
+const $=id=>document.getElementById(id), tg=window.Telegram?.WebApp;
+const colors={r:'Красный',b:'Синий',g:'Зелёный',y:'Жёлтый',w:'Дикая'}, symbols={S:'⊘',R:'⇄',D:'+2',F:'+4',C:'◈'};
+let s, selected=[], busy=false;
+function el(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
+function card(code){const e=el('button',symbols[code[1]]||code[1]);e.className='card '+code[0];e.append(el('small',colors[code[0]]));return e}
+function button(label,op,data){const e=el('button',label);e.onclick=()=>sync(op,data?.()||{});$('actions').append(e)}
+function render(){
+ const game=s.phase==='game', mine=s.turn===s.me, joined=s.players.includes(s.me);
+ $('phase').textContent={lobby:'Сбор игроков',game:'Партия',done:'Итоги партии'}[s.phase];
+ $('players').textContent=s.players.map(p=>s.names[p]+(p===s.me?' (вы)':'')+(game?' · '+(s.places.includes(p)?'место '+(s.places.indexOf(p)+1):s.counts[p]+' карт'):'')).join('   /   ');
+ for(const id of ['table','hand','actions','scores']) $(id).replaceChildren();
+ $('options').hidden=!(game&&mine);$('color').hidden=!selected.length||s.hand[selected[0]][0]!=='w';
+ $('msg').textContent=game?s.notice:'';
+ if(s.phase==='lobby'){
+ $('table').append(el('h2','За столом '+s.players.length+' из 10'));
+ if(!joined)button('Занять место','join');
+ if(s.players[0]===s.me&&s.players.length>=2)button('Раздать карты','start');
+ if(joined&&s.players.length<2)$('msg').textContent='Ждём ещё одного игрока. Откройте тот же стол из группы.';
+ }
+ if(game){
+ const top=card(s.top);top.disabled=true;$('table').append(top,el('p',colors[s.color]+' · '+(mine?'Ваш ход':'Ходит '+s.names[s.turn])+(s.penalty?' · штраф +'+s.penalty:'')));
+ if(s.forced)$('msg').textContent+=' Взята: '+colors[s.forced[0]]+' '+(symbols[s.forced[1]]||s.forced[1]);
+ s.hand.forEach((v,i)=>{const e=card(v);e.disabled=!mine;const j=selected.indexOf(i);if(j>=0){e.classList.add('sel');e.append(el('sup',String(j+1)))}e.onclick=()=>{if(j>=0)selected.splice(j,1);else selected.push(i);render()};$('hand').append(e)});
+ if(s.pending&&s.pending!==s.me&&joined&&!s.places.includes(s.me))button('Поймать: '+s.names[s.pending],'catch');
+ if(mine){
+ const last=s.pending&&s.counts[s.pending]===0&&s.places.length===s.players.length-2;
+ if(last)button('Принять выход и завершить','confirm');
+ else{if(selected.length)button('Сыграть · '+selected.length,'play',()=>({cards:selected.map(i=>s.hand[i]),color:$('color').value,uno:$('uno').checked}));button(s.penalty?'Взять штраф +'+s.penalty:'Добрать карту','draw')}
+ }}
+ if(s.phase==='done'){ $('table').append(el('h2','Победа · '+s.names[s.places[0]]));s.places.forEach((p,i)=>$('table').append(el('p',(i+1)+'. '+s.names[p]+' · '+(s.places.length-i-1)+' очк.')));if(joined)button('Новая партия','again')}
+ const t=el('table',''),head=t.insertRow();for(const h of ['Игрок','Победы','Очки','Звание сегодня'])head.append(el('th',h));for(const r of s.scores){const row=t.insertRow();for(const v of [r.name,r.wins,r.points,r.title+' ('+r.losses+')'])row.append(el('td',v))}$('scores').append(s.scores.length?t:el('p','Пока нет завершённых партий.'));
+}
+async function sync(op='view',data={}){
+ if(busy)return;busy=true;
+ try{const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:tg.initData,rev:s?.rev,op,...data})});const next=await res.json();if(next.error)throw Error(next.error);
+ if(!s||s.rev!==next.rev){selected=[];$('uno').checked=false;$('err').textContent=''}s=next;render();
+ }catch(e){$('err').textContent=e.message}finally{busy=false}
+}
+if(tg?.initData){tg.ready();tg.expand();sync();setInterval(()=>{if(!document.hidden)sync()},1500)}else{$('table').textContent='Откройте Telegram, отправьте /uno в группе и нажмите «Открыть стол».'}
+</script></html>
