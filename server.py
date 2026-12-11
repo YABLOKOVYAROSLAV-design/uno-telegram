@@ -11,6 +11,7 @@ from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qsl
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from game import TITLES, act, lobby, require, today
@@ -114,8 +115,13 @@ class Handler(BaseHTTPRequestHandler):
 
 def telegram(method, data):
     request = Request("https://api.telegram.org/bot"+TOKEN+"/"+method,json.dumps(data).encode(),{"Content-Type":"application/json"})
-    with urlopen(request,timeout=40) as response:
-        return json.load(response)["result"]
+    try:
+        with urlopen(request,timeout=40) as response:
+            return json.load(response)["result"]
+    except Exception as error:
+        status = f"HTTP {error.code}" if isinstance(error, HTTPError) else type(error).__name__
+        print(f"Telegram {method}: {status}", flush=True)
+        raise
 
 
 def poll():
@@ -123,6 +129,7 @@ def poll():
     while True:
         try:
             username=telegram("getMe",{})["username"]
+            print(f"Telegram connected: @{username}", flush=True)
             break
         except Exception:
             time.sleep(5)
@@ -147,7 +154,8 @@ def poll():
                                 msg.update(text="Уно · стол вашей группы",reply_markup={"inline_keyboard":[[{"text":"Открыть стол","url":f"https://t.me/{username}?startapp={key}"}]]})
                     telegram("sendMessage",msg)
                 offset=u["update_id"]+1
-        except Exception:
+        except Exception as error:
+            print(f"Telegram polling: {type(error).__name__}", flush=True)
             time.sleep(3)
 
 
