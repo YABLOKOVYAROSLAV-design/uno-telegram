@@ -14,7 +14,7 @@ from urllib.parse import parse_qsl
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from game import TITLES, act, lobby, require, today
+from game import TITLES, act, deal, lobby, require, today
 
 TOKEN = os.environ.get("BOT_TOKEN", "")
 DB = os.environ.get("DB_PATH", "uno.sqlite")
@@ -28,6 +28,7 @@ def connect():
 def setup():
     with closing(connect()) as db, db:
         db.executescript("""
+        CREATE TABLE IF NOT EXISTS results(id INTEGER PRIMARY KEY, chat INTEGER, room TEXT, rev INTEGER, body TEXT, retry REAL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS rooms(key TEXT PRIMARY KEY, chat INTEGER UNIQUE, state TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS scores(chat INTEGER, uid TEXT, name TEXT, wins INTEGER, points INTEGER,
             day TEXT, losses INTEGER, PRIMARY KEY(chat,uid));
@@ -51,6 +52,58 @@ def record(db, chat, s):
             name=excluded.name,wins=wins+excluded.wins,points=points+excluded.points,
             losses=(CASE WHEN day=excluded.day THEN losses ELSE 0 END)+excluded.losses,day=excluded.day""",
             (chat,p,s["names"][p],int(i==0),len(s["places"])-i-1,s["day"],int(i==len(s["places"])-1)))
+
+
+def queue_result(db, chat, key, s):
+    places = s["places"]
+    lines = ["🏁 Итоги партии"]
+    for i, player in enumerate(places, 1):
+        lines.append(f'{i}. {s["names"][player]} · {len(places)-i} очк.')
+    loser = places[-1]
+    losses = db.execute("SELECT losses FROM scores WHERE chat=? AND uid=?", (chat, loser)).fetchone()[0]
+    if 1 <= losses < len(TITLES):
+        lines.append(f'Новое звание · {s["names"][loser]} — {TITLES[losses]}')
+    db.execute("INSERT INTO results(chat,room,rev,body) VALUES(?,?,?,?)",
+               (chat, key, s["rev"]+1, "\n".join(lines)))
+
+
+def publish_results(username):
+    while True:
+        try:
+            with closing(connect()) as db, db:
+                row = db.execute("SELECT id,chat,room,rev,body FROM results WHERE retry<=? ORDER BY id LIMIT 1", (time.time(),)).fetchone()
+                if row:
+                    rid, chat, key, rev, body = row
+                    db.execute("UPDATE results SET retry=? WHERE id=?", (time.time()+60,rid))
+                    db.commit()
+                    keyboard = [[{"text":"Реванш тем же составом","callback_data":f"rematch:{rev}"}],
+                                [{"text":"Открыть стол","url":f"https://t.me/{username}?startapp={key}"}]]
+                    telegram("sendMessage", {"chat_id":chat,"text":body,"reply_markup":{"inline_keyboard":keyboard}})
+                    db.execute("DELETE FROM results WHERE id=?", (rid,))
+        except Exception as error:
+            print("Result delivery:", type(error).__name__, flush=True)
+        time.sleep(2)
+
+
+def rematch(callback):
+    message = callback.get("message", {})
+    chat = message.get("chat", {}).get("id")
+    player = str(callback["from"]["id"])
+    with closing(connect()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT state FROM rooms WHERE chat=?", (chat,)).fetchone()
+        if not row:
+            return "Стол не найден"
+        past = json.loads(row[0])
+        if player not in past["players"]:
+            return "Реванш доступен участникам партии"
+        if past["phase"] != "done" or callback.get("data") != f'rematch:{past["rev"]}':
+            return "Этот реванш уже недоступен. Откройте стол."
+        new = lobby()
+        new.update(players=past["players"], names=past["names"], rev=past["rev"]+1)
+        deal(new)
+        db.execute("UPDATE rooms SET state=? WHERE chat=?", (json.dumps(new),chat))
+    return "Карты розданы! Нажмите «Открыть стол» под итогами."
 
 
 def scores(db, chat):
@@ -78,9 +131,15 @@ def api(a):
                 act(s,p,name,a)
                 if s["phase"] == "done":
                     record(db,chat,s)
+                    queue_result(db,chat,key,s)
             s["rev"] = rev + 1
             db.execute("UPDATE rooms SET state=? WHERE key=?", (json.dumps(s),key))
-        view = {k:v for k,v in s.items() if k not in ("hands","deck","pile","forced")}
+        view = {k:v for k,v in s.items() if k not in ("hands","deck","pile","forced","pending","expelled")}
+        pending = s["pending"]
+        view["confirmEnd"] = bool(pending and not s["hands"][pending] and len(s["places"]) == len(s["players"])-2)
+        view["excluded"] = p in s.get("expelled", [])
+        if s["phase"] == "game" and p in s["places"]:
+            view["visibleHands"] = {q:h for q,h in s["hands"].items() if q not in s["places"]}
         view.update(me=p,hand=s["hands"].get(p,[]),counts={q:len(h) for q,h in s["hands"].items()},
                     top=s.get("pile",[None])[-1],forced=s.get("forced") if p==s.get("turn") else None,
                     scores=scores(db,chat))
@@ -129,13 +188,20 @@ def poll():
     while True:
         try:
             username=telegram("getMe",{})["username"]
-            print(f"Telegram connected: @{username}", flush=True)
+            print(f"Telegram connected: @{username}",flush=True)
+            threading.Thread(target=publish_results,args=(username,),daemon=True).start()
             break
         except Exception:
             time.sleep(5)
     while True:
         try:
-            for u in telegram("getUpdates",{"offset":offset,"timeout":25,"allowed_updates":["message"]}):
+            for u in telegram("getUpdates",{"offset":offset,"timeout":25,"allowed_updates":["message","callback_query"]}):
+                if "callback_query" in u:
+                    cb = u["callback_query"]
+                    answer = rematch(cb)
+                    offset = u["update_id"]+1
+                    telegram("answerCallbackQuery", {"callback_query_id":cb["id"],"text":answer,"show_alert":True})
+                    continue
                 m=u.get("message",{})
                 match=re.match(r"^/(uno|score|start)(?:@(\w+))?(?:\s|$)",m.get("text",""),re.I)
                 if match and (not match[2] or match[2].lower()==username.lower()):
@@ -154,8 +220,7 @@ def poll():
                                 msg.update(text="Уно · стол вашей группы",reply_markup={"inline_keyboard":[[{"text":"Открыть стол","url":f"https://t.me/{username}?startapp={key}"}]]})
                     telegram("sendMessage",msg)
                 offset=u["update_id"]+1
-        except Exception as error:
-            print(f"Telegram polling: {type(error).__name__}", flush=True)
+        except Exception:
             time.sleep(3)
 
 

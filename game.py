@@ -74,11 +74,20 @@ def act(s, p, name, a):
     op = a["op"]
     if op == "join":
         require(s["phase"] == "lobby" and len(s["players"]) < 10, "Стол закрыт")
+        require(p not in s.get("expelled", []), "Ведущий исключил вас из этого лобби")
         if p not in s["players"]:
             s["players"].append(p)
         s["names"][p] = name
         return
     require(p in s["players"], "Сначала зайдите за стол")
+    if op == "kick":
+        target = a.get("target")
+        require(s["phase"] == "lobby" and p == s["players"][0], "Только ведущий может исключать из лобби")
+        require(target in s["players"] and target != p, "Выберите другого участника")
+        s["players"].remove(target)
+        s["names"].pop(target)
+        s.setdefault("expelled", []).append(target)
+        return
     if op == "start":
         require(s["phase"] == "lobby" and p == s["players"][0] and len(s["players"]) >= 2, "Нужно минимум два игрока и ведущий")
         deal(s)
@@ -86,7 +95,7 @@ def act(s, p, name, a):
     require(s["phase"] == "game", "Партия уже завершена")
     if op == "catch":
         q = s["pending"]
-        require(q and q != p and p not in s["places"], "Сейчас нельзя поймать игрока")
+        require(q and q != p and p not in s["places"], "Все объявили Уно вовремя")
         for _ in range(2):
             draw(s, q)
         s["pending"] = None
@@ -104,19 +113,28 @@ def act(s, p, name, a):
     hand = s["hands"][p]
     if op == "draw":
         if s["penalty"]:
-            for _ in range(s["penalty"]):
-                draw(s, p)
+            card = draw(s, p)
+            remaining = s.get("remaining", s["penalty"]) - 1
+            if card and remaining and (s["deck"] or len(s["pile"]) > 1):
+                s["remaining"] = remaining
+                s["notice"] = f"Штрафной добор: осталось {remaining}"
+                return
+            s.pop("remaining", None)
             s["penalty"] = 0
         else:
             require(not any(fits(s, c) for c in hand), "У вас есть подходящая карта")
-            while (card := draw(s, p)):
-                if fits(s, card):
-                    s["forced"] = card
-                    s["notice"] = "Добор окончен. Сыграйте взятую карту."
-                    return
+            card = draw(s, p)
+            if card and fits(s, card):
+                s["forced"] = card
+                s["notice"] = "Сыграйте взятую карту."
+                return
+            if card and (s["deck"] or len(s["pile"]) > 1):
+                s["notice"] = "Карта не подошла. Возьмите ещё одну."
+                return
         s["turn"] = advance(s, p, 1)
         s["notice"] = s["names"][p] + " завершил(а) добор"
         return
+    require("remaining" not in s, "Закончите штрафной добор")
     cards = a.get("cards")
     require(isinstance(cards, list) and 0 < len(cards) <= len(hand), "Выберите карты")
     for c in cards:
