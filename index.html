@@ -83,6 +83,9 @@ function render(){
  if(s.phase==='lobby'){
  $('table').append(el('h2','За столом '+s.players.length+' из 10'));
  if(s.players[0]===s.me){for(const id of s.players.slice(1)){const kick=el('button','Исключить · '+s.names[id]);kick.className='kick';kick.onclick=()=>{if(confirm('Исключить '+s.names[id]+' из этого лобби?'))sync('kick',{target:id})};$('table').append(kick)}}
+ for(const player of s.removedPlayers||[]){
+  button('Вернуть за стол · '+player.name,'restore',()=>({target:player.id}));
+ }
  if(s.excluded)$('msg').textContent='Ведущий исключил вас из этого лобби';
  if(!joined&&!s.excluded)button('Занять место','join');
  if(s.players[0]===s.me&&s.players.length>=2)button('Раздать карты','start');
@@ -107,7 +110,16 @@ function render(){
  if(last)button('Принять выход и завершить','confirm');
  else{if(selected.length)button(playLabel(),'play',()=>({cards:selected.map(i=>s.hand[i]),color:$('color').value,uno:declared}));if(s.penalty||!s.hand.some(canStart))button(s.penalty?'Взять 1 · осталось '+(s.remaining??s.penalty):'Взять 1 карту','draw')}
  }}
- if(s.phase==='done'){ $('table').append(el('h2','Победа · '+s.names[s.places[0]]));s.places.forEach((p,i)=>$('table').append(el('p',(i+1)+'. '+s.names[p]+' · '+(s.places.length-i-1)+' очк.')));if(joined)button('Новая партия','again')}
+ if(s.phase==='done'){ $('table').append(el('h2','Победа · '+s.names[s.places[0]]));s.places.forEach((p,i)=>$('table').append(el('p',(i+1)+'. '+s.names[p]+' · '+(s.places.length-i-1)+' очк.')));if(joined&&s.players[0]!==s.me)button('Новая партия','again')}
+ if(s.players[0]===s.me){
+  const reset=el('button','Создать лобби заново');
+  reset.className='kick';
+  reset.onclick=()=>{
+   const prompt=game?'Прервать текущую партию без начисления очков и собрать новое лобби?':'Начать сбор заново? За столом останетесь только вы.';
+   if(window.confirm(prompt))sync('reset_lobby');
+  };
+  $('actions').append(reset);
+ }
  const t=el('table',''),head=t.insertRow();for(const h of ['Игрок','Победы','Очки','Звание сегодня'])head.append(el('th',h));for(const r of s.scores){const row=t.insertRow();for(const v of [r.name,r.wins,r.points,r.title+' ('+r.losses+')'])row.append(el('td',v))}$('scores').append(s.scores.length?t:el('p','Пока нет завершённых партий.'));
 }
 async function sync(op='view',data={}){

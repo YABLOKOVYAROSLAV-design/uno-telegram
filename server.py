@@ -134,9 +134,12 @@ def api(a):
                     queue_result(db,chat,key,s)
             s["rev"] = rev + 1
             db.execute("UPDATE rooms SET state=? WHERE key=?", (json.dumps(s),key))
-        view = {k:v for k,v in s.items() if k not in ("hands","deck","pile","forced","pending","expelled")}
+        view = {k:v for k,v in s.items() if k not in ("hands","deck","pile","forced","pending","expelled","expelled_names")}
         pending = s["pending"]
         view["confirmEnd"] = bool(pending and not s["hands"][pending] and len(s["places"]) == len(s["players"])-2)
+        if s["phase"] == "lobby" and s["players"][:1] == [p]:
+            view["removedPlayers"] = [{"id": uid, "name": s.get("expelled_names", {}).get(uid, f"Игрок {uid}")}
+                                      for uid in s.get("expelled", [])]
         view["excluded"] = p in s.get("expelled", [])
         if s["phase"] == "game" and p in s["places"]:
             view["visibleHands"] = {q:h for q,h in s["hands"].items() if q not in s["places"]}

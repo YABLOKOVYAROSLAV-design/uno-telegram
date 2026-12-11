@@ -80,12 +80,28 @@ def act(s, p, name, a):
         s["names"][p] = name
         return
     require(p in s["players"], "Сначала зайдите за стол")
+    if op == "reset_lobby":
+        require(p == s["players"][0], "Только ведущий может пересоздать лобби")
+        revision = s["rev"]
+        s.clear()
+        s.update(lobby(), rev=revision)
+        act(s, p, name, {"op":"join"})
+        return
+    if op == "restore":
+        require(s["phase"] == "lobby" and p == s["players"][0], "Вернуть игрока может только ведущий в лобби")
+        target = a.get("target")
+        require(target in s.get("expelled", []), "Игрок уже вернулся или лобби изменилось")
+        require(len(s["players"]) < 10, "За столом нет свободных мест")
+        s["expelled"].remove(target)
+        s["players"].append(target)
+        s["names"][target] = s.get("expelled_names", {}).pop(target, f"Игрок {target}")
+        return
     if op == "kick":
         target = a.get("target")
         require(s["phase"] == "lobby" and p == s["players"][0], "Только ведущий может исключать из лобби")
         require(target in s["players"] and target != p, "Выберите другого участника")
         s["players"].remove(target)
-        s["names"].pop(target)
+        s.setdefault("expelled_names", {})[target] = s["names"].pop(target)
         s.setdefault("expelled", []).append(target)
         return
     if op == "start":
