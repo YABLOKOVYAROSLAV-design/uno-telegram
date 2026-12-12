@@ -29,6 +29,8 @@ def connect():
 def setup():
     with closing(connect()) as db, db:
         db.executescript("""
+        CREATE TABLE IF NOT EXISTS highlights(chat INTEGER,day TEXT,n INTEGER,play TEXT,PRIMARY KEY(chat,day));
+        CREATE TABLE IF NOT EXISTS nightly(chat INTEGER,day TEXT,n INTEGER,PRIMARY KEY(chat,day));
         CREATE TABLE IF NOT EXISTS rounds(chat INTEGER,rev INTEGER,uid TEXT,day TEXT,points INTEGER,win INTEGER,losses INTEGER,PRIMARY KEY(chat,rev,uid));
         CREATE TABLE IF NOT EXISTS bigplays(chat INTEGER,uid TEXT,n INTEGER,PRIMARY KEY(chat,uid));
         CREATE TABLE IF NOT EXISTS peaks(chat INTEGER,uid TEXT,n INTEGER,PRIMARY KEY(chat,uid));
@@ -168,13 +170,102 @@ def wake(chat, name):
         raise ValueError("Telegram не подтвердил отправку напоминания") from None
 
 
+def versus(db, chat, user, opponent):
+    if not opponent or opponent == user:
+        return "Ответьте командой /versus на сообщение соперника."
+    total, ahead = db.execute("""SELECT count(*),sum(a.points>b.points) FROM rounds a JOIN rounds b
+        ON a.chat=b.chat AND a.rev=b.rev WHERE a.chat=? AND a.uid=? AND b.uid=?""",(chat,user,opponent)).fetchone()
+    if not total:
+        return "Пока нет записанных совместных партий."
+    return f"Совместных партий: {total}. Вы вышли раньше в {ahead}, соперник — в {total-ahead}."
+
+
+def eveningcard(db,chat,group):
+    from PIL import Image, ImageDraw, ImageFont, ImageOps
+    from io import BytesIO
+    day=today()
+    rows=db.execute("""SELECT r.uid,s.name,sum(r.points),sum(r.win),max(r.losses) FROM rounds r JOIN scores s
+         ON r.chat=s.chat AND r.uid=s.uid WHERE r.chat=? AND r.day=? GROUP BY r.uid ORDER BY 3 DESC,4 DESC,2""",(chat,day)).fetchall()
+    if not rows:
+        return False
+    champion,name,points,wins,_=rows[0]
+    leaders=[r[1] for r in rows if r[2:4]==(points,wins)]
+    maximum=db.execute("SELECT max(n) FROM nightly WHERE chat=? AND day=?",(chat,day)).fetchone()[0]
+    im=Image.new("RGB",(900,560),"#17171c")
+    draw=ImageDraw.Draw(im)
+    def line(x,y,value,size,color="ivory"):
+        font=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",size)
+        text=str(value)
+        while len(text)>1 and draw.textlength(text,font=font)>855-x:
+            text=text[:-2]+"…"
+        draw.text((x,y),text,font=font,fill=color)
+    for i,c in enumerate(["#ed3951","#ffce43","#4089ff","#33bc79"]):
+        draw.rectangle((225*i,0,225*(i+1),14),fill=c)
+    line(40,40,group,30);line(40,95,"КЛУБНЫЙ БИЛЕТ   /   "+day,22,"#ffcf53")
+    draw.ellipse((45,174,185,314),fill="#593757");line(88,209,name[0],52)
+    try:
+        photos=telegram("getUserProfilePhotos",{"user_id":champion,"limit":1})["photos"]
+        if photos:
+            file=telegram("getFile",{"file_id":photos[0][0]["file_id"]})
+            with urlopen("https://api.telegram.org/file/bot"+TOKEN+"/"+file["file_path"],timeout=5) as response:
+                pic=ImageOps.fit(Image.open(BytesIO(response.read(2_000_000))).convert("RGB"),(140,140))
+            mask=Image.new("L",pic.size);ImageDraw.Draw(mask).ellipse((0,0,139,139),fill=255);im.paste(pic,(45,174),mask)
+    except Exception:
+        pass
+    line(215,178,"Лидеры вечера" if len(leaders)>1 else "Игрок вечера",24)
+    line(215,225,", ".join(leaders),40);line(215,293,f"Очков: {points}   Побед: {wins}",23)
+    line(40,367,f"Партий: {sum(r[3] for r in rows)}    •    Макс. сброс: {maximum or '—'}",27)
+    peak=max(rows,key=lambda r:r[4])
+    if peak[4]:
+        draw.rounded_rectangle((36,435,864,527),16,fill="#09090b",outline="#dcb758",width=3)
+        line(55,450,TITLES[min(6,peak[4])]+" · "+peak[1],23,"#ffdb72")
+        if peak[4]>=6:line(55,487,"●   ●   ●   ●   ●   ●",19,"#ffdb72")
+    highlight=db.execute("SELECT play FROM highlights WHERE chat=? AND day=?",(chat,day)).fetchone()
+    if highlight:
+        play=json.loads(highlight[0])
+        symbol={"D":"+2","F":"+4","R":"разворот","C":"смена цвета","S":"пропуск"}.get(play["cards"][0][1],play["cards"][0][1])
+        line(40,405,f'Ход вечера · {play["name"]} · {len(play["cards"])} × {symbol}',19,"#ffd456")
+    output=BytesIO();im.save(output,format="PNG")
+    boundary=secrets.token_hex(16)
+    payload=(f'--{boundary}\r\nContent-Disposition: form-data; name="chat_id"\r\n\r\n{chat}\r\n'
+             f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; filename="club.png"\r\nContent-Type: image/png\r\n\r\n').encode()+output.getvalue()+f'\r\n--{boundary}--\r\n'.encode()
+    req=Request("https://api.telegram.org/bot"+TOKEN+"/sendPhoto",payload,{"Content-Type":"multipart/form-data; boundary="+boundary})
+    with urlopen(req,timeout=30) as res:
+        return bool(json.load(res)["ok"])
+
+
 def transition(s,p,name,a,db,chat):
     op = a["op"]
     old_phase = s["phase"]
     old_turn = s.get("turn")
     old_penalty = s.get("penalty")
+    pending=s.get("pending")
+    old_direction=s.get("direction",1)
+    if op=="catch" and not pending and s.get("missedUno"):
+        raise ValueError("Следующий ход уже начался")
     amount = len(s["hands"].get(p,[]))
     waiting = s.get("waiting",{})
+    if op in ("leave","handover"):
+        require(old_phase=="lobby" and p in s["players"],"Доступно участникам лобби")
+        if op=="leave":
+            s["players"].remove(p)
+            s["names"].pop(p)
+        else:
+            target=a.get("target")
+            require(s["players"][0]==p and target in s["players"] and target!=p,"Выберите нового ведущего")
+            s["players"].remove(target)
+            s["players"].insert(0,target)
+        return
+    if op=="pause":
+        require(old_phase=="game" and s["players"][0]==p,"Пауза доступна ведущему")
+        now=time.time()
+        if s.get("paused"):
+            s["turnSince"]+=now-s.pop("paused")
+        else:
+            s["paused"]=now
+        return
+    if s.get("paused") and op in ("play","draw","confirm","catch","remind"):
+        raise ValueError("Игра на паузе")
     if op in ("watch","queue"):
         require(old_phase=="game" and p not in s["players"] and p not in s.get("expelled",[]),"Только для зрителей")
         viewers = s.setdefault("viewers",{})
@@ -208,6 +299,7 @@ def transition(s,p,name,a,db,chat):
         cards=a["cards"]
         db.execute("""INSERT INTO bigplays VALUES(?,?,?) ON CONFLICT(chat,uid)
                    DO UPDATE SET n=MAX(n,excluded.n)""",(chat,p,len(cards)))
+        db.execute("INSERT INTO nightly VALUES(?,?,?) ON CONFLICT(chat,day) DO UPDATE SET n=MAX(n,excluded.n)",(chat,today(),len(cards)))
         action = ("переводит +" + str(old_penalty)) if old_penalty else f"сбрасывает карт: {len(cards)}"
         text=f"{name} {action}"
         if cards[0][1]=="S": text+=f" · пропусков: {len(cards)}"
@@ -215,9 +307,34 @@ def transition(s,p,name,a,db,chat):
         cards=[]
         text=s["notice"]
         if op=="draw": text=name+" берёт карту"
+    if s.get("turn") and s["phase"]=="game":
+        text+=" → ходит "+s["names"][s["turn"]]
+    if op in ("play","draw","confirm"):
+        s["missedUno"]=bool(pending)
+    event=dict(id=s["rev"]+1,op=op,p=p,text=text,cards=cards,
+               uno=bool(cards and a.get("uno")),color=s.get("color"),at=time.time())
+    if cards:
+        event.update(name=name,direction=s.get("direction",1),turned=old_direction!=s.get("direction",1))
+        if cards[0][1]=="S":
+            active=[q for q in s["players"] if s["hands"][q]]
+            idx=s["players"].index(p)
+            event["skips"]=[]
+            for _ in cards:
+                if not active: break
+                while True:
+                    idx=(idx+s["direction"])%len(s["players"])
+                    if s["players"][idx] in active: break
+                event["skips"].append(s["players"][idx])
+        db.execute("""INSERT INTO highlights VALUES(?,?,?,?) ON CONFLICT(chat,day) DO UPDATE SET
+            n=excluded.n,play=excluded.play WHERE excluded.n>highlights.n""",
+            (chat,today(),len(cards),json.dumps(event)))
+    if op=="draw" and len(s["hands"][p])>amount:
+        event["drawn"]=s["hands"][p][-1]
+        event["slot"]=len(s["hands"][p])-1
+    if op=="catch":
+        event["caught"]=pending
     events=s.setdefault("events",[])
-    events.append(dict(id=s["rev"]+1,op=op,p=p,text=text,cards=cards,
-                       uno=bool(cards and a.get("uno")),color=s.get("color")))
+    events.append(event)
     s["events"]=events[-32:]
     if old_turn!=s.get("turn") or op in ("start","play") or (op=="draw" and old_penalty and not s.get("penalty")):
         s["turnSince"]=time.time()
@@ -246,6 +363,10 @@ def api(a):
             s["rev"] = rev + 1
             db.execute("UPDATE rooms SET state=? WHERE key=?", (json.dumps(s),key))
         view = {k:v for k,v in s.items() if k not in ("hands","deck","pile","forced","pending","expelled","expelled_names","viewers","waiting")}
+        view["events"]=[{k:v for k,v in e.items() if k not in ("drawn","slot") or e["p"]==p} for e in s.get("events",[])]
+        if s["phase"]=="done":
+            highlight=db.execute("SELECT play FROM highlights WHERE chat=? AND day=?",(chat,s.get("day",today()))).fetchone()
+            if highlight: view["highlight"]=json.loads(highlight[0])
         pending = s["pending"]
         view["confirmEnd"] = bool(pending and not s["hands"][pending] and len(s["places"]) == len(s["players"])-2)
         if s["phase"] == "lobby" and s["players"][:1] == [p]:
@@ -328,7 +449,7 @@ def poll():
                     telegram("answerCallbackQuery", {"callback_query_id":cb["id"],"text":answer,"show_alert":True})
                     continue
                 m=u.get("message",{})
-                match=re.match(r"^/(uno|score|start|today|yesterday|me)(?:@(\w+))?(?:\s|$)",m.get("text",""),re.I)
+                match=re.match(r"^/(uno|score|start|today|yesterday|me|versus|eveningcard)(?:@(\w+))?(?:\s|$)",m.get("text",""),re.I)
                 if match and (not match[2] or match[2].lower()==username.lower()):
                     chat=m["chat"]["id"]
                     msg={"chat_id":chat}
@@ -338,7 +459,16 @@ def poll():
                         with closing(connect()) as db, db:
                             db.execute("INSERT OR IGNORE INTO rooms VALUES(?,?,?)",(secrets.token_urlsafe(20),chat,json.dumps(lobby())))
                             key=db.execute("SELECT key FROM rooms WHERE chat=?",(chat,)).fetchone()[0]
-                            if match[1].lower() in ("today","yesterday","me"):
+                            if match[1].lower()=="versus":
+                                msg["text"]=versus(db,chat,str(m["from"]["id"]),str(m.get("reply_to_message",{}).get("from",{}).get("id","")))
+                            elif match[1].lower()=="eveningcard":
+                                db.commit()
+                                try:
+                                    posted=eveningcard(db,chat,m["chat"].get("title","ПАДОНКИ · 2028"))
+                                    msg["text"]="" if posted else "Сегодня ещё нет завершённых партий."
+                                except Exception:
+                                    msg["text"]="Не удалось отправить картинку. Попробуйте /eveningcard ещё раз."
+                            elif match[1].lower() in ("today","yesterday","me"):
                                 msg["text"]=report(db,chat,match[1].lower(),str(m["from"]["id"]))
                             elif match[1].lower()=="score":
                                 rows=scores(db,chat)
