@@ -70,7 +70,45 @@ body[data-phase=game] section{border:0;background:transparent;padding:4px}body[d
 #seatInfo{border:1px solid #796452;border-radius:20px;background:#28242c;color:#fff4de;padding:20px;max-width:90vw}#seatInfo button{margin:4px}#seatInfo::backdrop{background:#121017bb}
 .dealFlight{position:fixed;z-index:12;pointer-events:none;width:26px;height:38px;border-width:2px;border-radius:4px}
 body[data-phase=lobby] #actions [data-op=leave]{font-size:14px}
-</style><main><header><h1 id="brand">ПАДОНКИ <small>2028</small></h1><span id="phase">Стол группы</span></header><p id="err" role="status"></p><section><div id="scene"><div id="players"></div><div id="catchZone"></div><p id="recap" hidden></p><div id="table"></div></div><p id="msg"></p><div id="mySeat"></div><div id="hand"></div><div id="preview"></div><div id="controls"><div id="options" hidden><button type="button" id="shout" aria-pressed="false">Уно!</button> <select id="color" aria-label="Следующий цвет" hidden><option value="r">Красный</option><option value="b">Синий</option><option value="g">Зелёный</option><option value="y">Жёлтый</option></select></div><div id="playControl"></div></div><div id="actions"></div></section><details><summary>Таблица группы</summary><div id="scores"></div></details></main>
+
+body[data-phase=game] main{padding:4px 10px max(16px,env(safe-area-inset-bottom));overflow-anchor:none}
+body[data-phase=game] header{padding:2px 3px 4px}body[data-phase=game] #brand{font-size:20px}
+body[data-phase=game] section{margin:0;min-width:0}
+body[data-phase=game] #scene{display:grid;grid-template-rows:66px auto}
+body[data-phase=game] #players{margin:0;display:flex;flex-flow:row nowrap;justify-content:flex-start;align-items:center;overflow-x:auto;padding:3px;scrollbar-width:none;gap:6px}
+body[data-phase=game] #players .seat{transform:none;flex:0 0 auto;min-width:76px;max-width:145px;height:58px;padding:3px 7px}
+body[data-phase=game] #players .identity{flex-direction:row;gap:5px}
+body[data-phase=game] .identity .avatar{width:24px;height:24px}
+body[data-phase=game] .seat .tag,body[data-phase=game] #players .backs{display:none}
+body[data-phase=game] #players .seat small{white-space:nowrap;font-size:12px}
+body[data-phase=game] #table{padding:0 4px;display:grid;align-content:center;justify-items:center;grid-template-columns:1fr 1fr;height:clamp(145px,26vh,205px)}
+body[data-phase=game] #table>*{grid-column:1/-1}
+body[data-phase=game] #table>button{grid-column:auto;margin:0;padding:4px 7px;min-height:32px;font-size:13px}
+body[data-phase=game] #table .stage{padding:0;gap:22px}
+body[data-phase=game] #pile{transform:rotate(5deg);margin:2px;width:62px;height:82px}
+body[data-phase=game] #pile .card{width:52px;height:72px}
+body[data-phase=game] #deck{width:52px;height:73px}
+body[data-phase=game] #table p{margin:3px;font-size:14px}
+body[data-phase=game] #mySeat .seat{display:flex;align-items:center;gap:8px;margin:0;padding:0;border:0;background:transparent;box-shadow:none;height:26px}
+body[data-phase=game] #mySeat .backs,body[data-phase=game] #mySeat .chip{display:none}
+body[data-phase=game] #msg{margin:0;min-height:1.35em;font-size:13px}
+body[data-phase=game] #hand.fan{margin:0;min-height:0;padding:16px 5px 8px;overscroll-behavior-x:contain}
+body[data-phase=game] #hand.fan .card{width:56px;height:79px}
+body[data-phase=game] #controls{position:static;display:flex;flex-wrap:nowrap;min-height:46px;background:transparent;padding:2px 0}
+#catchZone{margin-left:auto}#catchZone button,#playControl button,#shout{font-size:13px;padding:8px;min-height:40px}#shout{min-width:54px}
+#preview:not(:empty){display:flex;align-items:center;gap:4px;overflow-x:auto}
+#preview>small{display:none}#preview .order{margin:0;padding:4px;flex-shrink:0;max-width:55%}#preview .order .card{width:32px;height:43px}#preview button:not(.card){font-size:12px;padding:6px}
+#clubHistory{margin:6px 0;padding:9px 12px}#clubHistory[hidden]{display:none}
+#palette{position:fixed;inset:0;margin:auto;width:min(310px,88vw);border:1px solid #726253;border-radius:20px;padding:18px;background:#28242c;color:ivory}#palette::backdrop{background:#121017ab}
+#palette h2{margin:0 0 12px}#choices{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#choices button{background:#393640;color:white;display:flex;align-items:center;gap:7px;min-height:48px;padding:6px}
+#choices button::before{content:'';height:19px;width:19px;border-radius:50%;background:var(--swatch)}
+#undoWild{margin-top:12px;background:transparent;color:ivory}
+body[data-phase=game] #players .backs{display:inline-flex;max-width:29px;overflow:hidden;vertical-align:middle;min-height:12px}body[data-phase=game] #players .back{flex:none;width:9px;height:12px}
+body[data-phase=game] #players .backs+small{display:inline;margin-left:4px}
+@media(max-height:600px){body[data-phase=game] header{display:none}body[data-phase=game] #hand.fan .card{height:66px;width:46px}body[data-phase=game] #table{height:142px}}
+</style><main><header><h1 id="brand">ПАДОНКИ <small>2028</small></h1><span id="phase">Стол группы</span></header><p id="err" role="status"></p><section><div id="scene"><div id="players"></div><div id="table"></div></div><p id="msg"></p><div id="mySeat"></div><div id="hand"></div><div id="preview"></div><div id="controls"><div id="options" hidden><button type="button" id="shout" aria-pressed="false">Уно!</button> <select id="color" aria-label="Следующий цвет" hidden><option value="r">Красный</option><option value="b">Синий</option><option value="g">Зелёный</option><option value="y">Жёлтый</option></select></div><div id="playControl"></div><div id="catchZone"></div></div><details id="clubHistory" hidden><summary>Что произошло?</summary><p id="recap" hidden></p><ol id="moves"></ol></details><div id="actions"></div></section><details><summary>Таблица группы</summary><div id="scores"></div></details></main>
+<dialog id="palette" aria-labelledby="colorHeading"><h2 id="colorHeading">Какой цвет дальше?</h2><div id="choices"></div><button id="undoWild">Отменить</button></dialog>
 <dialog id="seatInfo" aria-label="Карточка участника"></dialog>
 <script>
 const $=id=>document.getElementById(id), tg=window.Telegram?.WebApp;
@@ -249,15 +287,32 @@ function shortMove(e){
  const mark=symbols[e.cards?.[0]?.[1]]||e.cards?.[0]?.[1];
  return e.cards?.length?(e.name||s.names[e.p])+' · '+e.cards.length+' × '+mark:e.text;
 }
-function wheel(row){
- const circle=el('div','');circle.className='wheel';circle.setAttribute('aria-label','Выбор цвета');
- for(const [key,ink] of Object.entries(inks)){
-  const choice=el('button',key===$('color').value?'✓':'');
-  choice.style.background=ink;choice.setAttribute('aria-label',colors[key]);
-  choice.setAttribute('aria-pressed',String(key===$('color').value));
-  choice.onclick=()=>{$('color').value=key;render()};circle.append(choice);
- }
- row.append(circle);
+const palette=$('palette');
+let chosenWild='';
+function wildOnTop(){
+ return s?.phase==='game' && s.me===s.turn && s.hand[selected.at(-1)]?.[0]==='w';
+}
+function openPalette(){
+ if(!palette.open)palette.showModal();
+}
+for(const [key,ink] of Object.entries(inks)){
+ const choice=el('button',colors[key]);
+ choice.style.setProperty('--swatch',ink);
+ choice.onclick=()=>{
+  chosenWild=key;$('color').value=key;palette.close();render();
+ };
+ $('choices').append(choice);
+}
+function cancelPalette(){
+ palette.close();
+ if(!chosenWild)selected=[];
+ render();
+}
+$('undoWild').onclick=cancelPalette;
+palette.oncancel=e=>{e.preventDefault();cancelPalette()};
+function colorControl(row){
+ const btn=el('button',chosenWild?'Цвет · '+colors[chosenWild]:'Выбрать цвет');
+ btn.onclick=openPalette;row.append(btn);
 }
 function replay(){
  const ev=s.highlight;if(!ev)return;
@@ -295,7 +350,7 @@ fan.addEventListener('touchend',finishHold);fan.addEventListener('touchcancel',f
 function preview(){
  const box=$('preview');box.replaceChildren();
  if(!selected.length)return;
- if(selected.length===1){if(s.hand[selected[0]][0]==='w')wheel(box);return}
+ if(selected.length===1){if(s.hand[selected[0]][0]==='w')colorControl(box);return}
  box.append(el('small','Порядок сброса · нажмите карту, чтобы положить сверху'));
  const row=el('div','');row.className='order';
  selected.forEach((index,pos)=>{
@@ -315,10 +370,10 @@ function preview(){
  const last=s.hand[selected.at(-1)][0];
  row.style.setProperty('--chosen',inks[last==='w'?$('color').value:last]);
  box.append(row);
- if(last==='w')wheel(box);
+ if(last==='w')colorControl(box);
  const cancel=el('button','Снять выбор');cancel.onclick=()=>{selected=[];render()};box.append(cancel);
 }
-let historyOpen=false;
+
 function surface(mine){
  const table=$('table'), stage=el('div','');stage.className='stage';
  const deck=clubBack('button');deck.id='deck';
@@ -334,21 +389,17 @@ function surface(mine){
   const face=card(code);face.disabled=true;pile.append(face);
  }
  stage.append(pile);table.append(stage,el('p','Сейчас '+colors[s.color].toLowerCase()+' · '+(mine?'Ваш ход':'Ходит '+s.names[s.turn])));
- const history=el('details','');history.id='clubHistory';history.open=historyOpen;
- const list=el('ol','');for(const e of (s.events||[]).slice(-12))list.append(el('li',e.text));
- history.append(el('summary','Что произошло?'),list);
- history.ontoggle=()=>{if(history.isConnected)historyOpen=history.open};
- pile.onclick=()=>{history.open=!history.open};pile.style.cursor='pointer';
- table.append(history);
- const recent=(s.events||[]).at(-1);
- if(recent&&recent.at&&s.serverNow-recent.at<5){
-  const hint=el('button',shortMove(recent));hint.className='lastMove';
-  hint.onclick=()=>{history.open=true};table.append(hint);
-  setTimeout(()=>hint.remove(),Math.max(300,(5-s.serverNow+recent.at)*1000));
+ const history=$('clubHistory');
+ const moves=(s.events||[]).slice(-12);
+ const key=JSON.stringify(moves.map(e=>[e.id,e.text]));
+ if(history.dataset.moves!==key){
+  $('moves').replaceChildren(...moves.map(e=>el('li',e.text)));
+  history.dataset.moves=key;
  }
+ pile.onclick=()=>{history.open=true;history.scrollIntoView({block:'nearest'})};pile.style.cursor='pointer';
  if(n&&mine&&!s.confirmEnd){
   const pass=el('button','Перевести +'+n);pass.disabled=!s.hand.some(canStart);
-  pass.onclick=()=>{selected=[s.hand.findIndex(canStart)];render();$('preview').scrollIntoView({block:'nearest'})};
+  pass.onclick=()=>{selected=[s.hand.findIndex(canStart)];render()};
   const take=el('button',label);take.onclick=()=>sync('draw');
   table.append(pass,take);
  }
@@ -373,7 +424,7 @@ function animateEvents(events){
   const hand=ev.p===s.me&&$('hand').offsetHeight?$('hand'):seat;
   const from=(ev.op==='play'?hand:deck).getBoundingClientRect();
   const fresh=ev.drawn&&ev.p===s.me?fan.querySelector('[data-idx="'+ev.slot+'"]'):null;
-  if(fresh){fresh.scrollIntoView({block:'nearest',inline:'nearest'});fresh.classList.add('fresh')}
+  if(fresh){const r=fresh.getBoundingClientRect(),bounds=fan.getBoundingClientRect();fan.scrollLeft+=Math.min(0,r.left-bounds.left)+Math.max(0,r.right-bounds.right);fresh.classList.add('fresh')}
   const to=(ev.op==='play'?pile:(fresh||hand)).getBoundingClientRect();
   for(const code of ev.op==='play'?ev.cards:[ev.p===s.me?ev.drawn:null]){
    const tile=code?card(code):clubBack('div');
@@ -393,13 +444,22 @@ function award(){
  if(s.avatars[a.player]){const img=new Image();img.src=s.avatars[a.player];img.onerror=()=>img.remove();face.append(img)}
  tile.append(el('small',a.losses),face,el('strong',a.title),el('span',s.names[a.player]),el('small',a.losses));$('table').append(tile);
 }
+let lastHandKey;
 function render(){
  const game=s.phase==='game', mine=s.turn===s.me, joined=s.players.includes(s.me);
  $('phase').textContent={lobby:'Сбор игроков',game:'Партия',done:'Итоги партии'}[s.phase];
- document.body.dataset.phase=s.phase;renderPlayers();
- for(const id of ['table','hand','actions','scores','preview','playControl','catchZone']) $(id).replaceChildren();
+ const handLeft=fan.scrollLeft, playersLeft=$('players').scrollLeft;
+ document.body.dataset.phase=s.phase;renderPlayers();$('players').scrollLeft=playersLeft;
+ $('clubHistory').hidden=!game||s.paused||(!joined&&!s.watching);
+ if(!game){$('clubHistory').open=false;$('recap').hidden=true}
+ if(!wildOnTop()){chosenWild='';if(palette.open)palette.close()}
+
+ const handKey=JSON.stringify([s.phase,mine,s.me,joined,s.paused,s.watching,s.visibleHands,s.hand,selected,mine?[s.color,s.top,s.forced,s.remaining,s.penalty]:null]);
+ const redrawHand=handKey!==lastHandKey;
+ if(redrawHand){fan.replaceChildren();lastHandKey=handKey}
+ for(const id of ['table','actions','scores','preview','playControl','catchZone']) $(id).replaceChildren();
  $('options').hidden=!(game&&mine);$('color').hidden=true;
- $('msg').textContent=game?s.notice:'';
+ $('msg').textContent=game&&mine?s.notice:'';
  if(s.phase==='lobby'){
  $('table').append(lobbyBanner());
  for(const player of s.removedPlayers||[]){
@@ -424,10 +484,10 @@ function render(){
  if(!joined&&!s.queued)button('Играю следующую','queue');
  if(s.queued)$('table').append(el('p','Вы в очереди на следующий сбор'));
  if(joined&&!mine&&!s.reminded&&s.serverNow-s.turnSince>=60)button('Позвать игрока','remind');
- if(s.forced)$('msg').textContent+=' Взята: '+colors[s.forced[0]]+' '+(symbols[s.forced[1]]||s.forced[1]);
- $('hand').classList.toggle('fan',!s.visibleHands);renderHand(mine);
+ if(s.forced&&mine)$('msg').textContent+=' Взята: '+colors[s.forced[0]]+' '+(symbols[s.forced[1]]||s.forced[1]);
+ $('hand').classList.toggle('fan',!s.visibleHands);if(redrawHand)renderHand(mine);
  if(joined&&!s.places.includes(s.me)){const catchBtn=el('button','✋ Поймать');catchBtn.onclick=()=>sync('catch');$('catchZone').append(catchBtn)}
- if(s.visibleHands){
+ if(s.visibleHands&&redrawHand){
   $('hand').append(el('h2','Карты оставшихся игроков'));
   for(const [id,hand] of Object.entries(s.visibleHands)){
    const group=el('div',''), row=el('div','');row.className='watch';
@@ -463,6 +523,8 @@ function render(){
    details.ontoggle=()=>{if(details.isConnected)manageOpen=details.open};$('actions').append(details);
   }
  }
+ fan.scrollLeft=handLeft;
+ if(wildOnTop()&&!chosenWild)openPalette();
  const t=el('table',''),head=t.insertRow();for(const h of ['Игрок','Победы','Очки','Звание сегодня'])head.append(el('th',h));for(const r of s.scores){const row=t.insertRow();for(const v of [r.name,r.wins,r.points,r.title+' ('+r.losses+')'])row.append(el('td',v))}$('scores').append(s.scores.length?t:el('p','Пока нет завершённых партий.'));
 }
 async function sync(op='view',data={}){
@@ -475,7 +537,7 @@ async function sync(op='view',data={}){
  const origin=deal?$('lobbyPack')?.getBoundingClientRect():null;
  const origins=new Map();if(deal)for(const seat of document.querySelectorAll('.seat[data-player]'))origins.set(seat.dataset.player,seat.getBoundingClientRect());
  summary(next);
- if(changed){selected=[];setDeclared(false);$('err').textContent=''}
+ if(changed){chosenWild='';selected=[];setDeclared(false);$('err').textContent=''}
  s=next;if(refresh)render();if(deal)openingDeal(origin,origins);else if(anim.length)animateEvents(anim);
 
  }catch(e){$('err').textContent=e.message}finally{busy=false}
