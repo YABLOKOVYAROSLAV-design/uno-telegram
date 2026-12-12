@@ -3,7 +3,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 COLORS = "rbgy"
-TITLES = ["Без звания", "долбаеб", "хуесос", "ебанат", "уебок", "пидормот", "Заслуженный Гондон Уно [ЗГУ]"]
+TITLES = ["Господин", "долбаеб", "хуесос", "ебанат", "уебок", "пидормот", "Заслуженный Гондон Уно [ЗГУ]"]
 rng = secrets.SystemRandom()
 
 
@@ -21,7 +21,40 @@ def lobby():
                 notice="Собираемся за столом", rev=0)
 
 
+def paired(s):
+    return s.get("mode") == "duo"
+
+
+def balance(s, shuffle=False):
+    players = list(s["players"])
+    if shuffle:
+        rng.shuffle(players)
+    old = {} if shuffle else s.get("teams", {})
+    teams = {p: old[p] for p in players if p in old}
+    for p in players:
+        if p not in teams:
+            teams[p] = min((0, 1), key=lambda side: list(teams.values()).count(side))
+    s["teams"] = teams
+
+
+def pending_finish(s):
+    q = s.get("pending")
+    if not q or s["hands"][q]:
+        return False
+    if paired(s):
+        return any(s["teams"][p] == s["teams"][q] for p in s["places"])
+    return len(s["places"]) == len(s["players"]) - 2
+
+
 def deal(s):
+    if paired(s):
+        require(len(s["players"]) == 4, "Для игры 2 на 2 нужны четверо")
+        balance(s)
+        side = s["teams"][s["players"][0]]
+        left = [p for p in s["players"] if s["teams"][p] == side]
+        right = [p for p in s["players"] if s["teams"][p] != side]
+        require(len(left) == len(right) == 2, "Нужны две полные пары")
+        s["players"] = [left[0], right[0], left[1], right[1]]
     cards = [c + v for c in COLORS for v in "0123456789SRD123456789SRD"]
     cards += ["wC", "wF"] * 4
     rng.shuffle(cards)
@@ -62,6 +95,13 @@ def settle(s):
     if pending and not s["hands"][pending]:
         s["places"].append(pending)
     s["pending"] = None
+    if paired(s):
+        for side in (0, 1):
+            team = [p for p in s["players"] if s["teams"][p] == side]
+            if all(p in s["places"] for p in team):
+                s.update(winners=team, phase="done", day=today())
+                return True
+        return False
     if len(s["places"]) == len(s["players"]) - 1:
         s["places"].extend(p for p in s["players"] if p not in s["places"])
         s["phase"] = "done"
@@ -73,7 +113,7 @@ def settle(s):
 def act(s, p, name, a):
     op = a["op"]
     if op == "join":
-        require(s["phase"] == "lobby" and len(s["players"]) < 10, "Стол закрыт")
+        require(s["phase"] == "lobby" and len(s["players"]) < (4 if paired(s) else 10), "Стол закрыт")
         require(p not in s.get("expelled", []), "Ведущий исключил вас из этого лобби")
         if p not in s["players"]:
             s["players"].append(p)
@@ -91,7 +131,7 @@ def act(s, p, name, a):
         require(s["phase"] == "lobby" and p == s["players"][0], "Вернуть игрока может только ведущий в лобби")
         target = a.get("target")
         require(target in s.get("expelled", []), "Игрок уже вернулся или лобби изменилось")
-        require(len(s["players"]) < 10, "За столом нет свободных мест")
+        require(len(s["players"]) < (4 if paired(s) else 10), "За столом нет свободных мест")
         s["expelled"].remove(target)
         s["players"].append(target)
         s["names"][target] = s.get("expelled_names", {}).pop(target, f"Игрок {target}")
@@ -112,6 +152,7 @@ def act(s, p, name, a):
     if op == "catch":
         q = s["pending"]
         require(q and q != p and p not in s["places"], "Все объявили Уно вовремя")
+        require(not paired(s) or s["teams"][p] != s["teams"][q], "Ловить можно только соперника")
         for _ in range(2):
             draw(s, q)
         s["pending"] = None
@@ -119,8 +160,7 @@ def act(s, p, name, a):
         return
     require(p == s["turn"], "Сейчас ход другого игрока")
     if op == "confirm":
-        require(s["pending"] and len(s["places"]) == len(s["players"]) - 2
-                and not s["hands"][s["pending"]], "Партия ещё идёт")
+        require(pending_finish(s), "Партия ещё идёт")
         settle(s)
         return
     require(op in ("play", "draw"), "Неизвестный ход")
