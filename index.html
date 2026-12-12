@@ -17,7 +17,22 @@ body{background:#12131c;color:#fff8eb}header{border-bottom:4px solid transparent
 h1{font-style:italic}section,details{background:#222431;border-color:#404352}#table{background:radial-gradient(ellipse at top,#344476,#22283c);border:1px solid #495377}#players{color:#e1dce7}button,select{background:#ffe067;color:#20171c;font-weight:650}
 #shout{border:2px solid #ff8a86;color:white;background:#bf243b;border-radius:26px;padding:12px 24px;font-weight:900}#shout[aria-pressed=true]{background:#ffcf42;color:#20171c;border-color:white}
 #actions button{min-height:44px}.watch{display:flex;flex-wrap:wrap;gap:7px}.watch .card{width:53px;height:76px}.kick{background:#393b4a;color:#fff;margin:3px}
-</style><main><header><h1>Уно</h1><span id="phase">Стол группы</span></header><p id="err" role="status"></p><section><p id="players"></p><div id="table"></div><p id="msg"></p><div id="hand"></div><div id="options" hidden><button type="button" id="shout" aria-pressed="false">Сказать Уно!</button> <select id="color" aria-label="Следующий цвет" hidden><option value="r">Красный</option><option value="b">Синий</option><option value="g">Зелёный</option><option value="y">Жёлтый</option></select></div><div id="actions"></div></section><details><summary>Таблица группы</summary><div id="scores"></div></details></main>
+
+#players{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:7px;margin-bottom:12px}
+.seat{border:1px solid #47495c;background:#292b39;border-radius:12px;padding:8px;min-width:0}
+.seat.current{border-color:#ffd952}.identity{display:flex;align-items:center;gap:7px}.identity strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.avatar{width:32px;height:32px;flex:none;border-radius:50%;display:grid;place-items:center;position:relative;overflow:hidden;background:#5d488a;color:white;font-weight:750}.avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.seat small{display:block;color:#ece9d9}.backs{display:flex;align-items:center;min-height:24px;padding:2px 0 0 5px}
+.back{display:block;width:14px;height:21px;margin-left:-5px;border:1px solid ivory;border-radius:3px;background:radial-gradient(ellipse at center,#ee4b55 0 40%,#20212c 44%)}
+
+html{color-scheme:dark}body{background:#121215}main{padding-bottom:max(24px,env(safe-area-inset-bottom))}section{background:#202024;padding:12px}
+#table{background:radial-gradient(ellipse at center,#35343a,#242329);padding:16px 8px}#players{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}.seat{position:relative;flex:1 1 27%;max-width:160px;padding:5px;font-size:13px}.seat.current{box-shadow:0 0 0 1px #ffc74a}.backs{min-height:17px}.back{height:16px;width:11px;transform:rotate(-7deg)}
+.stage,.order,#controls{display:flex;justify-content:center;align-items:center;gap:15px;flex-wrap:wrap}.stage small{display:block}.deck{width:64px;height:91px;background:radial-gradient(ellipse at center,#cf3246 42%,#181821 44%);color:#ffe87b;border:4px solid ivory;font:italic 900 18px system-ui;box-shadow:-3px 3px #aaa;border-radius:10px}.deck:disabled{opacity:.82}
+#pile{width:78px;height:108px;position:relative;border-radius:15px;box-shadow:0 0 0 2px var(--ring);margin:7px}#pile .card{position:absolute;inset:6px auto auto 6px}#pile .card:nth-last-child(2){transform:translate(-5px,1px) rotate(-8deg)}#pile .card:nth-last-child(3){transform:translate(-9px,2px) rotate(-14deg)}
+#table button+button{margin:3px}.flight{position:fixed;z-index:20;pointer-events:none}.bubble{position:absolute;top:-8px;right:0;color:white;background:#d62744;border-radius:14px;padding:2px 6px}.sel em,.order em{position:absolute;bottom:-6px;background:#fff;color:#16161a;padding:1px 3px;font:700 10px system-ui;border-radius:4px;text-shadow:none}
+#preview small{display:block}.order{justify-content:flex-start;gap:6px;margin:6px 0}.order .card{width:48px;height:65px}.order .face{font-size:20px}#controls{position:sticky;bottom:0;z-index:3;background:#202024;padding:7px 0;gap:5px;justify-content:flex-start}#actions{margin:0}#shout{font-style:italic;min-width:100px;border-radius:50%}#recap{background:#353143;padding:9px;border-radius:8px}.tag{border-radius:8px;background:#544355;padding:1px 4px;display:inline-block;font-size:11px}
+.award{position:relative;width:175px;margin:14px auto;padding:18px 6px;background:#b5263e;border:4px solid ivory;border-radius:14px;display:grid;justify-items:center;gap:13px}.award strong{transform:rotate(-8deg)}.award small{position:absolute;top:3px;left:5px}.award small:last-child{inset:auto 5px 3px auto}.gold{color:#ffdc76;background:#17171b;border-color:#e1b550}
+</style><main><header><h1>Уно</h1><span id="phase">Стол группы</span></header><p id="err" role="status"></p><section><div id="players"></div><p id="recap" hidden></p><div id="table"></div><p id="msg"></p><div id="hand"></div><div id="preview"></div><div id="controls"><div id="options" hidden><button type="button" id="shout" aria-pressed="false">Уно!</button> <select id="color" aria-label="Следующий цвет" hidden><option value="r">Красный</option><option value="b">Синий</option><option value="g">Зелёный</option><option value="y">Жёлтый</option></select></div><div id="playControl"></div></div><div id="actions"></div></section><details><summary>Таблица группы</summary><div id="scores"></div></details></main>
 <script>
 const $=id=>document.getElementById(id), tg=window.Telegram?.WebApp;
 const colors={r:'Красный',b:'Синий',g:'Зелёный',y:'Жёлтый',w:'Дикая'}, symbols={S:'⊘',R:'⇄',D:'+2',F:'+4',C:'◈'};
@@ -25,7 +40,7 @@ let s, selected=[], busy=false, declared=false;
 function setDeclared(value){
  declared=value;
  $('shout').setAttribute('aria-pressed',String(value));
- $('shout').textContent=value?'Уно! ✓':'Сказать Уно!';
+ $('shout').textContent=value?'Уно! ✓':'Уно!';
 }
 $('shout').onclick=()=>{setDeclared(!declared);tg?.HapticFeedback?.selectionChanged?.()};
 $('color').onchange=()=>render();
@@ -61,7 +76,7 @@ function renderHand(mine){
   const code=s.hand[i], e=card(code), position=selected.indexOf(i);
   const allowed=selected.length?code[1]===s.hand[selected[0]][1]:canStart(code);
   e.disabled=!mine||!allowed;
-  if(position>=0){e.classList.add('sel');e.append(el('sup',String(position+1)))}
+  if(position>=0){if(position===selected.length-1)e.append(el('em','Сверху'));e.classList.add('sel');e.append(el('sup',String(position+1)))}
   else if(mine&&allowed)e.classList.add(selected.length?'match':'ready');
   e.onclick=()=>{
    if(position===0)selected=[];
@@ -73,11 +88,130 @@ function renderHand(mine){
  }
 }
 function button(label,op,data){const e=el('button',label);e.onclick=()=>sync(op,data?.()||{});$('actions').append(e)}
+let rosterKey='';
+function renderPlayers(){
+ const signature=JSON.stringify([s.players,s.names,s.avatars,s.turn,s.places,s.counts,s.me,s.phase,s.titles]);
+ if(signature===rosterKey)return;
+ rosterKey=signature;
+ const seats=s.players.map(id=>{
+  const seat=el('div',''),name=s.names[id],identity=el('div',''),avatar=el('span',Array.from(name)[0]||'•');
+  seat.dataset.player=id;seat.className='seat';identity.className='identity';avatar.className='avatar';
+  if(s.avatars?.[id]){
+   const img=new Image();img.alt='';img.referrerPolicy='no-referrer';
+   img.onerror=()=>img.remove();img.src=s.avatars[id];avatar.append(img);
+  }
+  identity.append(avatar,el('strong',name+(id===s.me?' (вы)':'')));seat.append(identity);
+  if(s.titles[id]){const badge=el('span',s.titles[id]);badge.className='tag';seat.append(badge)}
+  if(s.places.includes(id)){seat.append(el('small','Место '+(s.places.indexOf(id)+1)));return seat}
+  if(s.phase==='game'){
+   const n=s.counts[id],stack=el('div','');stack.className='backs';stack.setAttribute('aria-hidden','true');
+   for(let i=0;i<Math.min(n,10);i++){const back=el('i','');back.className='back';stack.append(back)}
+   if(n>10)stack.append(el('small',' +'+(n-10)));
+   const active=s.turn===id;
+   if(active)seat.classList.add('current');
+   seat.append(stack,el('small','Карт: '+n+(active?' · Ходит':'')));
+  }
+  return seat;
+ });
+ $('players').replaceChildren(...seats);
+}
+const storageKey='uno-seen-'+(tg?.initDataUnsafe?.start_param||'')+'-'+(tg?.initDataUnsafe?.user?.id||'');
+let returning=true;
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden){returning=true;sync()}
+});
+function summary(next){
+ let previous=null;
+ try{previous=localStorage.getItem(storageKey)}catch{}
+ const events=next.events||[];
+ if(returning&&previous!==null){
+  const missed=events.filter(e=>e.id>Number(previous));
+  if(missed.length){
+   $('recap').textContent='Пока тебя не было: '+missed.slice(-3).map(e=>e.text).join(' → ')+(next.turn===next.me?' · Теперь твой ход':'');
+   $('recap').hidden=false;
+  }
+ }
+ if(!document.hidden){
+  try{localStorage.setItem(storageKey,String(next.rev))}catch{}
+  returning=false;
+ }
+}
+function preview(){
+ const box=$('preview');box.replaceChildren();
+ if(!selected.length)return;
+ box.append(el('small','Порядок сброса · нажмите карту, чтобы положить сверху'));
+ const row=el('div','');row.className='order';
+ selected.forEach((index,pos)=>{
+  const tile=card(s.hand[index]);
+  if(pos===selected.length-1)tile.append(el('em','Сверху'));
+  tile.onclick=()=>{
+   const rest=selected.filter(i=>i!==index);
+   if(!rest.length)return;
+   if(!canStart(s.hand[rest[0]])){
+    const legal=rest.findIndex(i=>canStart(s.hand[i]));
+    if(legal<0){$('err').textContent='Этой картой нужно начать сброс';return}
+    rest.unshift(rest.splice(legal,1)[0]);
+   }
+   selected=[...rest,index];render();
+  };row.append(tile);
+ });
+ box.append(row);
+ const cancel=el('button','Снять выбор');cancel.onclick=()=>{selected=[];render()};box.append(cancel);
+}
+function surface(mine){
+ const table=$('table'), stage=el('div','');stage.className='stage';
+ const deck=el('button','УНО');deck.className='deck';deck.id='deck';
+ const n=s.penalty, ordinal=n-(s.remaining??n)+1;
+ const label=n?'Взять '+ordinal+' из '+n:'Взять карту';
+ deck.setAttribute('aria-label',label);
+ deck.disabled=!mine||s.confirmEnd||(!n&&s.hand.some(canStart));
+ deck.onclick=()=>sync('draw');
+ const left=el('div','');left.append(deck,el('small',label));stage.append(left);
+ const pile=el('div','');pile.id='pile';pile.style.setProperty('--ring',({r:'#ff5d70',b:'#4889ff',g:'#35bb78',y:'#ffcd45'})[s.color]);
+ for(const code of [...s.previous,s.top]){
+  const face=card(code);face.disabled=true;pile.append(face);
+ }
+ stage.append(pile);table.append(stage,el('p','Сейчас '+colors[s.color].toLowerCase()+' · '+(mine?'Ваш ход':'Ходит '+s.names[s.turn])));
+ if(n&&mine&&!s.confirmEnd){
+  const pass=el('button','Перевести +'+n);pass.disabled=!s.hand.some(canStart);
+  pass.onclick=()=>{selected=[s.hand.findIndex(canStart)];render();$('preview').scrollIntoView({block:'nearest'})};
+  const take=el('button',label);take.onclick=()=>sync('draw');
+  table.append(pass,take);
+ }
+}
+function animateEvents(events){
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const pile=$('pile')||$('table'),deck=$('deck')||pile;
+ let delay=0;
+ for(const ev of events){
+  if(ev.op!=='play'&&ev.op!=='draw')continue;
+  const seat=document.querySelector('[data-player="'+ev.p+'"]')||$('players');
+  const hand=ev.p===s.me&&$('hand').offsetHeight?$('hand'):seat;
+  const from=(ev.op==='play'?hand:deck).getBoundingClientRect();
+  const to=(ev.op==='play'?pile:hand).getBoundingClientRect();
+  for(const code of ev.op==='play'?ev.cards:[null]){
+   const tile=code?card(code):el('div','УНО');if(!code)tile.className='deck';
+   tile.classList.add('flight');tile.style.left=(to.left+to.width/2-32)+'px';tile.style.top=(to.top+to.height/2-45)+'px';
+   document.body.append(tile);
+   const dx=from.left+from.width/2-to.left-to.width/2,dy=from.top+from.height/2-to.top-to.height/2;
+   const anim=tile.animate([{opacity:0,transform:'translate('+dx+'px,'+dy+'px) scale(.65)'},{opacity:1,offset:.7},{opacity:1,transform:'none'}],{duration:280,delay,fill:'both'});
+   const lifetime=delay+470;setTimeout(()=>tile.remove(),lifetime);delay+=135;
+  }
+  if(ev.uno){const bubble=el('strong','УНО!');bubble.className='bubble';seat.append(bubble);setTimeout(()=>bubble.remove(),1100)}
+ }
+}
+function award(){
+ const a=s.award;if(!a)return;
+ const tile=el('div','');tile.className='award'+(a.losses===6?' gold':'');
+ const face=el('div',(s.names[a.player]||'?')[0]);face.className='avatar';
+ if(s.avatars[a.player]){const img=new Image();img.src=s.avatars[a.player];img.onerror=()=>img.remove();face.append(img)}
+ tile.append(el('small',a.losses),face,el('strong',a.title),el('span',s.names[a.player]),el('small',a.losses));$('table').append(tile);
+}
 function render(){
  const game=s.phase==='game', mine=s.turn===s.me, joined=s.players.includes(s.me);
  $('phase').textContent={lobby:'Сбор игроков',game:'Партия',done:'Итоги партии'}[s.phase];
- $('players').textContent=s.players.map(p=>s.names[p]+(p===s.me?' (вы)':'')+(game?' · '+(s.places.includes(p)?'место '+(s.places.indexOf(p)+1):s.counts[p]+' карт'):'')).join('   /   ');
- for(const id of ['table','hand','actions','scores']) $(id).replaceChildren();
+ renderPlayers();
+ for(const id of ['table','hand','actions','scores','preview','playControl']) $(id).replaceChildren();
  $('options').hidden=!(game&&mine);$('color').hidden=!selected.length||s.hand[selected[0]][0]!=='w';
  $('msg').textContent=game?s.notice:'';
  if(s.phase==='lobby'){
@@ -92,7 +226,13 @@ function render(){
  if(joined&&s.players.length<2)$('msg').textContent='Ждём ещё одного игрока. Откройте тот же стол из группы.';
  }
  if(game){
- const top=card(s.top);top.disabled=true;$('table').append(top,el('p',colors[s.color]+' · '+(mine?'Ваш ход':'Ходит '+s.names[s.turn])+(s.penalty?' · штраф +'+s.penalty:'')));
+ if(!joined&&!s.watching){
+  button('Смотреть','watch');
+ }else{
+ surface(mine);
+ if(!joined&&!s.queued)button('Играю следующую','queue');
+ if(s.queued)$('table').append(el('p','Вы в очереди на следующий сбор'));
+ if(joined&&!mine&&!s.reminded&&s.serverNow-s.turnSince>=60)button('Позвать игрока','remind');
  if(s.forced)$('msg').textContent+=' Взята: '+colors[s.forced[0]]+' '+(symbols[s.forced[1]]||s.forced[1]);
  renderHand(mine);
  if(joined&&!s.places.includes(s.me))button('Поймать на Уно','catch');
@@ -108,9 +248,13 @@ function render(){
  if(mine){
  const last=s.confirmEnd;
  if(last)button('Принять выход и завершить','confirm');
- else{if(selected.length)button(playLabel(),'play',()=>({cards:selected.map(i=>s.hand[i]),color:$('color').value,uno:declared}));if(s.penalty||!s.hand.some(canStart))button(s.penalty?'Взять 1 · осталось '+(s.remaining??s.penalty):'Взять 1 карту','draw')}
- }}
- if(s.phase==='done'){ $('table').append(el('h2','Победа · '+s.names[s.places[0]]));s.places.forEach((p,i)=>$('table').append(el('p',(i+1)+'. '+s.names[p]+' · '+(s.places.length-i-1)+' очк.')));if(joined&&s.players[0]!==s.me)button('Новая партия','again')}
+ else if(selected.length){
+  preview();const play=el('button',playLabel());
+  play.onclick=()=>sync('play',{cards:selected.map(i=>s.hand[i]),color:$('color').value,uno:declared});
+  $('playControl').append(play);
+ }
+ }}}
+ if(s.phase==='done'){ $('table').append(el('h2','Победа · '+s.names[s.places[0]]));s.places.forEach((p,i)=>$('table').append(el('p',(i+1)+'. '+s.names[p]+' · '+(s.places.length-i-1)+' очк.')));award();if(joined&&s.players[0]!==s.me)button('Новая партия','again')}
  if(s.players[0]===s.me){
   const reset=el('button','Создать лобби заново');
   reset.className='kick';
@@ -123,9 +267,15 @@ function render(){
  const t=el('table',''),head=t.insertRow();for(const h of ['Игрок','Победы','Очки','Звание сегодня'])head.append(el('th',h));for(const r of s.scores){const row=t.insertRow();for(const v of [r.name,r.wins,r.points,r.title+' ('+r.losses+')'])row.append(el('td',v))}$('scores').append(s.scores.length?t:el('p','Пока нет завершённых партий.'));
 }
 async function sync(op='view',data={}){
- if(busy)return;busy=true;
+ if(busy){if(op!=='view'&&busy==='view'){const rev=s?.rev;while(busy==='view')await new Promise(r=>setTimeout(r,15));if(s?.rev===rev&&!busy)return sync(op,data)}return}busy=op;
  try{const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:tg.initData,rev:s?.rev,op,...data})});const next=await res.json();if(next.error)throw Error(next.error);
- if(!s||s.rev!==next.rev){selected=[];setDeclared(false);$('err').textContent=''}s=next;render();
+ const changed=!s||s.rev!==next.rev;
+ const anim=s&&!returning?(next.events||[]).filter(e=>e.id>s.rev):[];
+ const refresh=changed||returning||JSON.stringify([s?.titles,s?.avatars])!==JSON.stringify([next.titles,next.avatars])||Boolean(s&&s.serverNow-s.turnSince>=60)!==Boolean(next.serverNow-next.turnSince>=60);
+ summary(next);
+ if(changed){selected=[];setDeclared(false);$('err').textContent=''}
+ s=next;if(refresh)render();if(anim.length)animateEvents(anim);
+
  }catch(e){$('err').textContent=e.message}finally{busy=false}
 }
 if(tg?.initData){tg.ready();tg.expand();sync();setInterval(()=>{if(!document.hidden)sync()},1500)}else{$('table').textContent='Откройте Telegram, отправьте /uno в группе и нажмите «Открыть стол».'}

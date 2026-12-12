@@ -1,3 +1,4 @@
+from datetime import date, timedelta
 import hashlib
 import hmac
 import json
@@ -28,11 +29,19 @@ def connect():
 def setup():
     with closing(connect()) as db, db:
         db.executescript("""
+        CREATE TABLE IF NOT EXISTS rounds(chat INTEGER,rev INTEGER,uid TEXT,day TEXT,points INTEGER,win INTEGER,losses INTEGER,PRIMARY KEY(chat,rev,uid));
+        CREATE TABLE IF NOT EXISTS bigplays(chat INTEGER,uid TEXT,n INTEGER,PRIMARY KEY(chat,uid));
+        CREATE TABLE IF NOT EXISTS peaks(chat INTEGER,uid TEXT,n INTEGER,PRIMARY KEY(chat,uid));
         CREATE TABLE IF NOT EXISTS results(id INTEGER PRIMARY KEY, chat INTEGER, room TEXT, rev INTEGER, body TEXT, retry REAL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS avatars(chat INTEGER, uid TEXT, photo TEXT, PRIMARY KEY(chat,uid));
         CREATE TABLE IF NOT EXISTS rooms(key TEXT PRIMARY KEY, chat INTEGER UNIQUE, state TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS scores(chat INTEGER, uid TEXT, name TEXT, wins INTEGER, points INTEGER,
             day TEXT, losses INTEGER, PRIMARY KEY(chat,uid));
         """)
+
+
+        db.execute("""INSERT INTO peaks SELECT chat,uid,losses FROM scores WHERE true
+                   ON CONFLICT(chat,uid) DO UPDATE SET n=MAX(n,excluded.n)""")
 
 
 def auth(raw):
@@ -43,7 +52,10 @@ def auth(raw):
     require(hmac.compare_digest(signature, hmac.new(secret, body.encode(), hashlib.sha256).hexdigest()), "Откройте игру из Telegram")
     require(-60 <= time.time() - int(pairs["auth_date"]) <= 86400, "Откройте стол заново")
     user = json.loads(pairs["user"])
-    return pairs["start_param"], str(user["id"]), user["first_name"]
+    photo = user.get("photo_url", "")
+    if not isinstance(photo, str) or not photo.startswith("https://") or len(photo) > 4000:
+        photo = ""
+    return pairs["start_param"], str(user["id"]), user["first_name"], photo
 
 
 def record(db, chat, s):
@@ -54,6 +66,11 @@ def record(db, chat, s):
             (chat,p,s["names"][p],int(i==0),len(s["places"])-i-1,s["day"],int(i==len(s["places"])-1)))
 
 
+        losses = db.execute("SELECT losses FROM scores WHERE chat=? AND uid=?",(chat,p)).fetchone()[0]
+        db.execute("INSERT INTO rounds VALUES(?,?,?,?,?,?,?)",(chat,s["rev"]+1,p,s["day"],len(s["places"])-i-1,int(i==0),losses))
+        db.execute("INSERT INTO peaks VALUES(?,?,?) ON CONFLICT(chat,uid) DO UPDATE SET n=MAX(n,excluded.n)",(chat,p,losses))
+
+
 def queue_result(db, chat, key, s):
     places = s["places"]
     lines = ["🏁 Итоги партии"]
@@ -62,6 +79,7 @@ def queue_result(db, chat, key, s):
     loser = places[-1]
     losses = db.execute("SELECT losses FROM scores WHERE chat=? AND uid=?", (chat, loser)).fetchone()[0]
     if 1 <= losses < len(TITLES):
+        s["award"] = {"player":loser,"losses":losses,"title":TITLES[losses]}
         lines.append(f'Новое звание · {s["names"][loser]} — {TITLES[losses]}')
     db.execute("INSERT INTO results(chat,room,rev,body) VALUES(?,?,?,?)",
                (chat, key, s["rev"]+1, "\n".join(lines)))
@@ -101,6 +119,7 @@ def rematch(callback):
             return "Этот реванш уже недоступен. Откройте стол."
         new = lobby()
         new.update(players=past["players"], names=past["names"], rev=past["rev"]+1)
+        new.update(waiting=past.get("waiting",{}),turnSince=time.time())
         deal(new)
         db.execute("UPDATE rooms SET state=? WHERE chat=?", (json.dumps(new),chat))
     return "Карты розданы! Нажмите «Открыть стол» под итогами."
@@ -111,8 +130,101 @@ def scores(db, chat):
             db.execute("SELECT name,wins,points,CASE WHEN day=? THEN losses ELSE 0 END FROM scores WHERE chat=? ORDER BY wins DESC,points DESC,name",(today(),chat))]
 
 
+def report(db, chat, cmd, uid):
+    if cmd == "me":
+        row = db.execute("SELECT wins FROM scores WHERE chat=? AND uid=?", (chat,uid)).fetchone()
+        history = db.execute("SELECT win,losses FROM rounds WHERE chat=? AND uid=? ORDER BY rev", (chat,uid)).fetchall()
+        run = best = 0
+        for win, _ in history:
+            run = run+1 if win else 0
+            best = max(best,run)
+        peak = db.execute("SELECT n FROM peaks WHERE chat=? AND uid=?", (chat,uid)).fetchone()
+        peak = max([peak[0] if peak else 0]+[r[1] for r in history])
+        batch = db.execute("SELECT n FROM bigplays WHERE chat=? AND uid=?", (chat,uid)).fetchone()
+        return (f"Ваши рекорды · побед всего: {row[0] if row else 0}\n"
+                f"С начала подробного учёта: партий {len(history)}, серия побед {best}, "
+                f"максимальный сброс {batch[0] if batch else 0}.\n"
+                f"Высшее сохранённое звание: {TITLES[min(6,peak)]}")
+    day = date.fromisoformat(today()) - timedelta(days=int(cmd=="yesterday"))
+    rows = db.execute("""SELECT uid,SUM(points),SUM(win),MAX(losses) FROM rounds
+        WHERE chat=? AND day=? GROUP BY uid ORDER BY SUM(points) DESC""",(chat,str(day))).fetchall()
+    if not rows:
+        return f"{day:%d.%m} · Нет партий в истории вечера."
+    names = dict(db.execute("SELECT uid,name FROM scores WHERE chat=?",(chat,)))
+    wins = max(r[2] for r in rows)
+    top = lambda col, val: ", ".join(names[r[0]] for r in rows if r[col]==val)
+    lines = [f"Итоги · {day:%d.%m} МСК · партий: {sum(r[2] for r in rows)}",
+             f"Лидеры по очкам: {top(1,rows[0][1])} ({rows[0][1]})",
+             f"Лидеры по победам: {top(2,wins)} ({wins})"]
+    lines.extend(f"{names[p]} · {pts} очк. · побед {w} · {TITLES[min(6,l)]}" for p,pts,w,l in rows)
+    return "\n".join(lines)
+
+
+def wake(chat, name):
+    try:
+        telegram("sendMessage", {"chat_id":chat, "text":name+", твой ход!"})
+    except Exception as error:
+        print("Reminder delivery:",type(error).__name__,flush=True)
+        raise ValueError("Telegram не подтвердил отправку напоминания") from None
+
+
+def transition(s,p,name,a,db,chat):
+    op = a["op"]
+    old_phase = s["phase"]
+    old_turn = s.get("turn")
+    old_penalty = s.get("penalty")
+    amount = len(s["hands"].get(p,[]))
+    waiting = s.get("waiting",{})
+    if op in ("watch","queue"):
+        require(old_phase=="game" and p not in s["players"] and p not in s.get("expelled",[]),"Только для зрителей")
+        viewers = s.setdefault("viewers",{})
+        viewers[p] = True
+        if op=="queue":
+            require(p in waiting or len(waiting)<9,"Очередь заполнена")
+            waiting[p]=name
+            s["waiting"]=waiting
+        return
+    if op=="remind":
+        require(old_phase=="game" and p in s["players"] and old_turn!=p,"Сейчас нельзя позвать игрока")
+        require(time.time()-s.get("turnSince",time.time())>=60 and not s.get("reminded"),"Напоминание уже отправлено или минута ещё не прошла")
+        s["reminded"]=True
+        return
+    if op=="again":
+        require(old_phase=="done" and p in s["players"],"Партия ещё идёт")
+        rev=s["rev"]
+        s.clear()
+        s.update(lobby(),rev=rev)
+        act(s,p,name,{"op":"join"})
+    else:
+        act(s,p,name,a)
+    if op in ("again","reset_lobby"):
+        for q,n in waiting.items():
+            if q not in s["players"] and len(s["players"])<10:
+                act(s,q,n,{"op":"join"})
+        return
+    if old_phase!="game" and s["phase"]!="game":
+        return
+    if op=="play" and len(s["hands"][p])<amount:
+        cards=a["cards"]
+        db.execute("""INSERT INTO bigplays VALUES(?,?,?) ON CONFLICT(chat,uid)
+                   DO UPDATE SET n=MAX(n,excluded.n)""",(chat,p,len(cards)))
+        action = ("переводит +" + str(old_penalty)) if old_penalty else f"сбрасывает карт: {len(cards)}"
+        text=f"{name} {action}"
+        if cards[0][1]=="S": text+=f" · пропусков: {len(cards)}"
+    else:
+        cards=[]
+        text=s["notice"]
+        if op=="draw": text=name+" берёт карту"
+    events=s.setdefault("events",[])
+    events.append(dict(id=s["rev"]+1,op=op,p=p,text=text,cards=cards,
+                       uno=bool(cards and a.get("uno")),color=s.get("color")))
+    s["events"]=events[-32:]
+    if old_turn!=s.get("turn") or op in ("start","play") or (op=="draw" and old_penalty and not s.get("penalty")):
+        s["turnSince"]=time.time()
+        s["reminded"]=False
+
 def api(a):
-    key, p, name = auth(a["auth"])
+    key, p, name, photo = auth(a["auth"])
     with closing(connect()) as db, db:
         if a["op"] != "view":
             db.execute("BEGIN IMMEDIATE")
@@ -120,21 +232,20 @@ def api(a):
         require(row, "Стол не найден. Отправьте /uno в группе")
         chat, raw = row
         s = json.loads(raw)
+        if s["phase"]=="game" and "turnSince" not in s:
+            s["turnSince"]=time.time()
+            db.execute("UPDATE rooms SET state=? WHERE key=? AND state=?", (json.dumps(s),key,raw))
         if a["op"] != "view":
             require(a.get("rev") == s["rev"], "Стол изменился. Повторите ход")
             rev = s["rev"]
-            if a["op"] == "again":
-                require(s["phase"] == "done" and p in s["players"], "Сейчас нельзя начать новую партию")
-                s = lobby()
-                act(s,p,name,{"op":"join"})
-            else:
-                act(s,p,name,a)
-                if s["phase"] == "done":
-                    record(db,chat,s)
-                    queue_result(db,chat,key,s)
+            was = s["phase"]
+            transition(s,p,name,a,db,chat)
+            if was!="done" and s["phase"]=="done":
+                record(db,chat,s)
+                queue_result(db,chat,key,s)
             s["rev"] = rev + 1
             db.execute("UPDATE rooms SET state=? WHERE key=?", (json.dumps(s),key))
-        view = {k:v for k,v in s.items() if k not in ("hands","deck","pile","forced","pending","expelled","expelled_names")}
+        view = {k:v for k,v in s.items() if k not in ("hands","deck","pile","forced","pending","expelled","expelled_names","viewers","waiting")}
         pending = s["pending"]
         view["confirmEnd"] = bool(pending and not s["hands"][pending] and len(s["places"]) == len(s["players"])-2)
         if s["phase"] == "lobby" and s["players"][:1] == [p]:
@@ -143,9 +254,20 @@ def api(a):
         view["excluded"] = p in s.get("expelled", [])
         if s["phase"] == "game" and p in s["places"]:
             view["visibleHands"] = {q:h for q,h in s["hands"].items() if q not in s["places"]}
+        avatars = dict(db.execute("SELECT uid,photo FROM avatars WHERE chat=?", (chat,)))
+        if p in s["players"] and avatars.get(p, "") != photo:
+            db.execute("INSERT OR REPLACE INTO avatars VALUES(?,?,?)", (chat,p,photo))
+            avatars[p] = photo
+        view["avatars"] = {uid: avatars[uid] for uid in s["players"] if avatars.get(uid)}
         view.update(me=p,hand=s["hands"].get(p,[]),counts={q:len(h) for q,h in s["hands"].items()},
                     top=s.get("pile",[None])[-1],forced=s.get("forced") if p==s.get("turn") else None,
                     scores=scores(db,chat))
+        view.update(watching=p in s.get("viewers",{}),queued=p in s.get("waiting",{}),
+                    previous=s.get("pile",[])[-3:-1],serverNow=time.time())
+        view["titles"]={uid:TITLES[min(6,n)] for uid,n in db.execute("SELECT uid,losses FROM scores WHERE chat=? AND day=? AND losses>0",(chat,today())) if uid in s["players"]}
+        if a["op"]=="remind":
+            db.commit()
+            wake(chat,s["names"][s["turn"]])
         return view
 
 
@@ -206,7 +328,7 @@ def poll():
                     telegram("answerCallbackQuery", {"callback_query_id":cb["id"],"text":answer,"show_alert":True})
                     continue
                 m=u.get("message",{})
-                match=re.match(r"^/(uno|score|start)(?:@(\w+))?(?:\s|$)",m.get("text",""),re.I)
+                match=re.match(r"^/(uno|score|start|today|yesterday|me)(?:@(\w+))?(?:\s|$)",m.get("text",""),re.I)
                 if match and (not match[2] or match[2].lower()==username.lower()):
                     chat=m["chat"]["id"]
                     msg={"chat_id":chat}
@@ -216,12 +338,16 @@ def poll():
                         with closing(connect()) as db, db:
                             db.execute("INSERT OR IGNORE INTO rooms VALUES(?,?,?)",(secrets.token_urlsafe(20),chat,json.dumps(lobby())))
                             key=db.execute("SELECT key FROM rooms WHERE chat=?",(chat,)).fetchone()[0]
-                            if match[1].lower()=="score":
+                            if match[1].lower() in ("today","yesterday","me"):
+                                msg["text"]=report(db,chat,match[1].lower(),str(m["from"]["id"]))
+                            elif match[1].lower()=="score":
                                 rows=scores(db,chat)
                                 msg["text"]="Таблица Уно · победы / очки / звание сегодня\n"+("\n".join(f'{r["name"]}: {r["wins"]} / {r["points"]} / {r["title"]}' for r in rows)[:3850] or "Пока нет завершённых партий.")
                             else:
                                 msg.update(text="Уно · стол вашей группы",reply_markup={"inline_keyboard":[[{"text":"Открыть стол","url":f"https://t.me/{username}?startapp={key}"}]]})
-                    telegram("sendMessage",msg)
+                    body=msg["text"]
+                    for pos in range(0,len(body),3000):
+                        telegram("sendMessage",{**msg,"text":body[pos:pos+3000]})
                 offset=u["update_id"]+1
         except Exception:
             time.sleep(3)
