@@ -1,4 +1,5 @@
-<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Падонки 2028 · ARENA 5</title>
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Падонки 2028 · CLUB 6</title>
+<script>const launchHash6=location.hash;</script>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#f6faf1;background:#0a2723;font:16px/1.45 system-ui,sans-serif}main{max-width:680px;margin:auto;padding:20px 16px 48px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}h1{font-size:38px;letter-spacing:-.07em;margin:0}h2{font-size:19px;margin:12px 0}section,details{margin-top:16px;padding:16px;border:1px solid #45655b;border-radius:20px;background:#10392f}button,select{font:inherit;border:0;border-radius:12px;padding:10px 14px;color:#10271e;background:#d7ff88;cursor:pointer}button:disabled{opacity:.5}#table{padding:18px;text-align:center;background:radial-gradient(ellipse,#26684e,#113d32);border-radius:16px}#hand{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.card{width:64px;height:91px;display:inline-grid;place-content:center;position:relative;text-align:center;border:3px solid #fff9e3;border-radius:10px;color:white;font-size:23px;font-weight:900;box-shadow:0 3px 4px #071a1740}.card small{font-size:10px}.r{background:#a62d40}.b{background:#2559ac}.g{background:#216e4e}.y{background:#e8bc4e;color:#29230e}.w{background:#282738}.sel{outline:3px solid #d7ff88;transform:translateY(-4px)}sup{position:absolute;top:0;right:4px;font-size:13px}p{margin:8px 0}label{display:inline-block;margin:8px 0}summary{cursor:pointer;font-weight:bold}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:7px 3px;border-bottom:1px solid #45655b;overflow-wrap:anywhere}#err{color:#ffd891}#actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}#players{color:#d2e8d8}select{background:#eff6e7}
@@ -388,7 +389,29 @@ body[data-phase=game][data-mode=solo] main #players .seat .backs i{flex:0 0 7px}
 body[data-phase=game][data-mode=solo] main #players .seat .backs i:nth-child(n+6){display:none}
 body[data-phase=game] #hand.fan .card{touch-action:pan-x}
 @media(max-width:355px){body[data-phase=game][data-mode=solo] #players .seat small{font-size:9px}}
-</style><main><header><h1 id="brand">ПАДОНКИ <small>2028</small></h1><button id="menuBtn" aria-label="Меню стола">Стол ···</button><span id="phase">Стол группы</span></header><p id="err" role="status"></p><section><div id="modes"></div><div id="partner"></div><div id="scene"><canvas id="arena" aria-hidden="true"></canvas><div id="players"></div><div id="table"></div></div><p id="msg"></p><div id="mySeat"></div><div id="hand"></div><div id="preview"></div><div id="controls"><div id="options" hidden><button type="button" id="shout" aria-pressed="false">Уно!</button> <select id="color" aria-label="Следующий цвет" hidden><option value="r">Красный</option><option value="b">Синий</option><option value="g">Зелёный</option><option value="y">Жёлтый</option></select></div><div id="playControl"></div><div id="catchZone"></div></div><div id="podium" hidden aria-label="Финиш"></div><details id="clubHistory" hidden><summary>Что произошло?</summary><p id="recap" hidden></p><ol id="moves"></ol></details><div id="actions"></div></section><details><summary>Таблица группы</summary><div id="scores"></div></details></main>
+
+/* CLUB 6 • Полярная ночь */
+body[data-phase] main header #brand{display:flex;align-items:center;gap:7px;letter-spacing:-.055em;font:italic 950 21px/1 system-ui;padding:4px 6px;min-height:36px;border:none;box-shadow:none;background:none;cursor:pointer}
+body[data-phase] main header #brand small{font:800 9px system-ui;letter-spacing:.14em;color:#e3effe}
+header #phase{letter-spacing:.04em}
+body[data-art=polar] .card{border-color:#fffff4;border-width:2px;background-image:linear-gradient(145deg,#fff3,transparent 36%,#0002 37%,transparent 68%,#fff2 69%,#fff0);box-shadow:inset 0 0 0 1px #0001,0 1px 0 #bbb6a9,0 5px 8px #0005}
+body[data-art=polar] .card::before{inset:18% 7%;border-radius:24% 40%;transform:rotate(-13deg);box-shadow:0 2px 0 #0002,inset 0 0 0 2px #fff3;clip-path:polygon(25% 0,100% 0,100% 75%,75% 100%,0 100%,0 25%)}
+body[data-art=polar] .card .face{font-weight:950;letter-spacing:-.065em;padding-right:.075em}
+body[data-art=polar] .card .corner{font-weight:850;font-style:normal;letter-spacing:-.055em}
+body[data-art=polar] .card.w .face{text-shadow:0 1px 4px #0f1734,0 1px 1px #121831}
+body[data-art=polar] .card.w::before{background:conic-gradient(from 13deg,#3b86e1 25%,#09966f 25% 50%,#edb120 50% 75%,#ea325c 75%)}
+body[data-art=polar] #pile .card{box-shadow:0 1px #dedcd9,0 3px #8f9499,0 10px 12px #080f2659}
+body[data-art=polar]:not(.noHints) #hand .card.match{outline:2px solid #65ffcc;outline-offset:1px}
+body[data-art=polar]:not(.noHints) #hand .card.ready{outline:2px solid #ffdc84;outline-offset:1px}
+body[data-phase] #scene .seat{background:linear-gradient(152deg,#243452ed,#0d1323ef);border-radius:14px}
+body[data-phase] #scene .seat.current{background:linear-gradient(150deg,#654d32f5,#201d2bf5)}
+#menuBtn,#mySeat button,#dock button{border:1px solid #ffffff24;background:linear-gradient(#29354c,#162136)}
+body main #controls #shout[aria-pressed=false]{background:radial-gradient(ellipse at 38% 12%,#ff8273,#e52b43 53%,#9f1131);box-shadow:0 3px 0 #700d2b,inset 0 1px #fff8,0 4px 10px #0005}
+body main #controls #playControl button:enabled{box-shadow:inset 0 1px #fff8,0 3px 0 #825728;background:linear-gradient(125deg,#ffe4a3,#f1b35e)}
+body:not(.low) #controls button:active{transform:translateY(2px);transition-duration:60ms}
+body[data-phase=lobby] #evening{background:linear-gradient(105deg,#132f47,#182239);border:1px solid #e8c28558;color:#ffe4b3}
+@media(max-width:350px){body[data-phase] main header #brand small{display:none}}
+</style><main><header><button id="brand" aria-label="Вернуться в клуб">‹ P28 <small>КЛУБ</small></button><button id="menuBtn" aria-label="Меню стола">Стол ···</button><span id="phase">Стол группы</span></header><p id="err" role="status"></p><section><div id="modes"></div><div id="partner"></div><div id="scene"><canvas id="arena" aria-hidden="true"></canvas><div id="players"></div><div id="table"></div></div><p id="msg"></p><div id="mySeat"></div><div id="hand"></div><div id="preview"></div><div id="controls"><div id="options" hidden><button type="button" id="shout" aria-pressed="false">Уно!</button> <select id="color" aria-label="Следующий цвет" hidden><option value="r">Красный</option><option value="b">Синий</option><option value="g">Зелёный</option><option value="y">Жёлтый</option></select></div><div id="playControl"></div><div id="catchZone"></div></div><div id="podium" hidden aria-label="Финиш"></div><details id="clubHistory" hidden><summary>Что произошло?</summary><p id="recap" hidden></p><ol id="moves"></ol></details><div id="actions"></div></section><details><summary>Таблица группы</summary><div id="scores"></div></details></main>
 <dialog id="tools" aria-label="Панель стола"></dialog><dialog id="palette" aria-labelledby="colorHeading"><h2 id="colorHeading">Какой цвет дальше?</h2><div id="choices"></div><button id="undoWild">Отменить</button></dialog>
 <dialog id="seatInfo" aria-label="Карточка участника"></dialog>
 <script>
@@ -938,8 +961,10 @@ function handGrid(partner=false){
  }
  d.append(grid);
 }
+function backToClub(){location.replace('/club'+launchHash6)}
+$('brand').onclick=backToClub;
 function tableMenu(){
- const d=sheet('Стол');
+ const d=sheet('Стол');d.append(action('‹ Игровой клуб · 6 столов',backToClub));
  d.append(el('small',roomName()+' · '+(connected?'Онлайн '+latency+' мс':'HTTP')+' · '+quality),action('Повторы',()=>cinema()),action('Рейтинг',()=>ranking()),action('Звания',()=>ranking(1,true)),action('Таблица группы',()=>sheet('Таблица группы').append(...Array.from($('scores').children,e=>e.cloneNode(true)))),action('Во весь экран',()=>{d.close();tg?.expand();try{if(tg?.isVersionAtLeast?.('8.0'))tg.isFullscreen?tg.exitFullscreen():tg.requestFullscreen()}catch{}}));d.append(action('Мой профиль',()=>profileOf(s.me)),action('Коллекция',collection));
  if(isLeader()&&s.phase!=='done')d.append(action('Ведущий',manage));
  d.append(action('Настройки',preferences),action('Альбом вечеров',album));
@@ -1204,7 +1229,7 @@ function studio(){
  const dock=el('nav','');dock.id='dock';$('modes').before(dock);
  dock.append(action('Играть',()=>{const btn=document.querySelector('#actions [data-op=start],#actions [data-op=join],#actions [data-op=ready]');if(btn){btn.scrollIntoView({block:'center'});btn.focus()}}),action('Профиль',()=>profileOf(s.me)),action('Рейтинг',()=>ranking()),action('Коллекция',collection),action('Настройки',preferences));
  if(!window.welcomed){window.welcomed=true;if(!document.body.classList.contains('low')&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
- const intro=el('div','');intro.id='splash';intro.append(clubBack('div'),el('b','ПАДОНКИ'),el('small','2028  /  ARENA 5'));document.body.append(intro);intro.onclick=()=>intro.remove();setTimeout(()=>intro.remove(),1850)}}
+ const intro=el('div','');intro.id='splash';intro.append(clubBack('div'),el('b','ПАДОНКИ'),el('small','2028  /  CLUB 6'));document.body.append(intro);intro.onclick=()=>intro.remove();setTimeout(()=>intro.remove(),1850)}}
  }else{$('splash')?.remove();window.welcomed=true}
  if(s.phase==='game'){fan.style.setProperty('--space',Math.round(Math.max(-27,Math.min(1,(fan.clientWidth-84)/Math.max(1,s.hand.length-1)-56)))+'px');
  fan.classList.toggle('double',!!prefs.double&&s.hand.length>8);
@@ -1228,15 +1253,16 @@ function connectLive(){
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)live?.close();else{connectLive();refresh()}});
 const rooms={
+ 'Полярная ночь':['#164762','#ffe0a6','#164963','aurora'],
  'Moscow City':['#095146','#f3d398','#35538d','city'],'Monaco Royale':['#075a3e','#f6cc78','#5b3827','club'],'Tokyo 2077':['#31245f','#fe87d8','#842675','city'],'Black Diamond':['#262733','#e0e5f7','#515063','gem'],'Dubai Penthouse':['#515065','#ffd39c','#ec8053','city'],'Underground':['#412431','#ff786e','#4e1929','wall'],'Space Station':['#152e57','#9ee4ff','#153e82','space'],'Arctic':['#18596b','#b0fff6','#36898f','ice'],'Inferno':['#632435','#ffaf64','#b23a13','fire'],'Padonki Private Club':['#213052','#f7d092','#5d334b','club']};
 Object.assign(themes,rooms);
 let reduced=false,backKey='',deep=false,downgrade=false,seq=0,latency=0,prevSlide='',recordTimer,drag,swallow=0;
 const calls=new Map(),roomCanvas=el('canvas','');
 roomCanvas.id='room';roomCanvas.setAttribute('aria-hidden','true');document.body.prepend(roomCanvas);
-function roomName(){return Object.hasOwn(rooms,prefs.theme)?prefs.theme:'Moscow City'}
+function roomName(){return Object.hasOwn(rooms,prefs.theme)?prefs.theme:'Полярная ночь'}
 function atmosphere(){
  const mode=prefs.style||'premium',root=document.body;
- root.dataset.style=mode;root.dataset.art=prefs.art||'classic';root.dataset.buttons=prefs.buttons||'metal';root.dataset.back=prefs.back||'club';
+ root.dataset.style=mode;root.dataset.art=prefs.art||'polar';root.dataset.buttons=prefs.buttons||'metal';root.dataset.back=prefs.back||'club';
  root.classList.toggle('noHints',!!prefs.noHints);root.classList.toggle('focusPlay',!!prefs.focusPlay);
  root.style.setProperty('--personal',prefs.frame||'transparent');
  if(mode==='classic'||(downgrade&&(!prefs.quality||prefs.quality==='auto')))quality='low';
@@ -1251,7 +1277,26 @@ function atmosphere(){
  function glow(x,y,r,col){const a=g.createRadialGradient(x,y,0,x,y,r);a.addColorStop(0,col);a.addColorStop(1,'transparent');box(x-r,y-r,2*r,2*r,a)}
  const grad=g.createLinearGradient(0,0,0,550);grad.addColorStop(0,'#070d1d');grad.addColorStop(.38,sky);grad.addColorStop(1,'#080d17');box(0,0,400,800,grad);
  for(let i=0;i<180;i++)box(rand()*400,rand()*210,rand()*1.4,1,'#fff7');
- if(type==='city'){
+ if(type==='aurora'){
+  glow(269,77,115,'#935cff80');
+  for(let j=0;j<3;j++){
+   const glow=g.createLinearGradient(0,0,0,143);
+   glow.addColorStop(0,'#1a004300');glow.addColorStop(.68,['#28debf97','#beaaff95','#339ff58a'][j]);glow.addColorStop(1,'#56e3fa00');
+   g.save();g.translate(0,38*j);g.fillStyle=glow;
+   for(let x=0;x<404;x+=2){
+    let h=76+Math.sin(j*3+x/49)*25+28*Math.cos(x/78+j);
+    g.save();g.translate(x,h-90);g.transform(1,0,-.17,1,0,0);g.globalAlpha=.5+rand()*.5;g.fillRect(0,0,2.1,96+rand()*10);g.restore()
+   }
+   g.restore();
+  }
+  g.beginPath();g.arc(318,78,17,0,Math.PI*2);g.fillStyle='#ffecce';g.fill();
+  for(let j=0;j<3;j++){
+   g.beginPath();g.moveTo(0,340);
+   for(let x=0;x<=420;x+=20)g.lineTo(x,164+36*j+rand()*36-28*Math.sin(x/69+j));
+   g.lineTo(420,340);g.fillStyle=['#273458','#162942','#0c182b'][j];g.fill();
+   g.strokeStyle='#b4fdff45';g.stroke()
+  }
+ }else if(type==='city'){
   glow(280,142,146,sky);glow(295,145,37,e+'60');
   for(let layer=0;layer<2;layer++)for(let x=-5;x<400;){
    const w=10+rand()*22,h=(layer?39:19)+rand()*61+(x<80||x>320?rand()*80:0),y=241-h;
@@ -1281,7 +1326,7 @@ function pickStyle(){
  const demo=el('div','');demo.style.cssText='display:flex;gap:6px;justify-content:center;padding:12px';demo.append(clubBack('div'),card('r7'),card('bS'),card('wF'));d.append(demo);
  function add(title,k,opts,def){setting(d,title,opts,prefs[k]||def,v=>{savePref(k,v);if(s)render()})}
  add('Стиль','style',{classic:'Classic',premium:'Premium',cinema:'Cinematic'},'premium');
- add('Карты','art',{classic:'Classic',lux:'Luxury',carbon:'Carbon',crystal:'Crystal',neon:'Neon',mini:'Minimal',holo:'Holographic',sign:'P28 Signature'},'classic');
+ add('Карты','art',{polar:'Полюс',classic:'Classic',lux:'Luxury',carbon:'Carbon',crystal:'Crystal',neon:'Neon',mini:'Minimal',holo:'Holographic',sign:'P28 Signature'},'polar');
  add('Рубашка','back',{club:'Как у группы',dark:'Обсидиан',blue:'Сапфир',red:'Рубин'},'club');
  add('Кнопки','buttons',{metal:'Металл',glass:'Стекло',flat:'Матовые'},'metal');
  add('Рамка','frame',{transparent:'По званию','#ed88c6':'Роза','#aefad3':'Мята','#85adff':'Сапфир'},'transparent');

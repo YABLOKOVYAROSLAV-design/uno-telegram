@@ -1,5 +1,8 @@
 from datetime import date, timedelta
+import club
 import hashlib
+import gzip
+from functools import lru_cache
 import hmac
 import json
 import os
@@ -185,6 +188,7 @@ def badge(chat,a):
 
 def setup():
     with closing(connect()) as db, db:
+        club.schema(db)
         db.executescript("""
         CREATE TABLE IF NOT EXISTS frames(chat INTEGER,match INTEGER,rev INTEGER,data BLOB,PRIMARY KEY(chat,match,rev));
         CREATE TABLE IF NOT EXISTS details(chat INTEGER,uid TEXT,data TEXT,PRIMARY KEY(chat,uid));
@@ -232,7 +236,7 @@ def auth(raw):
     photo = user.get("photo_url", "")
     if not isinstance(photo, str) or not photo.startswith("https://") or len(photo) > 4000:
         photo = ""
-    return re.sub(r"_film_[0-9]+$","",pairs["start_param"]), str(user["id"]), user["first_name"], photo
+    return re.sub(r"(?:_film_[0-9]+|_p28_(?:home|city|durak|poker|nard|21|uno))$","",pairs["start_param"]), str(user["id"]), user["first_name"], photo
 
 
 def metrics(s,p,a,penalty,before,victim):
@@ -944,17 +948,83 @@ async def post(request):
         return web.json_response({"error":str(e)},status=400)
 
 
-async def index(request):
-    response=web.Response(body=HTML,content_type="text/html",charset="utf-8",headers={"Cache-Control":"no-store"})
-    response.enable_compression()
-    return response
+CLUB = Path(__file__).with_name("club.html").read_bytes().replace(b"__LOTS__",json.dumps(club.LOTS,ensure_ascii=False).encode())
 
+@lru_cache(maxsize=2)
+def compressed(page):
+    return gzip.compress(page,compresslevel=6,mtime=0)
+
+def send_page(request, page):
+    headers={"Cache-Control":"no-store", "Vary":"Accept-Encoding","Referrer-Policy":"no-referrer"}
+    if "gzip" in (x.strip().lower() for x in request.headers.get("Accept-Encoding","").split(",")):
+        headers["Content-Encoding"]="gzip"
+        page=compressed(page)
+    return web.Response(body=page,content_type="text/html",charset="utf-8",headers=headers)
+
+async def index(request):
+    return send_page(request,HTML)
+
+async def portal(request):
+    # Direct group and replay links can skip loading the club UI.
+    query=request.query.get("tgWebAppStartParam","")
+    direct=request.path=="/" and re.fullmatch(r"[a-zA-Z0-9_-]+",query) and not re.search(r"_p28_(home|city|durak|poker|nard|21)$",query)
+    return send_page(request,HTML if direct else CLUB)
+
+notices={}
+async def clubpost(request):
+    ev=None
+    try:
+        a=await request.json()
+        require(type(a)==dict and type(a.get('auth'))==str,'Откройте /club в группе')
+        identity=auth(a['auth'])
+        require(type(a.get('k'))==str and (a['k']=='home' or a['k'] in club.GAMES),'Неизвестный стол')
+        room=identity[0],a['k']
+        if a.get('wait') and a.get('op','view')=='view':
+            ev=asyncio.Event()
+            notices.setdefault(room,set()).add(ev)
+        data=await asyncio.to_thread(club.transact,connect,lambda raw: identity,a)
+        if ev and data.get('same'):
+            try:
+                await asyncio.wait_for(ev.wait(),17)
+                data=await asyncio.to_thread(club.transact,connect,lambda raw: identity,a)
+            except asyncio.TimeoutError:pass
+        if a.get('op','view')!='view':
+            for e in notices.get(room,()):e.set()
+        r=web.json_response(data,dumps=lambda v:json.dumps(v,ensure_ascii=False,separators=(',',':')))
+        r.enable_compression()
+        r.headers['Cache-Control']='no-store'
+        return r
+    except (ValueError,TypeError,KeyError,IndexError,AttributeError) as e:
+        return web.json_response({'error':str(e) if isinstance(e,ValueError) else 'Проверьте запрос'},status=400)
+    finally:
+        if ev:
+            notices[room].discard(ev)
+            if not notices[room]:notices.pop(room,None)
+
+def club_link(username,key,k,text):
+    return {'text':text,'reply_markup':{'inline_keyboard':[[{'text':'Открыть клуб' if k=='home' else 'За стол','url':f'https://t.me/{username}?startapp={key}_p28_{k}'}]]}}
+
+def posts6(username):
+    while True:
+        try:
+            with closing(connect()) as db,db:
+                row=db.execute('SELECT id,chat,room,game,text FROM club_messages WHERE retry<=? ORDER BY id LIMIT 1',(time.time(),)).fetchone()
+                if row:
+                    rid,chat,key,k,text=row
+                    db.execute('UPDATE club_messages SET retry=? WHERE id=?',(time.time()+60,rid));db.commit()
+                    telegram('sendMessage',dict(chat_id=chat,**club_link(username,key,k,text)))
+                    db.execute('DELETE FROM club_messages WHERE id=?',(rid,))
+        except Exception as exc:print('Club post:',type(exc).__name__,flush=True)
+        time.sleep(3)
 
 def app():
     service=web.Application(client_max_size=32768)
     service.router.add_get("/live",stream)
     service.router.add_post("/api",post)
-    service.router.add_get("/",index)
+    service.router.add_get("/",portal)
+    service.router.add_get("/arena",index)
+    service.router.add_get("/club",portal)
+    service.router.add_post("/table",clubpost)
     return service
 
 
@@ -975,6 +1045,7 @@ def poll():
         try:
             username=telegram("getMe",{})["username"]
             print(f"Telegram connected: @{username}",flush=True)
+            threading.Thread(target=posts6,args=(username,),daemon=True).start()
             threading.Thread(target=publish_results,args=(username,),daemon=True).start()
             break
         except Exception:
@@ -989,17 +1060,24 @@ def poll():
                     telegram("answerCallbackQuery", {"callback_query_id":cb["id"],"text":answer,"show_alert":True})
                     continue
                 m=u.get("message",{})
-                match=re.match(r"^/(uno|score|start|today|yesterday|me|versus|eveningcard|ranks)(?:@(\w+))?(?:\s|$)",m.get("text",""),re.I)
+                match=re.match(r"^/(uno|score|club|durak|21|poker|nard|nardy|city|cityranks|monopoly|start|today|yesterday|me|versus|eveningcard|ranks)(?:@(\w+))?(?:\s|$)",m.get("text",""),re.I)
                 if match and (not match[2] or match[2].lower()==username.lower()):
                     chat=m["chat"]["id"]
                     msg={"chat_id":chat}
                     if m["chat"]["type"] not in ("group","supergroup"):
-                        msg["text"]="Добавьте меня в группу и отправьте /uno. Таблица группы — /score."
+                        msg["text"]="Добавьте меня в группу и отправьте /club. Таблица группы — /score."
                     else:
                         with closing(connect()) as db, db:
                             db.execute("INSERT OR IGNORE INTO rooms VALUES(?,?,?)",(secrets.token_urlsafe(20),chat,json.dumps(lobby())))
                             key=db.execute("SELECT key FROM rooms WHERE chat=?",(chat,)).fetchone()[0]
-                            if match[1].lower()=="versus":
+                            cmd=match[1].lower()
+                            k={"club":"home","start":"home","monopoly":"city","nardy":"nard"}.get(cmd,cmd)
+                            if k in club.GAMES or k=="home":
+                                msg.update(club_link(username,key,k,"ПАДОНКИ 2028 · "+("Игровой клуб" if k=="home" else club.GAMES[k][0])))
+                            elif cmd=="cityranks":
+                                rows=club.standings(db,chat,"city")
+                                msg["text"]="Кварталы · звания за "+today()+"\n"+("\n".join(f"{r['name']} · {r['title']}  ({r['wins']}/{r['games']})" for r in rows) or "Ещё нет игроков. Отправьте /city")
+                            elif match[1].lower()=="versus":
                                 msg["text"]=versus(db,chat,str(m["from"]["id"]),str(m.get("reply_to_message",{}).get("from",{}).get("id","")))
                             elif match[1].lower()=="eveningcard":
                                 db.commit()
@@ -1032,7 +1110,7 @@ if __name__=="__main__":
         try:backup()
         except Exception as e:print("Backup failed",type(e).__name__,flush=True)
     setup()
-    print("P28 ARENA 5 | SQLite",DB,"| Volume",os.getenv("RAILWAY_VOLUME_MOUNT_PATH","not detected"),flush=True)
+    print("P28 CLUB 6 | SQLite",DB,"| Volume",os.getenv("RAILWAY_VOLUME_MOUNT_PATH","not detected"),flush=True)
     threading.Thread(target=backups,daemon=True).start()
     threading.Thread(target=poll,daemon=True).start()
     web.run_app(app(),host="0.0.0.0",port=int(os.environ.get("PORT","8080")),access_log=None)
