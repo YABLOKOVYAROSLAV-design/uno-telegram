@@ -62,7 +62,7 @@ def deal(s):
     top = cards.pop(first)
     s.update(phase="game", deck=cards, pile=[top], color=top[0], direction=1,
              turn=s["players"][0], penalty=0, forced=None, notice="Карты розданы")
-    s["hands"] = {p: [cards.pop() for _ in range(7)] for p in s["players"]}
+    s["hands"] = {p: [cards.pop() for _ in range(s.get("initial",7))] for p in s["players"]}
 
 
 def draw(s, p):
@@ -110,9 +110,14 @@ def settle(s):
     return False
 
 
+def manager(s,p):
+    return p in s["players"] and (s["players"][0]==p or s.get("deputy")==p)
+
+
 def act(s, p, name, a):
     op = a["op"]
     if op == "join":
+        require(not s.get("locked") or p in s["players"], "Ведущий закрыл вход")
         require(s["phase"] == "lobby" and len(s["players"]) < (4 if paired(s) else 10), "Стол закрыт")
         require(p not in s.get("expelled", []), "Ведущий исключил вас из этого лобби")
         if p not in s["players"]:
@@ -121,14 +126,14 @@ def act(s, p, name, a):
         return
     require(p in s["players"], "Сначала зайдите за стол")
     if op == "reset_lobby":
-        require(p == s["players"][0], "Только ведущий может пересоздать лобби")
+        require(manager(s,p), "Только ведущий может пересоздать лобби")
         revision = s["rev"]
         s.clear()
         s.update(lobby(), rev=revision)
         act(s, p, name, {"op":"join"})
         return
     if op == "restore":
-        require(s["phase"] == "lobby" and p == s["players"][0], "Вернуть игрока может только ведущий в лобби")
+        require(s["phase"] == "lobby" and manager(s,p), "Вернуть игрока может только ведущий в лобби")
         target = a.get("target")
         require(target in s.get("expelled", []), "Игрок уже вернулся или лобби изменилось")
         require(len(s["players"]) < (4 if paired(s) else 10), "За столом нет свободных мест")
@@ -138,14 +143,14 @@ def act(s, p, name, a):
         return
     if op == "kick":
         target = a.get("target")
-        require(s["phase"] == "lobby" and p == s["players"][0], "Только ведущий может исключать из лобби")
-        require(target in s["players"] and target != p, "Выберите другого участника")
+        require(s["phase"] == "lobby" and manager(s,p), "Только ведущий может исключать из лобби")
+        require(target in s["players"][1:] and target != p, "Выберите другого участника")
         s["players"].remove(target)
         s.setdefault("expelled_names", {})[target] = s["names"].pop(target)
         s.setdefault("expelled", []).append(target)
         return
     if op == "start":
-        require(s["phase"] == "lobby" and p == s["players"][0] and len(s["players"]) >= 2, "Нужно минимум два игрока и ведущий")
+        require(s["phase"] == "lobby" and manager(s,p) and len(s["players"]) >= 2, "Нужно минимум два игрока и ведущий")
         deal(s)
         return
     require(s["phase"] == "game", "Партия уже завершена")

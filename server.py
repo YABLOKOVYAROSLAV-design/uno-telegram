@@ -9,7 +9,9 @@ import sqlite3
 import threading
 import time
 from contextlib import closing
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import asyncio
+from aiohttp import web, WSMsgType
+from game import manager, rng
 from pathlib import Path
 from urllib.parse import parse_qsl
 from urllib.error import HTTPError
@@ -22,6 +24,35 @@ DB = os.environ.get("DB_PATH", "uno.sqlite")
 HTML = Path(__file__).with_name("index.html").read_bytes()
 
 
+# One process owns the Telegram poller and the room notification registry.
+wait_lock = threading.Lock()
+listeners = {}
+
+
+def wake_views(key):
+    with wait_lock:
+        for signal in listeners.get(key, ()):
+            signal.set()
+    broadcast(key,"change")
+
+
+def wait_for_revision(key, known):
+    signal = threading.Event()
+    with wait_lock:
+        listeners.setdefault(key, set()).add(signal)
+    try:
+        # Register before reading, so a commit between the check and wait cannot be lost.
+        with closing(connect()) as db:
+            row = db.execute("SELECT json_extract(state,'$.rev') FROM rooms WHERE key=?", (key,)).fetchone()
+        if row and row[0] == known:
+            signal.wait(16)
+    finally:
+        with wait_lock:
+            listeners[key].remove(signal)
+            if not listeners[key]:
+                del listeners[key]
+
+
 def connect():
     return sqlite3.connect(DB, timeout=15)
 
@@ -29,12 +60,15 @@ def connect():
 def setup():
     with closing(connect()) as db, db:
         db.executescript("""
+        CREATE TABLE IF NOT EXISTS moment_votes(chat INTEGER,rev INTEGER,uid TEXT,choice INTEGER,PRIMARY KEY(chat,rev,uid));
+        CREATE TABLE IF NOT EXISTS personal(chat INTEGER,uid TEXT,body TEXT,PRIMARY KEY(chat,uid));
         CREATE TABLE IF NOT EXISTS album(chat INTEGER,rev INTEGER,day TEXT,body TEXT,PRIMARY KEY(chat,rev));
         CREATE TABLE IF NOT EXISTS pairs(chat INTEGER,a TEXT,b TEXT,games INTEGER,wins INTEGER,PRIMARY KEY(chat,a,b));
 
         CREATE TABLE IF NOT EXISTS highlights(chat INTEGER,day TEXT,n INTEGER,play TEXT,PRIMARY KEY(chat,day));
         CREATE TABLE IF NOT EXISTS nightly(chat INTEGER,day TEXT,n INTEGER,PRIMARY KEY(chat,day));
         CREATE TABLE IF NOT EXISTS rounds(chat INTEGER,rev INTEGER,uid TEXT,day TEXT,points INTEGER,win INTEGER,losses INTEGER,PRIMARY KEY(chat,rev,uid));
+        CREATE INDEX IF NOT EXISTS player_history ON rounds(chat,uid,rev);
         CREATE INDEX IF NOT EXISTS rounds_day ON rounds(chat,day);
         CREATE TABLE IF NOT EXISTS bigplays(chat INTEGER,uid TEXT,n INTEGER,PRIMARY KEY(chat,uid));
         CREATE TABLE IF NOT EXISTS peaks(chat INTEGER,uid TEXT,n INTEGER,PRIMARY KEY(chat,uid));
@@ -73,9 +107,79 @@ def auth(raw):
     return pairs["start_param"], str(user["id"]), user["first_name"], photo
 
 
+def metrics(s,p,a,penalty,before,victim):
+    stats=s.setdefault("metrics",{})
+    for q,h in s["hands"].items():
+        row=stats.setdefault(q,dict(peak=s.get("initial",7),draws=0,received=0,
+            sent=0,passes=0,catches=0,misses=0,batch=0,r=0,b=0,g=0,y=0))
+        row["peak"]=max(row["peak"],len(h))
+    row=stats[p]
+    if a["op"]=="catch":
+        row["catches"]+=1
+        stats[victim]["received"]+=2
+    if a["op"]=="draw" and len(s["hands"][p])>before:
+        row["draws"]+=1
+        row["received"]+=int(bool(penalty))
+    if a["op"]=="play" and len(s["hands"][p])<before:
+        cards=a["cards"]
+        row["batch"]=max(row["batch"],len(cards))
+        row["passes"]+=int(bool(penalty))
+        row["sent"]+=len(cards) if cards[0][1] in "DF" else 0
+        row["misses"]+=int(s["pending"]==p)
+        for card in cards:
+            row[card[0] if card[0]!="w" else s["color"]]+=1
+
+
+def ranks(db,chat):
+    return {q:i for i,(q,) in enumerate(db.execute("SELECT uid FROM scores WHERE chat=? ORDER BY wins DESC,points DESC,name,uid",(chat,)),1)}
+
+
+def finish_metrics(db,chat,s):
+    data=s.get("metrics",{})
+    if not data:return
+    s["honors"]={}
+    for k,title in zip(("sent","passes","catches","draws","peak","received","batch"),
+        ("Главный душнила","Главная крыса","Детектив","Счастливчик","Магнат","Жертва вечера","Комбинатор")):
+        best=(min if k=="draws" else max)(r[k] for r in data.values())
+        if best or k=="draws":
+            s["honors"][title]=dict(n=best,players=[p for p,r in data.items() if r[k]==best])
+    for q,row in data.items():
+        prev=db.execute("SELECT body FROM personal WHERE chat=? AND uid=?",(chat,q)).fetchone()
+        total=json.loads(prev[0]) if prev else {}
+        for k,v in row.items():
+            total[k]=(max if k in ("peak","batch") else sum)([total.get(k,0),v])
+        db.execute("INSERT OR REPLACE INTO personal VALUES(?,?,?)",(chat,q,json.dumps(total)))
+
+
+def profile(db,chat,q):
+    score=db.execute("SELECT name,wins,points FROM scores WHERE chat=? AND uid=?",(chat,q)).fetchone()
+    require(score,"Профиль появится после входа за стол")
+    rows=db.execute("""SELECT a.day,a.win,1+(SELECT COUNT(*) FROM rounds b WHERE b.chat=a.chat
+        AND b.rev=a.rev AND b.points>a.points),a.points FROM rounds a WHERE a.chat=? AND a.uid=? ORDER BY a.rev""",(chat,q)).fetchall()
+    best=run=0
+    for _,w,_,_ in rows:
+        run=run+1 if w else 0
+        best=max(run,best)
+    opponent=db.execute("""SELECT c.name,COUNT(*) FROM rounds a JOIN rounds b ON a.chat=b.chat AND a.rev=b.rev
+        JOIN scores c ON c.chat=b.chat AND c.uid=b.uid WHERE a.chat=? AND a.uid=? AND b.points>a.points
+        GROUP BY b.uid ORDER BY 2 DESC,c.name LIMIT 1""",(chat,q)).fetchone()
+    peak=db.execute("SELECT n FROM peaks WHERE chat=? AND uid=?",(chat,q)).fetchone()
+    old=db.execute("SELECT n FROM bigplays WHERE chat=? AND uid=?",(chat,q)).fetchone()
+    stat=db.execute("SELECT body FROM personal WHERE chat=? AND uid=?",(chat,q)).fetchone()
+    m=json.loads(stat[0]) if stat else {}
+    favorite=max("rbgy",key=lambda k:m.get(k,0))
+    n=len(rows)
+    return dict(name=score[0],wins=score[1],points=score[2],games=n,rate=round(100*sum(r[1] for r in rows)/n,1) if n else None,
+        average=round(sum(r[2] for r in rows)/n,2) if n else None,
+        today=min((r[2] for r in rows if r[0]==today()),default=None),streak=best,
+        last=sum(r[3]==0 for r in rows),opponent=opponent[0] if opponent else None,
+        peakTitle=TITLES[min(6,peak[0] if peak else 0)],batch=old[0] if old else 0,
+        favorite=favorite if m.get(favorite) else None,stats=m)
+
+
 def record(db, chat, s):
     entry = dict(names=s["names"], places=s["places"], winners=s.get("winners", []),
-                 best=s.get("roundBest",{}), mode=s.get("mode","solo"))
+                 moments=list(s.get("nominees",{}).values()), best=s.get("roundBest",{}), mode=s.get("mode","solo"))
     db.execute("INSERT INTO album VALUES(?,?,?,?)",(chat,s["rev"]+1,s["day"],json.dumps(entry)))
     if paired(s):
         for side in (0,1):
@@ -124,6 +228,13 @@ def publish_results(username):
                     db.commit()
                     keyboard = [[{"text":"Реванш тем же составом","callback_data":f"rematch:{rev}"}],
                                 [{"text":"Открыть стол","url":f"https://t.me/{username}?startapp={key}"}]]
+                    archive = db.execute("SELECT body FROM album WHERE chat=? AND rev=?",(chat,rev)).fetchone()
+                    choices = json.loads(archive[0]).get("moments",[]) if archive else []
+                    if choices:
+                        body += "\n\nМомент вечера · выберите эпизод"
+                        for i,c in enumerate(choices):
+                            body += f'\n{i+1}. {c["label"]}'
+                            keyboard.append([{"text":f'{i+1} · {c["kind"]}',"callback_data":f"moment:{rev}:{i}"}])
                     for pos in range(0,len(body),3000):
                         msg={"chat_id":chat,"text":body[pos:pos+3000]}
                         if pos+3000>=len(body): msg["reply_markup"]={"inline_keyboard":keyboard}
@@ -151,12 +262,41 @@ def rematch(callback):
         new = next_round(past, True)
         new["rev"] += 1
         db.execute("UPDATE rooms SET state=? WHERE chat=?", (json.dumps(new),chat))
+    wake_views(key_for_chat(chat))
     return "Карты розданы! Нажмите «Открыть стол» под итогами."
+
+
+def key_for_chat(chat):
+    with closing(connect()) as db:
+        return db.execute("SELECT key FROM rooms WHERE chat=?",(chat,)).fetchone()[0]
+
+
+def vote(callback):
+    chat=callback.get("message",{}).get("chat",{}).get("id")
+    match=re.fullmatch(r"moment:(\d+):([0-2])",callback.get("data",""))
+    if not match or chat is None:
+        return "Голосование недоступно"
+    rev,choice=map(int,match.groups())
+    with closing(connect()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        row=db.execute("SELECT body FROM album WHERE chat=? AND rev=?",(chat,rev)).fetchone()
+        moments=json.loads(row[0]).get("moments",[]) if row else []
+        if choice>=len(moments):
+            return "Эпизод недоступен"
+        db.execute("INSERT INTO moment_votes VALUES(?,?,?,?) ON CONFLICT(chat,rev,uid) DO UPDATE SET choice=excluded.choice",
+                   (chat,rev,str(callback["from"]["id"]),choice))
+    return "Голос учтён · результат в альбоме"
+
+
+def nominate(s,kind,value,label,frames):
+    nominees=s.setdefault("nominees",{})
+    if value>nominees.get(kind,{}).get("value",0):
+        nominees[kind]=dict(kind=kind,value=value,label=label,frames=frames)
 
 
 def next_round(past, start):
     new = lobby()
-    for k in ("players","names","mode","teams","skin","waiting","rev"):
+    for k in ("players","names","mode","teams","skin","waiting","rev","initial","seconds","deputy","locked"):
         if k in past: new[k]=past[k]
     if start:
         deal(new)
@@ -291,7 +431,37 @@ def transition(s,p,name,a,db,chat):
         raise ValueError("Следующий ход уже начался")
     amount = len(s["hands"].get(p,[]))
     waiting = s.get("waiting",{})
-    host=s["players"][:1]==[p]
+    host=manager(s,p)
+    if op=="ready":
+        require(old_phase=="lobby" and p in s["players"],"Сначала займите место")
+        ready=s.setdefault("ready",[])
+        if p in ready: ready.remove(p)
+        else: ready.append(p)
+        return
+    if op=="configure":
+        require(host and old_phase=="lobby","Только ведущий в лобби")
+        key,value=a.get("field"),a.get("value")
+        if key=="deputy":
+            require(p==s["players"][0] and (value is None or value in s["players"][1:]),"Назначает создатель")
+        elif key=="initial":
+            require(type(value)==int and 3<=value<=10,"От 3 до 10 карт")
+        elif key=="seconds":
+            require(value in (30,60,90,120),"Выберите время")
+        elif key=="locked":
+            require(type(value)==bool,"Выберите режим входа")
+        elif key=="reorder":
+            seats=s["players"][1:]
+            rng.shuffle(seats)
+            s["players"][1:]=seats
+            return
+        else: raise ValueError("Нет такой настройки")
+        s[key]=value
+        return
+    if op=="resume":
+        require(host and old_phase=="game","Только ведущий")
+        s.pop("paused",None)
+        s.update(turnSince=time.time(),reminded=False)
+        return
     if op in ("rematch","regroup"):
         require(old_phase=="done" and p in s["players"],"Реванш доступен участникам")
         new=next_round(s,op=="rematch")
@@ -328,6 +498,7 @@ def transition(s,p,name,a,db,chat):
         require(old_phase=="lobby" and p in s["players"],"Доступно участникам лобби")
         if op=="leave":
             s["players"].remove(p)
+            if not s["players"]:s.pop("locked",None)
             s["names"].pop(p)
         else:
             target=a.get("target")
@@ -336,7 +507,7 @@ def transition(s,p,name,a,db,chat):
             s["players"].insert(0,target)
         return
     if op=="pause":
-        require(old_phase=="game" and s["players"][0]==p,"Пауза доступна ведущему")
+        require(old_phase=="game" and host,"Пауза доступна ведущему")
         now=time.time()
         if s.get("paused"):
             s["turnSince"]+=now-s.pop("paused")
@@ -356,7 +527,7 @@ def transition(s,p,name,a,db,chat):
         return
     if op=="remind":
         require(old_phase=="game" and p in s["players"] and old_turn!=p,"Сейчас нельзя позвать игрока")
-        require(time.time()-s.get("turnSince",time.time())>=60 and not s.get("reminded"),"Напоминание уже отправлено или минута ещё не прошла")
+        require(time.time()-s.get("turnSince",time.time())>=s.get("seconds",60) and not s.get("reminded"),"Напоминание уже отправлено или время ещё не вышло")
         s["reminded"]=True
         return
     if op=="again":
@@ -420,6 +591,18 @@ def transition(s,p,name,a,db,chat):
         event["slot"]=len(s["hands"][p])-1
     if op=="catch":
         event["caught"]=pending
+    if not paired(s):
+        if cards:
+            frame=dict(name=name,cards=cards,color=event["color"])
+            nominate(s,"Сброс",len(cards),f'{name} · сброс {len(cards)} карт',[frame])
+            if cards[0][1] in ("F","D"):
+                path=(s.get("chainFrames",[]) if old_penalty else [])+[frame]
+                s["chainFrames"]=path
+                if len(path)>1:
+                    nominate(s,"Перевод",len(path)," → ".join(f["name"] for f in path)+" · штраф +"+str(4 if cards[0][1]=="F" else 2),path)
+        if op=="catch" and pending:
+            label=name+" ловит "+s["names"][pending]+" · +2"
+            nominate(s,"Поимка",1,label,[dict(name=label,cards=[],color=s.get("color"))])
     events=s.setdefault("events",[])
     events.append(event)
     s["events"]=events[-32:]
@@ -429,15 +612,24 @@ def transition(s,p,name,a,db,chat):
 
 def api(a):
     key, p, name, photo = auth(a["auth"])
+    if a["op"]=="view" and a.get("wait") and isinstance(a.get("known"),int) and a.get("day")==today():
+        wait_for_revision(key,a["known"])
     with closing(connect()) as db, db:
-        if a["op"] not in ("view","album"):
+        if a["op"] not in ("view","album","profile"):
             db.execute("BEGIN IMMEDIATE")
         row = db.execute("SELECT chat,state FROM rooms WHERE key=?", (key,)).fetchone()
         require(row, "Стол не найден. Отправьте /uno в группе")
         chat, raw = row
         s = json.loads(raw)
+        if a["op"]=="profile":return profile(db,chat,str(a.get("target",p)))
         if a["op"]=="album":
-            entries=[dict(day=d,**json.loads(body)) for d,body in db.execute("SELECT day,body FROM album WHERE chat=? ORDER BY rev DESC LIMIT 100",(chat,))]
+            entries=[]
+            for rev,d,body in db.execute("SELECT rev,day,body FROM album WHERE chat=? ORDER BY rev DESC LIMIT 100",(chat,)):
+                entry=dict(day=d,**json.loads(body))
+                if entry.get("moments"):
+                    totals=dict(db.execute("SELECT choice,count(*) FROM moment_votes WHERE chat=? AND rev=? GROUP BY choice",(chat,rev)))
+                    for i,moment in enumerate(entry["moments"]): moment["votes"]=totals.get(i,0)
+                entries.append(entry)
             return {"entries":entries}
         day=today()
         if a["op"]=="view" and a.get("known")==s["rev"] and a.get("day")==day:
@@ -449,16 +641,28 @@ def api(a):
             require(a.get("rev") == s["rev"], "Стол изменился. Повторите ход")
             rev = s["rev"]
             was = s["phase"]
+            before=len(s["hands"].get(p,[]))
+            penalty=s.get("penalty",0)
+            victim=s.get("pending")
             transition(s,p,name,a,db,chat)
+            if s.get("deputy") not in s["players"][1:]: s.pop("deputy",None)
+            if "ready" in s: s["ready"]=[q for q in s["ready"] if q in s["players"]]
+            if was=="game" and not paired(s) and a["op"] in ("catch","draw","play"):
+                metrics(s,p,a,penalty,before,victim)
             if paired(s): balance(s)
             for uid in s["players"]:
                 db.execute("INSERT INTO scores VALUES(?,?,?,0,0,?,0) ON CONFLICT(chat,uid) DO UPDATE SET name=excluded.name WHERE name<>excluded.name",(chat,uid,s["names"][uid],day))
             if was!="done" and s["phase"]=="done":
+                previous=ranks(db,chat)
                 record(db,chat,s)
+                if not paired(s):
+                    finish_metrics(db,chat,s)
+                    current=ranks(db,chat)
+                    s["delta"]={q:previous[q]-current[q] for q in s["players"] if q in previous}
                 queue_result(db,chat,key,s)
             s["rev"] = rev + 1
             db.execute("UPDATE rooms SET state=? WHERE key=?", (json.dumps(s),key))
-        view = {k:v for k,v in s.items() if k not in ("hands","deck","pile","forced","pending","expelled","expelled_names","viewers","waiting")}
+        view = {k:v for k,v in s.items() if k not in ("metrics","nominees","chainFrames","hands","deck","pile","forced","pending","expelled","expelled_names","viewers","waiting")}
         view["events"]=[{k:v for k,v in e.items() if k not in ("drawn","slot") or e["p"]==p} for e in s.get("events",[])]
         if s["phase"]=="done":
             view["records"]=dict(db.execute("SELECT uid,n FROM bigplays WHERE chat=?",(chat,)))
@@ -466,11 +670,14 @@ def api(a):
             if highlight: view["highlight"]=json.loads(highlight[0])
         pending = s["pending"]
         view["confirmEnd"] = pending_finish(s)
-        if s["phase"] == "lobby" and s["players"][:1] == [p]:
+        if s["phase"] == "lobby" and manager(s,p):
             view["removedPlayers"] = [{"id": uid, "name": s.get("expelled_names", {}).get(uid, f"Игрок {uid}")}
                                       for uid in s.get("expelled", [])]
         view["excluded"] = p in s.get("expelled", [])
+        view["deckSize"]=len(s.get("deck",[]))
         view["date"]=day
+        view["online"]=online(key)
+        view["levels"]={q:min(6,n) for q,n in db.execute("SELECT uid,losses FROM scores WHERE chat=? AND day=?",(chat,day)) if q in s["players"]}
         view["completed"]=db.execute("SELECT count(*) FROM album WHERE chat=?",(chat,)).fetchone()[0]
         if paired(s):
             view["pairScores"]=[dict(a=a,b=b,games=n,wins=w) for a,b,n,w in db.execute("SELECT a,b,games,wins FROM pairs WHERE chat=? ORDER BY wins DESC",(chat,))]
@@ -492,36 +699,85 @@ def api(a):
                     previous=s.get("pile",[])[-3:-1],serverNow=time.time())
         view["titles"]={uid:TITLES[min(6,n)] for uid,n in db.execute("SELECT uid,losses FROM scores WHERE chat=? AND day=? AND losses>0",(chat,today())) if uid in s["players"]}
         view["titles"]={q:view["titles"].get(q,TITLES[0]) for q in s["players"]}
-        if a["op"]=="remind":
+        if a["op"]!="view":
             db.commit()
+            wake_views(key)
+        if a["op"]=="remind":
             wake(chat,s["names"][s["turn"]])
         return view
 
 
-class Handler(BaseHTTPRequestHandler):
-    def log_message(self,*args):
-        pass
+channels={}
 
-    def send(self,status,data,mime):
-        self.send_response(status)
-        self.send_header("Content-Type",mime)
-        self.send_header("Cache-Control","no-store")
-        self.end_headers()
-        self.wfile.write(data)
 
-    def do_GET(self):
-        self.send(200, HTML, "text/html; charset=utf-8")
+def online(key):
+    with wait_lock:
+        return list({uid for uid,_,_ in channels.get(key,())})
 
-    def do_POST(self):
-        try:
-            require(self.path=="/api","Неизвестный адрес")
-            size=int(self.headers.get("Content-Length","0"))
-            require(0<size<=32768,"Некорректный запрос")
-            result=api(json.loads(self.rfile.read(size)))
-        except (ValueError,TypeError,KeyError,IndexError) as e:
-            self.send(400,json.dumps({"error":str(e)},ensure_ascii=False).encode(),"application/json")
-            return
-        self.send(200,json.dumps(result).encode(),"application/json")
+
+def broadcast(key,kind):
+    with wait_lock:
+        peers=list(channels.get(key,()))
+    for _,loop,queue in peers:
+        if not loop.is_closed():
+            loop.call_soon_threadsafe(queue.put_nowait,kind)
+
+
+async def stream(request):
+    ws=web.WebSocketResponse(heartbeat=20,max_msg_size=32768)
+    await ws.prepare(request)
+    try:
+        msg=await ws.receive(timeout=8)
+        key,uid,_,_=auth(msg.data)
+    except (ValueError,TypeError,KeyError,AttributeError,asyncio.TimeoutError):
+        await ws.close(code=1008)
+        return ws
+    queue=asyncio.Queue()
+    peer=(uid,asyncio.get_running_loop(),queue)
+    with wait_lock:channels.setdefault(key,set()).add(peer)
+    async def publish():
+        while True:
+            kind=await queue.get()
+            await ws.send_json(dict(kind=kind,online=online(key)))
+    task=asyncio.create_task(publish())
+    broadcast(key,"presence")
+    try:
+        async for message in ws:
+            if message.type==WSMsgType.TEXT:break
+    finally:
+        task.cancel()
+        with wait_lock:
+            channels[key].discard(peer)
+            if not channels[key]:del channels[key]
+        broadcast(key,"presence")
+    return ws
+
+
+async def post(request):
+    try:
+        args=await request.json()
+        require(isinstance(args,dict),"Нужен объект")
+        result=await asyncio.to_thread(api,args)
+        response=web.json_response(result,dumps=lambda v:json.dumps(v,ensure_ascii=False,separators=(",",":")))
+        response.enable_compression()
+        response.headers["Cache-Control"]="no-store"
+        return response
+    except (ValueError,TypeError,KeyError,IndexError) as e:
+        return web.json_response({"error":str(e)},status=400)
+
+
+async def index(request):
+    response=web.Response(body=HTML,content_type="text/html",charset="utf-8",headers={"Cache-Control":"no-store"})
+    response.enable_compression()
+    return response
+
+
+def app():
+    service=web.Application(client_max_size=32768)
+    service.router.add_get("/live",stream)
+    service.router.add_post("/api",post)
+    service.router.add_get("/",index)
+    return service
 
 
 def telegram(method, data):
@@ -550,7 +806,7 @@ def poll():
             for u in telegram("getUpdates",{"offset":offset,"timeout":25,"allowed_updates":["message","callback_query"]}):
                 if "callback_query" in u:
                     cb = u["callback_query"]
-                    answer = rematch(cb)
+                    answer = vote(cb) if cb.get("data","").startswith("moment:") else rematch(cb)
                     offset = u["update_id"]+1
                     telegram("answerCallbackQuery", {"callback_query_id":cb["id"],"text":answer,"show_alert":True})
                     continue
@@ -596,4 +852,4 @@ if __name__=="__main__":
         raise SystemExit("Задайте BOT_TOKEN в окружении сервера")
     setup()
     threading.Thread(target=poll,daemon=True).start()
-    ThreadingHTTPServer(("0.0.0.0",int(os.environ.get("PORT","8080"))),Handler).serve_forever()
+    web.run_app(app(),host="0.0.0.0",port=int(os.environ.get("PORT","8080")),access_log=None)
