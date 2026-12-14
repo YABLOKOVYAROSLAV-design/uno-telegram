@@ -1,4 +1,4 @@
-<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Падонки 2028 · CLUB 7</title>
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Падонки 2028 · CLUB 8</title>
 <script>const launchHash6=location.hash;</script>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
@@ -390,7 +390,7 @@ body[data-phase=game][data-mode=solo] main #players .seat .backs i:nth-child(n+6
 body[data-phase=game] #hand.fan .card{touch-action:pan-x}
 @media(max-width:355px){body[data-phase=game][data-mode=solo] #players .seat small{font-size:9px}}
 
-/* CLUB 7 • Полярная ночь */
+/* CLUB 8 • Полярная ночь */
 body[data-phase] main header #brand{display:flex;align-items:center;gap:7px;letter-spacing:-.055em;font:italic 950 21px/1 system-ui;padding:4px 6px;min-height:36px;border:none;box-shadow:none;background:none;cursor:pointer}
 body[data-phase] main header #brand small{font:800 9px system-ui;letter-spacing:.14em;color:#e3effe}
 header #phase{letter-spacing:.04em}
@@ -1239,7 +1239,7 @@ function studio(){
  const dock=el('nav','');dock.id='dock';$('modes').before(dock);
  dock.append(action('Играть',()=>{const btn=document.querySelector('#actions [data-op=start],#actions [data-op=join],#actions [data-op=ready]');if(btn){btn.scrollIntoView({block:'center'});btn.focus()}}),action('Профиль',()=>profileOf(s.me)),action('Рейтинг',()=>ranking()),action('Коллекция',collection),action('Настройки',preferences));
  if(!window.welcomed){window.welcomed=true;if(!document.body.classList.contains('low')&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
- const intro=el('div','');intro.id='splash';intro.append(clubBack('div'),el('b','ПАДОНКИ'),el('small','2028  /  CLUB 7'));document.body.append(intro);intro.onclick=()=>intro.remove();setTimeout(()=>intro.remove(),1850)}}
+ const intro=el('div','');intro.id='splash';intro.append(clubBack('div'),el('b','ПАДОНКИ'),el('small','2028  /  CLUB 8'));document.body.append(intro);intro.onclick=()=>intro.remove();setTimeout(()=>intro.remove(),1850)}}
  }else{$('splash')?.remove();window.welcomed=true}
  if(s.phase==='game'){fan.style.setProperty('--space',Math.round(Math.max(-27,Math.min(1,(fan.clientWidth-84)/Math.max(1,s.hand.length-1)-56)))+'px');
  fan.classList.toggle('double',!!prefs.double&&s.hand.length>8);

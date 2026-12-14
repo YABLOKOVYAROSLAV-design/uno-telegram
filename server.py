@@ -1,5 +1,5 @@
 from datetime import date, timedelta
-import club
+import club,sport
 import hashlib
 import gzip
 from functools import lru_cache
@@ -189,6 +189,7 @@ def badge(chat,a):
 def setup():
     with closing(connect()) as db, db:
         club.schema(db)
+        sport.schema(db)
         db.executescript("""
         CREATE TABLE IF NOT EXISTS frames(chat INTEGER,match INTEGER,rev INTEGER,data BLOB,PRIMARY KEY(chat,match,rev));
         CREATE TABLE IF NOT EXISTS details(chat INTEGER,uid TEXT,data TEXT,PRIMARY KEY(chat,uid));
@@ -236,7 +237,7 @@ def auth(raw):
     photo = user.get("photo_url", "")
     if not isinstance(photo, str) or not photo.startswith("https://") or len(photo) > 4000:
         photo = ""
-    return re.sub(r"(?:_film_[0-9]+|_p28_(?:home|city|durak|poker|nard|21|uno))$","",pairs["start_param"]), str(user["id"]), user["first_name"], photo
+    return re.sub(r"(?:_film_[0-9]+|_p28_(?:home|city|durak|poker|nard|21|uno|sport|sportlive))$","",pairs["start_param"]), str(user["id"]), user["first_name"], photo
 
 
 def metrics(s,p,a,penalty,before,victim):
@@ -964,7 +965,10 @@ def send_page(request, page):
 async def index(request):
     return send_page(request,HTML)
 
+SPORT=Path(__file__).with_name("sport.html").read_bytes()
 async def portal(request):
+    if request.path=="/sport" or (request.path=="/" and request.query.get("tgWebAppStartParam","").endswith(("_p28_sport","_p28_sportlive"))):
+        return send_page(request,SPORT)
     # Direct group and replay links can skip loading the club UI.
     query=request.query.get("tgWebAppStartParam","")
     direct=request.path=="/" and re.fullmatch(r"[a-zA-Z0-9_-]+",query) and not re.search(r"_p28_(home|city|durak|poker|nard|21)$",query)
@@ -1002,7 +1006,7 @@ async def clubpost(request):
             if not notices[room]:notices.pop(room,None)
 
 def club_link(username,key,k,text):
-    return {'text':text,'reply_markup':{'inline_keyboard':[[{'text':'Открыть клуб' if k=='home' else 'За стол','url':f'https://t.me/{username}?startapp={key}_p28_{k}'}]]}}
+    return {'text':text,'reply_markup':{'inline_keyboard':[[{'text':'Открыть клуб' if k=='home' else 'Открыть футбол' if k.startswith('sport') else 'За стол','url':f'https://t.me/{username}?startapp={key}_p28_{k}'}]]}}
 
 def posts6(username):
     while True:
@@ -1233,7 +1237,7 @@ def release_backup():
     if not Path(DB).is_file() or not Path(DB).stat().st_size:return
     dest=Path(DB).resolve().parent/'p28-backups'
     dest.mkdir(exist_ok=True)
-    name=dest/'before-club-7.sqlite'
+    name=dest/'before-club-8.sqlite'
     if name.exists():return
     temp=name.with_suffix('.tmp')
     with closing(connect()) as source,closing(sqlite3.connect(temp)) as copy:
@@ -1251,6 +1255,8 @@ def app():
     service.router.add_get("/",portal)
     service.router.add_get("/arena",index)
     service.router.add_get("/club",portal)
+    service.router.add_get("/sport",portal)
+    sport.install(service,connect,auth)
     service.router.add_post("/table",clubpost)
     return service
 
@@ -1287,7 +1293,7 @@ def poll():
                     telegram("answerCallbackQuery", {"callback_query_id":cb["id"],"text":answer,"show_alert":True})
                     continue
                 m=u.get("message",{})
-                match=re.match(r"^/(uno|score|club|durak|21|poker|nard|nardy|city|cityranks|monopoly|start|today|yesterday|me|versus|eveningcard|ranks)(?:@(\w+))?(?:\s|$)",m.get("text",""),re.I)
+                match=re.match(r"^/(uno|score|club|durak|21|poker|nard|nardy|city|cityranks|monopoly|start|today|yesterday|me|versus|eveningcard|ranks|sport|live|matches|balance|bets|sporttop|sportme|sporthistory|sportall|sportstatus)(?:@(\w+))?(?:\s|$)",m.get("text",""),re.I)
                 if match and (not match[2] or match[2].lower()==username.lower()):
                     chat=m["chat"]["id"]
                     msg={"chat_id":chat}
@@ -1299,7 +1305,9 @@ def poll():
                             key=db.execute("SELECT key FROM rooms WHERE chat=?",(chat,)).fetchone()[0]
                             cmd=match[1].lower()
                             k={"club":"home","start":"home","monopoly":"city","nardy":"nard"}.get(cmd,cmd)
-                            if k in club.GAMES or k=="home":
+                            if cmd in sport.COMMANDS:
+                                msg.update(club_link(username,key,"sportlive" if cmd=="live" else "sport",sport.command(db,chat,str(m["from"]["id"]),m["from"]["first_name"],cmd)))
+                            elif k in club.GAMES or k=="home":
                                 msg.update(club_link(username,key,k,"ПАДОНКИ 2028 · "+("Игровой клуб" if k=="home" else club.GAMES[k][0])))
                             elif cmd=="cityranks":
                                 rows=club.standings(db,chat,"city")
@@ -1338,7 +1346,7 @@ if __name__=="__main__":
         except Exception as e:print("Backup failed",type(e).__name__,flush=True)
     release_backup()
     setup()
-    print("P28 CLUB 7 | SQLite",DB,"| Volume",os.getenv("RAILWAY_VOLUME_MOUNT_PATH","not detected"),flush=True)
+    print("P28 CLUB 8 | SQLite",DB,"| Volume",os.getenv("RAILWAY_VOLUME_MOUNT_PATH","not detected"),flush=True)
     threading.Thread(target=backups,daemon=True).start()
     threading.Thread(target=poll,daemon=True).start()
     web.run_app(app(),host="0.0.0.0",port=int(os.environ.get("PORT","8080")),access_log=None)

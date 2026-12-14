@@ -315,6 +315,7 @@ function handCard(c,click=false,can=false,fresh=false){
 }
 const cards=h=>h.map(c=>handCard(c)).join('');
 function openTable(k){
+ if(k==='sport'||k==='sportlive'){location.replace('/sport'+launchHash);return}
  if(k==='uno'){location.replace('/arena'+launchHash);return}
  silence();drop();tabSeq++;room=k;gen++;serial++;watch?.abort();watch=null;busy=false;s=null;pick=null;dialog.close();root.innerHTML='<div class="sheet">Открываем стол…</div>';
  $('head').innerHTML='';window.scrollTo(0,0);
@@ -378,6 +379,7 @@ function home(){
  root.innerHTML=`<div class="stack">
  ${key?`<button class="hero" data-a="go:${key}" style="--tone:${info[key][2]}">${art(key)}<div class="cap gold">${current?'Партия идёт':'Сбор открыт'}</div><h1>${info[key][0]}</h1><span class="primary">${current?(s.tables[key].mine?'Продолжить':'Смотреть'):'За стол'} →</span></button>`:`<div class="hero clubpic" style="--tone:#275a86">${art('club')}<div class="cap gold">ПЯТЬ ГОРОДОВ · 07</div><h1>Игровой<br>клуб</h1></div>`}
  ${key&&s.tables[key].guests?.length?'<div class="guests">'+s.tables[key].guests.map(([n,photo])=>'<span class="tag">'+(photo?'<img loading="lazy" referrerpolicy="no-referrer" alt="" src="'+esc(photo)+'">':'')+esc(n)+'</span>').join('')+'</div>':''}
+ <button data-a="go:sport" style="position:relative;overflow:hidden;text-align:left;border:1px solid #407755;border-radius:22px;background:linear-gradient(112deg,#12362d,#15523e);padding:17px;color:white"><svg viewBox="0 0 170 120" style="position:absolute;height:140%;right:-25px;top:-18%;transform:rotate(-18deg)" fill="none" stroke="#adfba282" stroke-width="2"><rect x="4" y="4" width="160" height="112"/><path d="M84 4V116M4 28H33V92H4"/><circle cx="84" cy="60" r="21"/><path d="M17 87Q42 47 88 60T145 24" stroke-dasharray="6 4" stroke="#ccff5e"/><circle cx="87" cy="60" r="8" fill="#ccff5e"/></svg><span class="cap" style="color:#c6ff6a">P28 SPORT · 08</span><div style="font-size:25px;font-weight:900">Футбол ↗</div><small>Прогнозы · 100 000 игровых ₽</small></button>
  <div class="between"><h2>Выбери стол</h2><span class="muted">6 игр</span></div>
  <div class="grid">${list.map(k=>{const [t,n,b,i]=info[k],table=s.tables[k];return `<button data-a="go:${k}" class="tile" style="--tone:${b}">${art(k)}<span class="cap">${i}</span><b>${t}</b><small>${table?.n&&table.phase!=='done'?(table.phase==='game'?'Играют':'В лобби')+' · '+table.n:n+(k==='nard'?' игрока':' игроков')}</small></button>`}).join('')}</div>
  <div class="between"><b>Мои балансы</b><small>Только для игры</small></div>
@@ -856,7 +858,7 @@ document.addEventListener('click',e=>{if(performance.now()<skipTap)return;const 
  try{tg?.HapticFeedback?.selectionChanged?.()}catch{}click(b.dataset.a)});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){silence();drop();stopReplay();if(!busy){serial++;watch?.abort()}}else{listen();if(!busy){watch=null;poll()}}});
 tg?.BackButton?.onClick(()=>dialog.open?dialog.close():openTable('home'));
-const start=tg?.initDataUnsafe?.start_param||'',suffix=start.match(/_p28_(home|uno|durak|poker|nard|city|21)$/);
+const start=tg?.initDataUnsafe?.start_param||'',suffix=start.match(/_p28_(home|uno|durak|poker|nard|city|21|sport|sportlive)$/);
 tg?.ready();tg?.expand();
 openTable(location.pathname==='/club'?'home':suffix?suffix[1]:start?'uno':'home');
 </script></body></html>

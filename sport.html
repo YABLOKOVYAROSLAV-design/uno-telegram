@@ -1,0 +1,163 @@
+<!doctype html><html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>P28 Sport</title><script>const launchHash=location.hash</script><script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{color-scheme:dark;--acid:#cbff61;--dim:#a1b3b0;--panel:#172323;--edge:#ffffff16}
+body{margin:auto;max-width:680px;background:#0b1415;color:#f1faf6;font:15px -apple-system,system-ui,sans-serif;padding:12px 14px calc(124px + env(safe-area-inset-bottom));font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit;background:#203031;border:0;border-radius:13px;font-weight:650;padding:11px 12px;min-height:43px;cursor:pointer}
+button:active{transform:scale(.97)}button:disabled{opacity:.55}button.on,.primary{background:var(--acid);color:#152313}
+header,.row,.between,nav,.teams,.odds,.scroll{display:flex;align-items:center;gap:7px}.between,header{justify-content:space-between}
+header b{font-style:italic;letter-spacing:-.7px;font-size:19px}em{color:var(--acid)}small,.dim{font-size:12px;color:var(--dim)}.tag{font-size:10px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase}
+.hero{margin:14px 0;position:relative;overflow:hidden;padding:18px;border-radius:22px;border:1px solid #3c674c;background:radial-gradient(circle at 90% 50%,#296541,#103831 60%);isolation:isolate}
+.hero svg{position:absolute;height:155%;right:-62px;top:-26%;z-index:-1;transform:rotate(-19deg)}
+h1{font-size:32px;letter-spacing:-1.3px;margin:6px 0}h2{font-size:18px;margin:18px 0 9px}h3{font-size:14px;margin:14px 0 7px}
+.scroll{overflow:auto;scrollbar-width:none;padding-bottom:7px;overscroll-behavior:contain}
+.scroll button{white-space:nowrap;font-size:13px;min-height:38px}
+article{border:1px solid var(--edge);background:var(--panel);padding:13px;border-radius:18px;margin:9px 0;overflow-wrap:anywhere}
+.teams{margin:14px 0;font-weight:700;justify-content:center;text-align:center}.teams span{flex:1;min-width:0}.teams b{font-size:20px;white-space:nowrap}
+.odds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.odds button{font-size:14px;display:flex;justify-content:space-between;align-items:center;padding:11px 8px;gap:4px;background:#283a39}
+.odds .on{background:var(--acid)}.odds label{opacity:.8;font-size:12px;pointer-events:none}
+.wide{grid-template-columns:repeat(2,minmax(0,1fr))}
+.live,.loss{color:#ff9389}.win,.plus{color:var(--acid)}
+nav,#ticket{position:fixed;left:50%;transform:translateX(-50%);width:min(100%,680px);bottom:0;background:#101b1bf7;padding:8px 10px calc(9px + env(safe-area-inset-bottom));border-top:1px solid var(--edge);z-index:3}
+nav button{flex:1;background:none;color:var(--dim);font-size:13px;padding:8px 3px}nav button.on{background:#26382d;color:var(--acid)}
+#ticket{bottom:calc(60px + env(safe-area-inset-bottom));padding:6px 12px;border:0;background:transparent}#ticket:empty{display:none}
+.primary{width:100%}dialog{background:#101b1b;color:inherit;border:1px solid #374943;border-radius:24px;width:min(96%,560px);max-height:88dvh;padding:15px;overscroll-behavior:contain}
+dialog::backdrop{background:#020907ba}dialog h2{margin:0}input,select{width:100%;margin:5px 0 10px;background:#283939;font-size:16px}
+#note{position:fixed;margin:auto;inset:auto 0 130px;max-width:90%;background:#fff;color:#152313;border:0;border-radius:16px;font-weight:bold;padding:13px;pointer-events:none;z-index:10}
+p{line-height:1.45}hr{border:0;border-top:1px solid var(--edge)}.blank{padding:26px 8px;text-align:center;color:#bed0cd}.big{font-size:22px}#state{min-height:18px;display:block;margin:4px 0}
+.more{background:none;color:var(--acid);font-size:12px;width:100%;margin-top:5px}.odds button.on{background:var(--acid)}#note[hidden]{display:none}</style></head><body>
+<header><button data-a="back">‹ Клуб</button><b>P28 <em>SPORT</em></b><button data-a="rules">?</button></header>
+<section class="hero"><svg viewBox="0 0 200 160" fill="none" stroke="#96ff9466" stroke-width="1.5"><path d="M24 0V160M110 0V160M24 37H63V123H24M24 61H40V99H24"/><circle cx="110" cy="80" r="29"/><path stroke="#dbff78" stroke-dasharray="5 5" d="M34 79Q61 19 96 62T163 101"/><circle cx="96" cy="62" r="8" fill="#dbff78"/><path d="M62 88l12 12m0-12-12 12M125 32l12 12m0-12-12 12" stroke="#eefeee" stroke-width="3"/></svg>
+<span class="tag">Игровой баланс · неделя</span><h1 id="cash">— ₽</h1><span id="week">Понедельник · 00:00 МСК</span></section>
+<div id="filter"></div><small id="state"></small><main id="main"></main>
+<div id="ticket"></div><nav id="nav"></nav><dialog id="sheet"></dialog><div id="note" popover="manual" hidden></div>
+<script>
+const tg=window.Telegram?.WebApp,$=id=>document.getElementById(id),sheet=$('sheet'),note=$('note')
+tg?.ready();tg?.expand();tg?.setHeaderColor?.('#0b1415')
+let tab=tg?.initDataUnsafe?.start_param?.endsWith('_sportlive')?1:0,league=0,mode='mine',all=false,line=[],markets={},leagues={},stats=null,picks=[],stake=1000,k=1,loading=false,sending=false,nonce='',timer,version=0
+const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const money=v=>Number(v).toLocaleString('ru-RU')+' ₽',profit=v=>(v>0?'+':'')+money(v)
+const date=(v,t=true)=>new Date(v*1000).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',day:'2-digit',month:'2-digit',...(t?{hour:'2-digit',minute:'2-digit'}:{})})
+const btn=(a,t,c='',dis=false)=>`<button data-a="${a}" class="${c}" ${dis?'disabled':''}>${t}</button>`
+function say(t){clearTimeout(timer);note.hidden=false;note.textContent=t;note.showPopover?.();timer=setTimeout(()=>{note.hidePopover?.();note.hidden=true},3800)}
+function show(title,html){sheet.innerHTML=`<div class="between"><h2>${title}</h2>${btn('close','✕')}</div>${html}`;if(!sheet.open)sheet.showModal();sheet.scrollTop=0}
+function set(id,html){if($(id)._html!==html){$(id).innerHTML=html;$(id)._html=html}}
+function odd(x,m){
+ const price=x.o[m],label=markets[m]?.[1],p=picks.find(v=>v.id===x.id&&v.mid==m)
+ return btn('pick:'+x.id+':'+m,`<label>${esc(label||'—')}</label>${price||'—'}`,p?'on':'',!price)
+}
+function match(x){
+ const live=x.s==='Live',extra=Object.keys(x.o).filter(m=>markets[m][0]!=='1X2').length
+ return `<article><div class="between"><small>${esc(leagues[x.l])}</small>${live?`<b class="live">● LIVE · ${Math.floor(x.sec/60)}′</b>`:`<small>${date(x.t)}</small>`}</div>
+ <div class="teams"><span>${esc(x.h)}</span><b>${live?x.score.join(' : '):'<small>VS</small>'}</b><span>${esc(x.a)}</span></div>
+ ${Object.keys(x.o).length?`<div class="odds">${[8250,8256,8253].map(m=>odd(x,m)).join('')}</div>${extra?btn('more:'+x.id,'Ещё исходы · '+extra+' ↗','more'):''}`:'<small>Приём закрыт · нет свежей линии или другая неделя</small>'}</article>`
+}
+function more(x){
+ const groups={'DC':'Двойной шанс','BTS':'Обе забьют','Total':'Тотал голов','Handicap':'Фора','HomeTeamTotal':esc(x.h)+' · голы','AwayTeamTotal':esc(x.a)+' · голы'}
+ show(esc(x.h)+' — '+esc(x.a),Object.entries(groups).map(([g,n])=>{
+ let list=Object.keys(x.o).filter(m=>markets[m][0]===g)
+ return list.length?`<h3>${n}</h3><div class="odds wide">${list.map(m=>odd(x,m)).join('')}</div>`:''
+ }).join(''))
+}
+function ticket(){set('ticket',picks.length?btn('slip',`Купон · ${picks.length} &nbsp; → &nbsp; ${money(stake)}`,'primary'):'')}
+function choose(n,k){let r=1;for(let i=1;i<=k;i++)r=r*(n-i+1)/i;return r}
+function estimate(){
+ const n=picks.length,count=choose(n,k);let sum=0,i=0
+ function walk(start,left,m){if(!left){sum+=m*(Math.floor(stake/count)+(i++<stake%count));return}
+ for(let j=start;j<n;j++)walk(j+1,left-1,m*picks[j].price)}
+ walk(0,k,1)
+ $('estimate').textContent='Если все пройдут ≈ '+money(Math.round(sum))
+}
+function slip(){
+ const n=picks.length;if(!n){sheet.close();return}
+ show('Купон · '+n,picks.map(p=>`<article><div class="between"><b>${esc(p.title)}</b>${btn('del:'+p.id,'×')}</div><div class="between">${esc(p.label)} <em>× ${p.price}</em></div></article>`).join('')+
+ `<select id="type">${Array.from({length:Math.max(1,n-1)},(_,i)=>n-i).map(v=>`<option value="${v}" ${k===v?'selected':''}>${v===n?n===1?'Ординар':'Экспресс':'Система '+v+' из '+n+' · '+choose(n,v)+' комбинаций'}</option>`).join('')}</select>
+ <small>Общая сумма · от 100 игровых ₽</small><input type="number" inputmode="numeric" id="amount" value="${stake}">
+ <div class="scroll">${[100,500,1000,5000,10000].map(v=>btn('sum:'+v,money(v))).join('')}</div><p id="estimate"></p><small>Проверим счёт и цены. Если они изменились, купон не пройдёт.</small><p>${btn('send','Подтвердить прогноз','primary',sending)}</p>`)
+ $('type').onchange=e=>{k=+e.target.value;nonce='';estimate()}
+ $('amount').oninput=e=>{stake=+e.target.value;nonce='';estimate();ticket()};estimate()
+}
+
+function charts(){
+ const a=stats.graph,lo=Math.min(...a),hi=Math.max(...a),points=a.map((v,i)=>[i*300/Math.max(1,a.length-1),60-54*(v-lo)/(hi-lo||1)].join(',')).join(' ')
+ return `<article><small>После расчёта · без открытых купонов</small><h2>${money(a.at(-1))}</h2>${a.length>1?`<svg width="100%" viewBox="0 0 300 65"><polyline points="${points}" stroke="#caff66" fill="none" stroke-width="2"/></svg>`:'<small>График появится после расчёта</small>'}</article>`
+}
+function history(){
+ const names=Object.fromEntries(stats.rows.map(x=>[x.u,x.n]))
+ return (mode==='mine'?charts():'')+ (stats[mode].map(x=>`<article><div class="between"><b>${esc(names[x.u])} · №${x.id}</b><small>${date(x.t)}</small></div>
+ <small>${x.k===1?'Ординар':x.k===x.legs.length?'Экспресс':'Система '+x.k+'/'+x.legs.length}</small>
+ ${x.legs.map(l=>`<p>${esc(l.title)} <b>${l.result?.join(':')||''}</b><br><small>${esc(l.label)} × ${l.price} · ${({'0':'возврат','1':'прошёл','-1':'мимо'})[l.r]||'ожидаем'}</small></p>`).join('')}<hr><div class="between">${money(x.stake)}<b class="${x.pay===null?'':x.pay>=x.stake?'win':'loss'}">${x.pay===null?'В игре':profit(x.pay-x.stake)}</b></div></article>`).join('')||'<p class="blank">Купонов пока нет</p>')
+}
+function render(){
+ set('nav',['Матчи','Live','Купоны','Рейтинг'].map((n,i)=>btn('tab:'+i,n,i===tab?'on':'')).join(''))
+ ticket()
+ let filters='',html=''
+ if(tab<2){
+ filters=Object.entries({0:'Все',...leagues}).map(([i,n])=>btn('league:'+i,esc(n),league==i?'on':'')).join('')
+ html=line.filter(x=>(!league||x.l===league)&&(tab===0||x.s==='Live')).map(match).join('')||'<div class="blank">'+(tab?'Сейчас нет прямых матчей в списке':'Матчей пока нет. Линия обновляется автоматически.')+'</div>'
+ }else if(stats){
+ if(tab===2){
+ filters=Object.entries({mine:'Мои',friends:'Друзья',archive:'Мой архив'}).map(([v,n])=>btn('mode:'+v,n,v===mode?'on':'')).join('')
+ html=history()
+ }else{
+ filters=btn('week','Неделя',all?'':'on')+btn('all','За всё время',all?'on':'')
+ html='<small>Места по чистой прибыли · без открытых купонов</small>'+stats[all?'all':'rows'].map((r,i)=>`<article><div class="between"><b>${i+1}. ${esc(r.n)} ${r.u===stats.u?'· ты':''}</b><b class="${r.profit<0?'loss':'win'}">${profit(r.profit)}</b></div><small>${r.rank} · побед ${r.wins} из ${r.count} · в игре ${money(r.held)}</small></article>`).join('')
+ }
+ }
+ set('filter','<div class="scroll">'+filters+'</div>');set('main',html)
+}
+async function refresh(submit=false){
+ if(sending||loading&&!submit)return
+ if(submit){
+ if(!Number.isSafeInteger(stake)||stake<100||!picks.length)return say('Проверь сумму и исходы')
+ nonce ||= Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
+ sending=true;sheet.close();say('Проверяем купон…')
+ }
+ const seq=++version,view=tab>=2?'stats':'line'
+ loading=true
+ try{
+ const r=await fetch('/sport-api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:tg?.initData,view,...(submit?{nonce,picks,k,stake}:{})}),signal:AbortSignal.timeout(18000)})
+ const d=await r.json();if(seq!==version)return
+ if(d.error){$('state').textContent=d.error;if(submit)say(d.error);return}
+ if(d.receipt){picks=[];nonce='';k=1;say('Купон №'+d.receipt+' принят');tg?.HapticFeedback?.notificationOccurred('success')}
+ $('cash').textContent=money(d.balance);$('week').textContent=date(d.w,false)+' — '+date(d.w+604799,false)+' · МСК'
+ $('state').textContent=tab<2?d.status+' · МСК':'Последние 80 купонов · МСК'
+ if(view==='stats')stats=d
+ else{line=d.line;markets=d.markets;leagues=d.leagues}
+ render()
+ }catch(e){$('state').textContent='Нет связи. Повторяем…';if(submit)say('Проверь «Купоны» перед повтором')}
+ finally{if(seq===version)loading=false;if(submit)sending=false}
+}
+function back(){if(sheet.open)sheet.close();else location.replace('/club'+launchHash)}
+document.addEventListener('click',e=>{
+ const a=e.target.closest('[data-a]')?.dataset.a;if(!a||sending)return
+ const [op,v,m]=a.split(':'),x=line.find(o=>o.id==v)
+ if(op==='back')return back()
+ if(op==='close')return sheet.close()
+ if(op==='rules')return show('Правила',`<p>Только игровые рубли. Покупки, переводы и вывод недоступны. Каждую неделю с понедельника 00:00 МСК у всех 100 000 ₽.</p><p>До шести разных матчей текущей недели. Ординар — один прогноз. Экспресс — должны пройти все. В системе сумма делится между комбинациями, остаток по рублю идёт первым.</p><p>П1 и П2 — хозяева и гости. Х — ничья. ТБ и ТМ — больше и меньше. ИТ — голы одной команды. Ф — прибавка к счёту команды. Ровно по линии — возврат.</p><p>Основное время с добавленными минутами. Отмена, перенос или отсутствие результата 48 часов — коэффициент 1. Купон относится к неделе приёма. Итоги приходят после расчёта всех купонов недели.</p><p>Данные SStats могут запаздывать. Live проверяется повторно через 3 секунды. В группе видны купоны и прибыль.</p>`)
+ if(op==='tab'){tab=+v;window.scrollTo(0,0);refresh()}
+ if(op==='league')league=+v
+ if(op==='mode')mode=v
+ if(op==='week'||op==='all')all=op==='all'
+ if(op==='more'&&x)return more(x)
+ if(op==='pick'||op==='del'){
+ if(op==='pick'&&(!x?.o[m]||e.target.closest('button').lastChild.textContent!==String(x.o[m]))) {sheet.close();return say('Линия изменилась')}
+ const same=picks.some(p=>p.id==v&&p.mid==m)
+ picks=picks.filter(p=>p.id!=v)
+ if(!same&&op==='pick'){
+ if(picks.length>=6)return say('До шести событий')
+ picks.push({id:x.id,mid:+m,t:x.t,s:x.s,score:x.score,price:x.o[m],label:markets[m][1],title:x.h+' — '+x.a})
+ }
+ k=picks.length||1;nonce='';sheet.close();if(op==='del')slip()
+ }
+ if(op==='slip')return slip()
+ if(op==='sum'){stake=+v;nonce='';slip()}
+ if(op==='send')return refresh(true)
+ render()
+})
+tg?.BackButton?.show();tg?.BackButton?.onClick(back)
+render();refresh();setInterval(()=>{if(!document.hidden)refresh()},5000)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
+</script></body></html>
