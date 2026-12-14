@@ -1,4 +1,4 @@
-<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Падонки 2028 · CLUB 6</title>
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Падонки 2028 · CLUB 7</title>
 <script>const launchHash6=location.hash;</script>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
@@ -390,7 +390,7 @@ body[data-phase=game][data-mode=solo] main #players .seat .backs i:nth-child(n+6
 body[data-phase=game] #hand.fan .card{touch-action:pan-x}
 @media(max-width:355px){body[data-phase=game][data-mode=solo] #players .seat small{font-size:9px}}
 
-/* CLUB 6 • Полярная ночь */
+/* CLUB 7 • Полярная ночь */
 body[data-phase] main header #brand{display:flex;align-items:center;gap:7px;letter-spacing:-.055em;font:italic 950 21px/1 system-ui;padding:4px 6px;min-height:36px;border:none;box-shadow:none;background:none;cursor:pointer}
 body[data-phase] main header #brand small{font:800 9px system-ui;letter-spacing:.14em;color:#e3effe}
 header #phase{letter-spacing:.04em}
@@ -411,6 +411,16 @@ body main #controls #playControl button:enabled{box-shadow:inset 0 1px #fff8,0 3
 body:not(.low) #controls button:active{transform:translateY(2px);transition-duration:60ms}
 body[data-phase=lobby] #evening{background:linear-gradient(105deg,#132f47,#182239);border:1px solid #e8c28558;color:#ffe4b3}
 @media(max-width:350px){body[data-phase] main header #brand small{display:none}}
+
+body.left7[data-phase=game] main #controls:not([hidden]){direction:rtl}
+body.left7[data-phase=game] main #controls>*{direction:ltr}
+body.left7[data-phase=game] main #table .stage{flex-direction:row-reverse}
+body[data-buttons=edge] main #controls button{border:1px solid var(--trim);background:#101a29;color:var(--trim);box-shadow:0 2px 6px #0006}
+body[data-buttons=edge] main #controls #playControl button:enabled{color:#0d1924;background:var(--trim);box-shadow:0 2px 1px #0006}
+body[data-buttons=edge] main #controls #shout[aria-pressed=false]{background:#731628;border:2px solid #ff7b83;color:white}
+body[data-phase=game]:not(.low) main #table #deck{box-shadow:0 2px #dbcfb6,0 3px #736955,0 var(--depth,6px) #b0a994,0 12px 14px #0009!important}
+body[data-phase=game] main #controls button{touch-action:manipulation}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style><main><header><button id="brand" aria-label="Вернуться в клуб">‹ P28 <small>КЛУБ</small></button><button id="menuBtn" aria-label="Меню стола">Стол ···</button><span id="phase">Стол группы</span></header><p id="err" role="status"></p><section><div id="modes"></div><div id="partner"></div><div id="scene"><canvas id="arena" aria-hidden="true"></canvas><div id="players"></div><div id="table"></div></div><p id="msg"></p><div id="mySeat"></div><div id="hand"></div><div id="preview"></div><div id="controls"><div id="options" hidden><button type="button" id="shout" aria-pressed="false">Уно!</button> <select id="color" aria-label="Следующий цвет" hidden><option value="r">Красный</option><option value="b">Синий</option><option value="g">Зелёный</option><option value="y">Жёлтый</option></select></div><div id="playControl"></div><div id="catchZone"></div></div><div id="podium" hidden aria-label="Финиш"></div><details id="clubHistory" hidden><summary>Что произошло?</summary><p id="recap" hidden></p><ol id="moves"></ol></details><div id="actions"></div></section><details><summary>Таблица группы</summary><div id="scores"></div></details></main>
 <dialog id="tools" aria-label="Панель стола"></dialog><dialog id="palette" aria-labelledby="colorHeading"><h2 id="colorHeading">Какой цвет дальше?</h2><div id="choices"></div><button id="undoWild">Отменить</button></dialog>
 <dialog id="seatInfo" aria-label="Карточка участника"></dialog>
@@ -897,7 +907,7 @@ function preferences(){
  const d=sheet('Настройки стола');
  d.append(action('Коллекция столов',collection));
  setting(d,'Графика',{auto:'Авто',low:'Экономия',medium:'Баланс',ultra:'Ультра'},prefs.quality||'auto',v=>savePref('quality',v));
- for(const [k,name] of Object.entries({buttonsOnly:'Только кнопки',noHints:'Скрыть подсказки',focusPlay:'Погружение',large:'Крупные номиналы',patterns:'Узоры цветов',quiet:'Короткие анимации',sound:'Касания',fx:'Шорох карт',vibration:'Вибрация'})){
+ for(const [k,name] of Object.entries({left7:'Управление левой рукой',buttonsOnly:'Только кнопки',noHints:'Скрыть подсказки',focusPlay:'Погружение',large:'Крупные номиналы',patterns:'Узоры цветов',quiet:'Короткие анимации',sound:'Касания',fx:'Шорох карт',vibration:'Вибрация'})){
   const label=el('label',name),input=el('input','');input.type='checkbox';input.checked=k==='vibration'?prefs[k]!==false:!!prefs[k];
   input.onchange=()=>{prefs[k]=input.checked;applyPrefs();setStyle();try{localStorage.setItem('club-prefs',JSON.stringify(prefs))}catch{}feedback()};
   label.prepend(input);d.append(label);
@@ -1229,7 +1239,7 @@ function studio(){
  const dock=el('nav','');dock.id='dock';$('modes').before(dock);
  dock.append(action('Играть',()=>{const btn=document.querySelector('#actions [data-op=start],#actions [data-op=join],#actions [data-op=ready]');if(btn){btn.scrollIntoView({block:'center'});btn.focus()}}),action('Профиль',()=>profileOf(s.me)),action('Рейтинг',()=>ranking()),action('Коллекция',collection),action('Настройки',preferences));
  if(!window.welcomed){window.welcomed=true;if(!document.body.classList.contains('low')&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
- const intro=el('div','');intro.id='splash';intro.append(clubBack('div'),el('b','ПАДОНКИ'),el('small','2028  /  CLUB 6'));document.body.append(intro);intro.onclick=()=>intro.remove();setTimeout(()=>intro.remove(),1850)}}
+ const intro=el('div','');intro.id='splash';intro.append(clubBack('div'),el('b','ПАДОНКИ'),el('small','2028  /  CLUB 7'));document.body.append(intro);intro.onclick=()=>intro.remove();setTimeout(()=>intro.remove(),1850)}}
  }else{$('splash')?.remove();window.welcomed=true}
  if(s.phase==='game'){fan.style.setProperty('--space',Math.round(Math.max(-27,Math.min(1,(fan.clientWidth-84)/Math.max(1,s.hand.length-1)-56)))+'px');
  fan.classList.toggle('double',!!prefs.double&&s.hand.length>8);
@@ -1253,6 +1263,11 @@ function connectLive(){
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)live?.close();else{connectLive();refresh()}});
 const rooms={
+ 'Иваново':['#653246','#f7c788','#74374a','iva'],
+ 'Москва':['#0d4866','#8fd9fa','#3a497b','msk'],
+ 'Владивосток':['#12515c','#a8f4ec','#2189a0','vvo'],
+ 'Ереван':['#632c48','#fbc2a5','#c16858','evn'],
+ 'Лимассол':['#144c43','#ffda7c','#dc9160','lca'],
  'Полярная ночь':['#164762','#ffe0a6','#164963','aurora'],
  'Moscow City':['#095146','#f3d398','#35538d','city'],'Monaco Royale':['#075a3e','#f6cc78','#5b3827','club'],'Tokyo 2077':['#31245f','#fe87d8','#842675','city'],'Black Diamond':['#262733','#e0e5f7','#515063','gem'],'Dubai Penthouse':['#515065','#ffd39c','#ec8053','city'],'Underground':['#412431','#ff786e','#4e1929','wall'],'Space Station':['#152e57','#9ee4ff','#153e82','space'],'Arctic':['#18596b','#b0fff6','#36898f','ice'],'Inferno':['#632435','#ffaf64','#b23a13','fire'],'Padonki Private Club':['#213052','#f7d092','#5d334b','club']};
 Object.assign(themes,rooms);
@@ -1262,15 +1277,21 @@ roomCanvas.id='room';roomCanvas.setAttribute('aria-hidden','true');document.body
 function roomName(){return Object.hasOwn(rooms,prefs.theme)?prefs.theme:'Полярная ночь'}
 function atmosphere(){
  const mode=prefs.style||'premium',root=document.body;
- root.dataset.style=mode;root.dataset.art=prefs.art||'polar';root.dataset.buttons=prefs.buttons||'metal';root.dataset.back=prefs.back||'club';
+ root.classList.toggle('left7',!!prefs.left7);root.dataset.style=mode;root.dataset.art=prefs.art||'polar';root.dataset.buttons=prefs.buttons||'metal';root.dataset.back=prefs.back||'club';
  root.classList.toggle('noHints',!!prefs.noHints);root.classList.toggle('focusPlay',!!prefs.focusPlay);
  root.style.setProperty('--personal',prefs.frame||'transparent');
  if(mode==='classic'||(downgrade&&(!prefs.quality||prefs.quality==='auto')))quality='low';
  reduced=quality==='low'||prefs.quiet||matchMedia('(prefers-reduced-motion: reduce)').matches;
  root.classList.toggle('low',!!reduced);
- const name=roomName(),k=name+quality+mode;
+ const name=roomName(),hour=new Date().getHours(),period=hour>=19||hour<7?'night':'day',k=name+quality+mode+period;
  if(k===backKey)return;backKey=k;
  const [f,e,sky,type]=rooms[name],c=roomCanvas,g=c.getContext('2d');
+ if(['iva','msk','vvo','evn','lca'].includes(type)){
+  c.width=1;c.height=1;
+  c.style.background=mode==='classic'?'none':'linear-gradient(to bottom,#0b10244d 0%,#070b1f44 17%,#0a0e1ecc 37%,#080d17 46%),url("/city7/'+type+'/'+period+'.webp") center top / auto 46% no-repeat,linear-gradient('+sky+',#090f1d)';
+  return
+ }
+ c.style.background='';
  c.width=quality==='ultra'?1100:680;c.height=2*c.width;g.scale(c.width/400,c.width/400);
  let seed=13;const rand=()=>((seed=seed*16807%2147483647)/2147483647);
  function box(x,y,w,h,fill){g.fillStyle=fill;g.fillRect(x,y,w,h)}
@@ -1328,7 +1349,7 @@ function pickStyle(){
  add('Стиль','style',{classic:'Classic',premium:'Premium',cinema:'Cinematic'},'premium');
  add('Карты','art',{polar:'Полюс',classic:'Classic',lux:'Luxury',carbon:'Carbon',crystal:'Crystal',neon:'Neon',mini:'Minimal',holo:'Holographic',sign:'P28 Signature'},'polar');
  add('Рубашка','back',{club:'Как у группы',dark:'Обсидиан',blue:'Сапфир',red:'Рубин'},'club');
- add('Кнопки','buttons',{metal:'Металл',glass:'Стекло',flat:'Матовые'},'metal');
+ add('Кнопки','buttons',{edge:'Контур',metal:'Металл',glass:'Стекло',flat:'Матовые'},'metal');
  add('Рамка','frame',{transparent:'По званию','#ed88c6':'Роза','#aefad3':'Мята','#85adff':'Сапфир'},'transparent');
  const grid=el('div','');grid.className='swatches';
  for(const [name,[f,e,sky]] of Object.entries(rooms)){const b=action((roomName()===name?'✓ ':'')+name,()=>{savePref('theme',name);d.close();render()});b.style.cssText='background:linear-gradient(155deg,'+sky+',#080b16 48%,'+f+');color:'+e+';border:1px solid '+e+'66;height:70px';grid.append(b)}
@@ -1490,7 +1511,7 @@ function effects5(old,events){
  document.body.append(t);t.animate([{transform:'scale(.1)'},{transform:'translate('+Math.sin(a)*dist+'px,'+Math.cos(a)*dist+'px) rotate(260deg)',opacity:0}],{duration:win?950:470,easing:'ease-out'}).onfinish=()=>t.remove()
  }}
  if(old.deckSize<s.deckSize)$('deck')?.animate([{rotate:'-11deg'},{rotate:'7deg'},{rotate:'0deg'}],{duration:280});
- if(sampling||prefs.quality&&prefs.quality!=='auto')return;
+ if(downgrade||sampling||prefs.quality&&prefs.quality!=='auto')return;
  sampling=true;let last=0,count=0,slow=0;
  function sample(t){if(document.hidden){sampling=false;return}if(last&&t-last>36)slow++;last=t;
  if(++count<17)requestAnimationFrame(sample);else{sampling=false;if(slow>8){downgrade=true;setStyle()}}}

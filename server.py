@@ -145,7 +145,7 @@ def backup():
         source.backup(copy,pages=128)
         if copy.execute("PRAGMA quick_check").fetchone()[0]!="ok":raise ValueError("SQLite check")
     tmp.replace(file)
-    for old in sorted(dest.glob("*.sqlite"))[:-3]:old.unlink()
+    for old in sorted(dest.glob("????-??-??.sqlite"))[:-3]:old.unlink()
 
 def backups():
     while True:
@@ -1013,13 +1013,240 @@ def posts6(username):
                     rid,chat,key,k,text=row
                     db.execute('UPDATE club_messages SET retry=? WHERE id=?',(time.time()+60,rid));db.commit()
                     telegram('sendMessage',dict(chat_id=chat,**club_link(username,key,k,text)))
-                    db.execute('DELETE FROM club_messages WHERE id=?',(rid,))
+                    db.execute('DELETE FROM club_messages WHERE id=?',(rid,));db.commit()
+                post_art(db)
         except Exception as exc:print('Club post:',type(exc).__name__,flush=True)
         time.sleep(3)
+
+# Cached, deterministic city paintings. The phone downloads only the visible district.
+from io import BytesIO
+from PIL import Image,ImageDraw,ImageFont,ImageColor
+import random
+
+@lru_cache(maxsize=12)
+def skyline(mid,hour):
+    rng=random.Random(mid)
+    t=list(club.CITIES).index(mid) if mid in club.CITIES else 0
+    sky,midcol,pale,far,dark,ink,light=[
+        ('#53355b','#fa8660','#ffe2a1','#9d5260','#552f46','#221e37','#fdb46b'),
+        ('#191e55','#866eac','#ffc48e','#5b5489','#242650','#0e1936','#ffce7b'),
+        ('#104066','#f3886b','#ffda98','#50668c','#253858','#0b223e','#ffcc7b'),
+        ('#57539d','#f69a86','#ffe2b7','#9e5e78','#653650','#32213f','#f4bd7d'),
+        ('#2562a2','#43b4ca','#ffdfab','#5a9da7','#176571','#0c344a','#ffe2a4')][t]
+    if hour=='night':sky,midcol,pale,far='#080e25',('#47355f','#254791','#315887','#673e70','#214e78')[t],'#d38998','#303756'
+    im=Image.new('RGB',(960,520),ink);d=ImageDraw.Draw(im)
+    line=lambda a,c,w=1:d.line(a,c,width=w)
+    box=lambda x,y,w,h,c:d.rectangle((x,y,x+w,y+h),c)
+    disk=lambda x,y,r,c:d.ellipse((x-r,y-r,x+r,y+r),c)
+    poly=lambda a,c:d.polygon(a,c)
+    def mix(a,b,x):
+        return tuple(round(u+(v-u)*x) for u,v in zip(ImageColor.getrgb(a),ImageColor.getrgb(b)))
+    for y in range(350):
+        line((0,y,960,y),mix(sky,midcol,y/195) if y<195 else mix(midcol,pale,(y-195)/155))
+    sun=[603,260,631,615,327][t]
+    for _ in range(85):disk(rng.randrange(960),rng.randrange(180),rng.random()*1.7,'#ffecce')
+    disk(sun,189,49 if hour=='night' else 68,'#fff0c1')
+    for _ in range(15):
+        x=rng.randint(-130,950);y=rng.randint(80,270)
+        poly((x,y,x+62,y-5,x+111,y-15,x+150,y-8,x+214,y),mix(sky if y<155 else midcol,pale,.35))
+    if t==3:
+        poly((0,275,166,200,290,105,347,92,389,97,463,175,587,222,697,141,821,239,960,300,960,355,0,355),'#886187')
+        poly((155,211,290,105,347,92,389,97,470,180,411,147,377,113,402,165,329,109,263,178,288,133),'#ffe3ce')
+        poly((631,190,697,141,742,176,694,156,682,174,681,161),'#ffe9cb')
+    for x in range(0,960,14):
+        y=rng.randrange(275,328)-(int(abs(x-480)*.2) if t==2 else 0)
+        box(x,y,16,350-y,far)
+        for z in range(y+4,336,9):
+            if rng.randrange(3)==0:box(x+3,z,4,3,light)
+    if t==0:
+        for x,y in [(117,123),(267,59),(346,128),(788,138),(863,104)]:
+            poly((x-14,320,x-8,y,x+8,y,x+14,320),dark);box(x,y,7,192,'#b85443');box(x-12,y,24,7,ink)
+            for i in range(3):box(x-9,y+15+11*i,18,2,light)
+        for x,y,w in [(0,215,215),(205,193,241),(399,251,189),(716,214,258)]:
+            box(x,y,w,350-y,'#a74b43');box(x,y-6,w,7,ink)
+            for a in range(x+6,x+w-16,25):
+                box(a,y+2,3,343-y,'#ea814f')
+                for r in range(y+12,320,36):
+                    box(a+6,r,13,22,rng.choice([light,light,dark]));box(a+12,r,1,22,dark);box(a+6,r+7,13,1,dark)
+        for x,y in [(176,156),(708,190)]:
+            box(x-36,y,72,346-y,'#af5143');box(x+16,y,20,346-y,dark);poly((x-42,y,x,y-37,x+41,y),ink)
+            disk(x-8,y+42,19,ink);disk(x-8,y+42,15,pale);line((x-8,y+30,x-8,y+42,x+1,y+45),ink,3)
+    if t==1:
+        for j,y in enumerate((185,129,67,134,41,108,159)):
+            x=350+j*76
+            poly((x-14,350,x,y+21,x+48,y,x+65,y+21,x+71,350),'#364978')
+            poly((x+44,350,x+48,y,x+65,y+21,x+71,350),dark)
+            for b in range(y+24,350,8):line((x,b,x+46,b-16),rng.choice([light,ink,'#7898cf']),3)
+            line((x-9,350,x,y+21,x+48,y,x+44,350),pale,2)
+            if j==4:box(x+36,16,2,31,light)
+        import math
+        for j in range(33):
+            x=280+24*math.sin(j*.13-2);y=145+j*6
+            line((x,y+6,x+72,y),pale if j%4==0 else '#4866ab',5)
+    if t==2:
+        for x,h in [(229,67),(713,102)]:
+            for j in range(12):
+                for direct in [-1,1]:line((x,h+10+j*4,x+direct*(45+18*j),280),'#ffdfaa',2)
+            for direct in [-1,1]:
+                poly((x,h,x+direct*9,h,x+direct*35,343,x+direct*11,343),ink)
+                line((x+direct*4,h,x+direct*23,343),light,3)
+            box(x-17,h+95,34,8,dark);disk(x,h,4,'#ffdfad')
+        box(0,281,960,12,ink);box(0,279,960,2,light)
+        for x in range(0,960,31):disk(x,274,3,light)
+    if t==3:
+        for x in (0,665):
+            box(x,243,302,132,'#b95652');box(x,238,302,8,pale)
+            for i in range(7):
+                a=x+i*43+20;disk(a,282,13,ink);box(a-13,282,26,69,ink);box(a-6,295,12,48,light)
+        box(0,347,960,172,dark)
+        for j in range(12):
+            x=423-19*j;y=202+28*j;box(x,y,960-2*x,28,'#e88d68');box(x,y,960-2*x,6,'#ffe5b1')
+            for z in range(6):box(441,y+4*z,78,2,far)
+            for v in [x,960-x]:box(v,y-24,4,26,ink);disk(v,y-25,10,ink)
+    if t==4:
+        for x,y,w in [(594,145,54),(661,118,63),(748,212,51)]:
+            box(x,y,w,339-y,'#206086');box(x+w*.6,y,w*.4,340-y,'#f1bb92')
+            for j in range(y,340,12):box(x-4,j,w+8,4,'#fff4d8')
+    if t!=3:
+        edge=302 if t==2 else 341
+        for y in range(edge,520):line((0,y,960,y),mix(far if t!=4 or hour=='night' else '#24bfc8',ink,(y-edge)/(520-edge)))
+        for _ in range(990):
+            x=rng.randrange(960);y=rng.randrange(edge,519)
+            box(x,y,rng.randrange(1,35),rng.choice([1,2]),light if abs(x-sun)<rng.randrange(50) else rng.choice([dark,far,ink]))
+        if t<2:
+            for x in range(-65,960,206):
+                line([(x+i,340+int(35*((i-103)/103)**4)) for i in range(207)],ink,12)
+                box(x,332,9,50,ink)
+            box(0,332,960,7,ink);box(0,330,960,2,light)
+            for x in range(10,960,55):box(x,311,2,22,ink);disk(x,310,4,pale)
+        if t==2:
+            poly((291,341,542,341,503,366,321,366),ink);box(326,315,38,26,'#ffeac9')
+            for n in range(6):box(376+23*n,323,20,16,dark if n%2 else '#bd5d48')
+        if t==4:
+            for x,y,h in [(130,372,89),(414,347,139),(519,395,61),(725,362,99)]:
+                poly((x-54,y,x+46,y,x+27,y+13,x-31,y+13),ink);box(x,y-h,3,h,ink)
+                poly((x-4,y-h,x-4,y-8,x-45,y-8),'#fff3d4');poly((x+6,y-h*.8,x+42,y-8,x+6,y-8),'#ffbb77')
+            import math
+            for x,y,di in [(97,142,1),(858,125,-1),(789,217,1)]:
+                line((x-di*34,480,x+di*7,y+20,x,y),ink,17)
+                for i in range(10):
+                    ang=i*.53-4.1
+                    points=[(x+b*math.cos(ang)+a*math.sin(ang),y+b*math.sin(ang)-a*math.cos(ang)) for b,a in [(0,0),(55,32),(94,25),(123,1),(68,11)]]
+                    poly(points,ink)
+    for n in range(5):
+        x=440+rng.randrange(120);y=78+rng.randrange(59);line((x-10,y-5,x,y,x+9,y-7),ink,3)
+    return im
+
+@lru_cache(maxsize=12)
+def scenebytes(mid,hour):
+    b=BytesIO();skyline(mid,hour).save(b,'WEBP',quality=86);return b.getvalue()
+
+async def citypic(request):
+    mid=request.match_info['mid'];hour=request.match_info['hour']
+    if mid not in (*club.CITIES,'old') or hour not in ('day','night'):raise web.HTTPNotFound()
+    return web.Response(body=await asyncio.to_thread(scenebytes,mid,hour),content_type="image/webp",headers={'Cache-Control':'public,max-age=604800,immutable'})
+
+def postcard(m):
+    img=Image.new('RGB',(960,810),'#0c1424');img.paste(skyline(m.get('mapid','old'),'day'),(0,0))
+    d=ImageDraw.Draw(img);gold='#ffdb94'
+    def txt(x,y,text,n,color=gold):
+        while n>=13:
+            f=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',n)
+            if d.textlength(text,font=f)<910-x:break
+            n-=1
+        d.text((x,y),text,fill=color,font=f,anchor='lm')
+    pal=['#ffc770','#6bcff9','#ee7f9a','#7fe5ae','#ba9df3','#ff9860']
+    for i,q in enumerate(m['owners']):
+        if q:
+            h=13+14*m['build'][i];x=i*28+31;c=pal[m['ps'].index(q)]
+            d.rectangle((x,510-h,x+24,514),fill=c)
+            for j in range(510-h+4,507,9):d.line((x+5,j,x+18,j),fill='#16223b',width=4)
+    txt(30,552,'P28   /   КВАРТАЛЫ     •     '+m['day'],20)
+    txt(30,613,club.mapdata(m)['name'],51,'#fff6ed')
+    txt(30,678,'Победа  ·  '+', '.join(m['names'][q] for q in m['winners']),30)
+    for j,q in enumerate(m['ps']):
+        x=30+(j%3)*309;y=734+j//3*39
+        d.ellipse((x,y-8,x+16,y+8),fill=pal[j]);txt(x+24,y,m['names'][q][:13]+' · '+str(m['owners'].count(q)),18,'#d7e4f1')
+    b=BytesIO();img.save(b,'PNG');return b.getvalue()
+
+def post_art(db):
+    row=db.execute("SELECT p.id,p.chat,a.body FROM club_postcards p JOIN club_archive a ON a.chat=p.chat AND a.game='city' AND a.rev=p.rev WHERE p.retry<=? LIMIT 1",(time.time(),)).fetchone()
+    if not row:return
+    pid,chat,body=row
+    db.execute('UPDATE club_postcards SET retry=? WHERE id=?',(time.time()+300,pid));db.commit()
+    boundary=secrets.token_hex(16)
+    payload=(f'--{boundary}\r\nContent-Disposition: form-data; name="chat_id"\r\n\r\n{chat}\r\n'
+             f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; filename="city.png"\r\nContent-Type: image/png\r\n\r\n').encode()+postcard(json.loads(body))+f'\r\n--{boundary}--\r\n'.encode()
+    req=Request("https://api.telegram.org/bot"+TOKEN+"/sendPhoto",payload,{"Content-Type":"multipart/form-data; boundary="+boundary})
+    with urlopen(req,timeout=30) as res:
+        if json.load(res)['ok']:db.execute('DELETE FROM club_postcards WHERE id=?',(pid,))
+
+
+# Read-only subscriptions. Mutations use revision-checked POSTs even when a socket drops.
+async def table_stream(request):
+    ws=web.WebSocketResponse(heartbeat=18,max_msg_size=32768)
+    await ws.prepare(request)
+    ev=asyncio.Event()
+    route=None
+    try:
+        msg=await ws.receive_json(timeout=8)
+        text=msg['auth'];k=msg['k']
+        require(k in club.GAMES,'Стол недоступен')
+        identity=auth(text);route=(identity[0],k)
+        notices.setdefault(route,set()).add(ev)
+        prev=None
+        async def watch():
+            nonlocal prev
+            args={'auth':text,'k':k,'op':'view'}
+            while not ws.closed:
+                ev.clear()
+                auth(text)
+                data=await asyncio.to_thread(club.transact,connect,lambda raw:identity,args)
+                if not data.get('same') and data!=prev:
+                    if prev is None:out={'full':data}
+                    else:
+                        out={'base':prev['rev'],'patch':{f:v for f,v in data.items() if f not in prev or v!=prev[f]},'remove':list(prev.keys()-data.keys())}
+                    await ws.send_json(out,dumps=lambda v:json.dumps(v,ensure_ascii=False,separators=(',',':')))
+                    prev=data
+                    args.update(rev=data['rev'],day=data['day'],rx=(data.get('reaction') or [0,0,None])[2],expired=bool(data['ops'].get('expire') or data['ops'].get('clear')))
+                try:await asyncio.wait_for(ev.wait(),20)
+                except asyncio.TimeoutError:await ws.send_json({'ping':True})
+        async def closing_watch():
+            try:await watch()
+            except Exception:
+                if not ws.closed:await ws.close(code=1011)
+        task=asyncio.create_task(closing_watch())
+        try:
+            async for ignored in ws:break
+        finally:
+            task.cancel()
+            await asyncio.gather(task,return_exceptions=True)
+    except (ValueError,TypeError,KeyError,AttributeError,asyncio.TimeoutError):
+        await ws.close(code=1008)
+    finally:
+        if route in notices:
+            notices[route].discard(ev)
+            if not notices[route]:notices.pop(route,None)
+    return ws
+
+def release_backup():
+    if not Path(DB).is_file() or not Path(DB).stat().st_size:return
+    dest=Path(DB).resolve().parent/'p28-backups'
+    dest.mkdir(exist_ok=True)
+    name=dest/'before-club-7.sqlite'
+    if name.exists():return
+    temp=name.with_suffix('.tmp')
+    with closing(connect()) as source,closing(sqlite3.connect(temp)) as copy:
+        source.backup(copy,pages=128)
+        if copy.execute("PRAGMA quick_check").fetchone()[0]!='ok':raise ValueError("SQLite check")
+    temp.replace(name)
+
 
 def app():
     service=web.Application(client_max_size=32768)
     service.router.add_get("/live",stream)
+    service.router.add_get("/club-live",table_stream)
+    service.router.add_get("/city7/{mid}/{hour}.webp",citypic)
     service.router.add_post("/api",post)
     service.router.add_get("/",portal)
     service.router.add_get("/arena",index)
@@ -1109,8 +1336,9 @@ if __name__=="__main__":
     if Path(DB).is_file() and Path(DB).stat().st_size:
         try:backup()
         except Exception as e:print("Backup failed",type(e).__name__,flush=True)
+    release_backup()
     setup()
-    print("P28 CLUB 6 | SQLite",DB,"| Volume",os.getenv("RAILWAY_VOLUME_MOUNT_PATH","not detected"),flush=True)
+    print("P28 CLUB 7 | SQLite",DB,"| Volume",os.getenv("RAILWAY_VOLUME_MOUNT_PATH","not detected"),flush=True)
     threading.Thread(target=backups,daemon=True).start()
     threading.Thread(target=poll,daemon=True).start()
     web.run_app(app(),host="0.0.0.0",port=int(os.environ.get("PORT","8080")),access_log=None)
