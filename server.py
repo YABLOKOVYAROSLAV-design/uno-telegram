@@ -1212,7 +1212,7 @@ async def table_stream(request):
                         out={'base':prev['rev'],'patch':{f:v for f,v in data.items() if f not in prev or v!=prev[f]},'remove':list(prev.keys()-data.keys())}
                     await ws.send_json(out,dumps=lambda v:json.dumps(v,ensure_ascii=False,separators=(',',':')))
                     prev=data
-                    args.update(rev=data['rev'],day=data['day'],rx=(data.get('reaction') or [0,0,None])[2],expired=bool(data['ops'].get('expire') or data['ops'].get('clear')))
+                    args.update(online=data.get('online',[]),rev=data['rev'],day=data['day'],rx=(data.get('reaction') or [0,0,None])[2],expired=bool(data['ops'].get('expire') or data['ops'].get('clear')))
                 try:await asyncio.wait_for(ev.wait(),20)
                 except asyncio.TimeoutError:await ws.send_json({'ping':True})
         async def closing_watch():
@@ -1237,7 +1237,7 @@ def release_backup():
     if not Path(DB).is_file() or not Path(DB).stat().st_size:return
     dest=Path(DB).resolve().parent/'p28-backups'
     dest.mkdir(exist_ok=True)
-    name=dest/'before-club-8.sqlite'
+    name=dest/'before-club-9.sqlite'
     if name.exists():return
     temp=name.with_suffix('.tmp')
     with closing(connect()) as source,closing(sqlite3.connect(temp)) as copy:
@@ -1346,7 +1346,7 @@ if __name__=="__main__":
         except Exception as e:print("Backup failed",type(e).__name__,flush=True)
     release_backup()
     setup()
-    print("P28 CLUB 8 | SQLite",DB,"| Volume",os.getenv("RAILWAY_VOLUME_MOUNT_PATH","not detected"),flush=True)
+    print("P28 CLUB 9 | SQLite",DB,"| Volume",os.getenv("RAILWAY_VOLUME_MOUNT_PATH","not detected"),flush=True)
     threading.Thread(target=backups,daemon=True).start()
     threading.Thread(target=poll,daemon=True).start()
     web.run_app(app(),host="0.0.0.0",port=int(os.environ.get("PORT","8080")),access_log=None)

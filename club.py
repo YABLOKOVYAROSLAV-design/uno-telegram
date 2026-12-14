@@ -124,6 +124,9 @@ def durak_ops(s,p):
 
 def durak_end(s):
     ps=s['active'];f=s['defender'];h=s['_hands'];d=s['_deck']
+    if not s['taking']:
+        count=sum(bool(y and not beats(y,x,s['trump'][1])) for x,y in s['pairs'])
+        if count:s.setdefault('_fair9',{}).setdefault(f,[0,0])[0]+=count
     flat=[c for pair in s['pairs'] for c in pair if c]
     if s['taking']:
         h[f].extend(flat);say(s,s['names'][f]+' забирает · '+str(len(flat)))
@@ -161,6 +164,7 @@ def godurak(s,p,op,a):
     if op=='challenge':
         bad=next(((x,y) for x,y in s['pairs'] if y and not beats(y,x,s['trump'][1])),None)
         require(bad,'Все карты побиты по правилам')
+        s.setdefault('_fair9',{}).setdefault(p,[0,0])[1]+=1
         say(s,name+' замечает подмену · '+label(bad[0])+' → '+label(bad[1]))
         s['taking']=True
         return durak_end(s)
@@ -850,7 +854,9 @@ def stakes(k):return [500,1000,2000,5000] if k=='poker' else [50,100,250,500]
 def view(db,chat,s,p):
     k=s['k'];done=s['phase']=='done'
     v={key:val for key,val in s.items() if not key.startswith('_')}
-    v.update(me=p,actor=actor(s),ops=legal(s,p),day=today())
+    v.update(me=p,actor=actor(s),ops=legal(s,p),day=today(),online=[q for q in s['ps'] if time.time()-presence9.get((chat,k,q),0)<43])
+    if done and k=='durak':v['fair9']=s.get('_fair9',{})
+    if k=='city':v['curve9']=s.get('_curve9',[])
     if k in MONEY:
         n,last=wallet(db,chat,k,p)
         v.update(balance=n,unitName=MONEY[k],stakes=stakes(k),skins=[it for it, in db.execute('SELECT item FROM club_skins WHERE chat=? AND uid=? AND game=?',(chat,p,k))])
@@ -879,6 +885,7 @@ def view(db,chat,s,p):
             if done:v.update(show=s['_hands'],totals={q:points(h) for q,h in s['_hands'].items()},bankValue=points(s['_bank']))
     return v
 
+presence9={}
 def transact(connect,auth,a):
     key,p,name,photo=auth(a['auth']);k=a['k'];op=a.get('op','view')
     require(k in GAMES or k=='home','Такого стола нет')
@@ -906,7 +913,13 @@ def transact(connect,auth,a):
                         wallets={x:wallet(db,chat,x,p)[0] for x in MONEY},me=p,name=name,photo=photo)
         row=db.execute('SELECT body FROM club_tables WHERE chat=? AND game=?',(chat,k)).fetchone()
         s=json.loads(row[0]) if row else table(k)
-        if op=='view' and a.get('rev')==s['rev'] and a.get('day')==today() and a.get('rx')==(s.get('reaction') or [0,0,None])[2]:
+        now=time.time()
+        if len(presence9)>500:
+            for i,t in presence9.copy().items():
+                if now-t>60:presence9.pop(i,None)
+        presence9[chat,k,p]=now
+        users=[q for q in s['ps'] if now-presence9.get((chat,k,q),0)<43]
+        if op=='view' and a.get('online',users)==users and a.get('rev')==s['rev'] and a.get('day')==today() and a.get('rx')==(s.get('reaction') or [0,0,None])[2]:
             idle=time.time()-s.get('touched',time.time())
             can_clear=s['phase']=='lobby' and s['ps'] and idle>=1800
             can_close=s['phase']=='game' and p in s['ps'] and idle>=86400
@@ -925,6 +938,11 @@ def transact(connect,auth,a):
             before=s['log'][:],s.get('previous')
             old_phase=s['phase']
             s=transition(db,chat,key,s,p,name,a,photo)
+            if k=='city' and s['phase'] in ('game','done') and op in ('start','buy','bid','end','accept','pay','build','pass','vote','roll','broke'):
+                curve=s.setdefault('_curve9',[])
+                values=[s['cash'][q]+sum(LOTS[i][2]//(2 if s['pledge'][i] else 1)+LOTS[i][4]*s['build'][i] for i in portfolio(s,q)) for q in s['ps']]
+                if not curve or values!=curve[-1]:curve.append(values)
+                if len(curve)>80:del curve[1:40:2]
             if (old_phase=='game' or op=='start') and s['phase'] in ('game','done'):
                 trace(db,chat,s,p,op,before)
             if old_phase=='game' and s['phase']=='lobby':
@@ -1012,8 +1030,18 @@ def book(db,chat,p,a):
         text=folks[q]['name']+', '+folks[p]['name']+' приглашает за стол · '+('Уно' if k=='uno' else GAMES[k][0])
         db.execute('INSERT INTO club_messages(chat,game,room,text) VALUES(?,?,?,?)',(chat,k,a['key'],text))
         return dict(ok=True)
-    rivals={}
+    from datetime import date,timedelta
+    current=date.fromisoformat(today())
+    monday=(current-timedelta(days=current.weekday())).isoformat()
+    month={};week={};rivals={};leaders={};totals=Counter()
     def game(day,k,ps,win):
+        for period,first in ((month,current.replace(day=1).isoformat()),(week,monday)):
+            if day>=first:
+                for q in ps:
+                    count=period.setdefault(q,[0,0]);count[0]+=1;count[1]+=int(q in win)
+        if day==today():
+            totals[k]+=1
+            leaders.setdefault(k,Counter()).update(win)
         if day==today():
             for q in ps:
                 count=daily.setdefault(q,[0,0]);count[0]+=1;count[1]+=int(q in win)
@@ -1040,11 +1068,15 @@ def book(db,chat,p,a):
         require(p in folks and daily,'Сегодня ещё нет завершённых встреч')
         require(db.execute('SELECT 1 FROM club_invites WHERE chat=? AND sender=? AND ts>?',(chat,'evening',int(time.time())-300)).fetchone() is None,'Итоги уже отправлены за последние пять минут')
         db.execute('INSERT OR REPLACE INTO club_invites VALUES(?,?,?,?)',(chat,'evening','all',int(time.time())))
-        lines=['P28 · Итоги вечера · '+today(),'Игрок · победы / партии']
+        lines=['P28 · Итоги вечера · '+today(),str(sum(totals.values()))+' партий']
+        for k,r in leaders.items():
+            top=max(r.values(),default=0)
+            if top:lines.append(('Уно' if k=='uno' else GAMES[k][0])+' · '+', '.join(folks[q]['name'] for q,w in r.items() if w==top and q in folks)+' · '+str(top))
+        lines.append('Игрок · победы / партии')
         lines.extend(folks[q]['name']+' · '+str(w)+' / '+str(n) for q,(n,w) in sorted(daily.items(),key=lambda x:-x[1][1]) if q in folks)
         db.execute('INSERT INTO club_messages(chat,game,room,text) VALUES(?,?,?,?)',(chat,'home',a['key'],'\n'.join(lines)[:3800]))
         return dict(ok=True)
-    return dict(people=sorted(folks.values(),key=lambda x:-x['wins']),stats=stats,rivals=rivals,daily=daily,maps=maps,
+    return dict(week=week,month=month,sportWins=db.execute("SELECT COUNT(*) FROM sp_slip WHERE c=? AND u=? AND pay>stake",(chat,p)).fetchone()[0],people=sorted(folks.values(),key=lambda x:-x['wins']),stats=stats,rivals=rivals,daily=daily,maps=maps,
                 records=records,awards=[r for r, in db.execute('SELECT award FROM club_awards WHERE chat=? AND uid=?',(chat,p))],
                 skins={k:[i for i, in db.execute('SELECT item FROM club_skins WHERE chat=? AND uid=? AND game=?',(chat,p,k))] for k in MONEY})
 

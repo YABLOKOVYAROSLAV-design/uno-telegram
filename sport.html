@@ -27,7 +27,22 @@ nav button{flex:1;background:none;color:var(--dim);font-size:13px;padding:8px 3p
 dialog::backdrop{background:#020907ba}dialog h2{margin:0}input,select{width:100%;margin:5px 0 10px;background:#283939;font-size:16px}
 #note{position:fixed;margin:auto;inset:auto 0 130px;max-width:90%;background:#fff;color:#152313;border:0;border-radius:16px;font-weight:bold;padding:13px;pointer-events:none;z-index:10}
 p{line-height:1.45}hr{border:0;border-top:1px solid var(--edge)}.blank{padding:26px 8px;text-align:center;color:#bed0cd}.big{font-size:22px}#state{min-height:18px;display:block;margin:4px 0}
-.more{background:none;color:var(--acid);font-size:12px;width:100%;margin-top:5px}.odds button.on{background:var(--acid)}#note[hidden]{display:none}</style></head><body>
+.more{background:none;color:var(--acid);font-size:12px;width:100%;margin-top:5px}.odds button.on{background:var(--acid)}#note[hidden]{display:none}body{background:radial-gradient(ellipse at 70% 0,#12372f,transparent 55%),#081213;background-attachment:fixed}
+.hero{background:repeating-linear-gradient(105deg,transparent 0 16px,#ffffff03 17px 32px),radial-gradient(ellipse at 90% 15%,#438652,#113b2c 65%);box-shadow:inset 0 1px #ffffff38,0 10px 24px #0003}
+article{background:linear-gradient(150deg,#1d3130,#101d20);box-shadow:inset 0 1px #ffffff0f}
+.teams[data-a]{cursor:pointer}.club9{font-size:12px;background:none;color:var(--acid);padding:4px;min-height:32px}
+#sheet:has(.score9){padding-top:0;width:min(100%,600px);height:91dvh;max-height:91dvh}
+.score9{position:sticky;top:0;background:#101b1b;z-index:3;padding-top:10px;border-bottom:1px solid #ffffff24}
+.pitch{margin:12px 0;border:2px solid #fff4;border-radius:12px;padding:12px 2px;background:linear-gradient(transparent 49.8%,#fff5 50%,transparent 50.3%),radial-gradient(circle,transparent 38px,#fff5 39px,transparent 41px),repeating-linear-gradient(#14654b 0 35px,#1b7054 35px 70px)}
+.pitch>div,.bench{display:flex;justify-content:space-evenly;gap:3px;margin:6px 0}.bench{flex-wrap:wrap}
+.shirt{background:none;display:grid;justify-items:center;gap:2px;max-width:90px;min-width:0;padding:2px;font-size:10px}
+.shirt span{overflow:hidden;text-overflow:ellipsis;max-width:100%;white-space:nowrap}.shirt small{font-size:10px;color:white}
+.shirt i{font-style:normal;background:linear-gradient(100deg,#9bc7ff,#fff 55%,#aed5fd);color:#15213c;clip-path:polygon(24% 0,38% 0,50% 9%,62% 0,76% 0,100% 20%,87% 45%,77% 37%,77% 100%,23% 100%,23% 37%,13% 45%,0 20%);width:40px;height:36px;font-size:13px;padding-top:11px}
+.t1 i{background:linear-gradient(115deg,#db8a1b,#ffe376)}
+.incident{display:grid;grid-template-columns:50px 1fr;padding:14px 0;border-bottom:1px solid var(--edge)}
+.meter{height:6px;background:#7abcdc;border-radius:6px;overflow:hidden}.meter div{background:var(--acid);height:100%}.press{display:flex;height:110px;gap:1px}.press i{position:relative;flex:1;background:var(--acid);align-self:flex-end}.press i[style*="top"]{align-self:flex-start}details{margin-top:12px}
+.odds .up9{color:#bcff94}.odds .down9{color:#ffac99}.odds .on{color:#152313}.matchday{color:#c3dfda;font-size:12px;letter-spacing:1px;margin-top:18px}
+</style></head><body>
 <header><button data-a="back">‹ Клуб</button><b>P28 <em>SPORT</em></b><button data-a="rules">?</button></header>
 <section class="hero"><svg viewBox="0 0 200 160" fill="none" stroke="#96ff9466" stroke-width="1.5"><path d="M24 0V160M110 0V160M24 37H63V123H24M24 61H40V99H24"/><circle cx="110" cy="80" r="29"/><path stroke="#dbff78" stroke-dasharray="5 5" d="M34 79Q61 19 96 62T163 101"/><circle cx="96" cy="62" r="8" fill="#dbff78"/><path d="M62 88l12 12m0-12-12 12M125 32l12 12m0-12-12 12" stroke="#eefeee" stroke-width="3"/></svg>
 <span class="tag">Игровой баланс · неделя</span><h1 id="cash">— ₽</h1><span id="week">Понедельник · 00:00 МСК</span></section>
@@ -46,13 +61,112 @@ function show(title,html){sheet.innerHTML=`<div class="between"><h2>${title}</h2
 function set(id,html){if($(id)._html!==html){$(id).innerHTML=html;$(id)._html=html}}
 function odd(x,m){
  const price=x.o[m],label=markets[m]?.[1],p=picks.find(v=>v.id===x.id&&v.mid==m)
- return btn('pick:'+x.id+':'+m,`<label>${esc(label||'—')}</label>${price||'—'}`,p?'on':'',!price)
+ const prev=prev9[x.id]?.[m],trend=prev&&price&&prev!==price?(price>prev?'up9':'down9'):''
+ return btn('pick:'+x.id+':'+m,`<label>${trend==='up9'?'↑':trend?'↓':''}${esc(label||'—')}</label>${price||'—'}`,p?'on':trend,!price)
 }
+
+let day9="",cur9,section9='base',snapshot9,team9=0,start9=false,gen9=0,ended9=[],favorites9=[],tab9='up',player9=null,prev9={}
+try{favorites9=JSON.parse(localStorage.getItem('p28fav')||'[]')}catch{}
+const labels9={base:'Обзор',odds:'Исходы',teams:'Составы',stats:'Статистика',events:'События',h2h:'H2H',rank:'Таблица'}
+const blank9='<p class="blank">Данных пока нет</p>'
+const mark9=e=>({'Normal Goal':'⚽ Гол','Penalty':'⚽ Пенальти','Own Goal':'Автогол','Yellow Card':'🟨 Жёлтая','Red Card':'🟥 Удаление','Second Yellow card':'🟨🟥 Вторая жёлтая','Goal cancelled':'VAR · отмена гола','Missed Penalty':'Пенальти мимо'})[e.name]||(e.type===3?'🔄 Замена':esc(e.name||'Событие'))
+const time9=e=>e.elapsed+(e.extra?'+'+e.extra:'')+'′'
+function events9(d,limit=150){
+ return (d.events||[]).slice(-limit).reverse().map(e=>`<div class="incident"><em>${time9(e)}</em><div><b>${mark9(e)}</b> · ${esc(e.player?.name||'')} ${e.assistPlayer?' '+(e.type===3?'→':' · пас ')+esc(e.assistPlayer.name):''}<br><small>${esc(d.teams.find(t=>t.id===e.teamId)?.name||'')}</small></div></div>`).join('')||blank9
+}
+function pitch9(d){
+ if(!d.teams)return blank9
+ const id=d.teams[team9].id,side=team9?'away':'home',ps=d.players.filter(p=>p.teamId===id).map(p=>({...p,active:p.startXI,badge:''}))
+ for(const e of d.events.filter(e=>e.teamId===id)){
+ let p=e.player?.id&&ps.find(p=>p.playerId===e.player.id),q=e.assistPlayer?.id&&ps.find(p=>p.playerId===e.assistPlayer.id)
+ if(!p)continue
+ if(e.type===3&&q){
+ if(!p.active&&q.active)[p,q]=[q,p]
+ if(!start9){p.active=false;q.active=true;q.grid=p.grid;q.position=p.position}
+ p.badge+=' ↓'+time9(e);q.badge+=' ↑'+time9(e)
+ }else if(/red card|second yellow/i.test(e.name)){if(!start9)p.active=false;p.badge+=' 🟥'}
+ else if(/yellow/i.test(e.name))p.badge+=' 🟨'
+ else if(/^(normal goal|penalty|own goal)$/i.test(e.name))p.badge+=' ⚽'
+ }
+ const rows={},coach=d.formation[side+'Coach']?.name
+ for(const p of ps.filter(p=>p.active)){const r=p.grid?.split(':')[0]||({G:1,D:2,M:3,F:4})[p.position]||3;(rows[r]??=[]).push(p)}
+ const shirt=p=>`<button class="shirt" ${p.playerId?`data-a="man:${p.playerId}"`:"disabled"}><i>${p.number||'–'}</i><span>${esc(p.playerName)}${p.playerId&&d.personal.some(a=>a.playerId===p.playerId&&a.capitan)?' ©':''}</span><small>${p.badge}</small></button>`
+ const injuries=d.missing?.filter(z=>z.teamId===id)||[]
+ const causes={'Illness':'Болезнь','Injury':'Травма','Muscle Injury':'Мышечная травма','Knee Injury':'Травма колена','Knee Injury - ACL':'Крестообразная связка','Suspended':'Дисквалификация','Red Card':'Красная карточка','Ankle Injury':'Голеностоп','Calf Injury':'Икроножная мышца','Yellow Cards':'Перебор жёлтых'}
+ const person=player9&&d.players.find(p=>p.playerId===player9),stats=d.personal.find(p=>p.playerId===player9)||{}
+ return `<div class="scroll">${d.teams.map((t,i)=>btn('side:'+i,esc(t.name),i===team9?'on':'')).join('')}</div>
+ <div class="between"><b>${esc(d.formation[side+'Formation']||'')} · ${esc(coach||'')}</b>${btn('start9',start9?'Показать текущий':'Показать старт')}</div>
+ <h3>${start9?'Стартовый состав':'Состав по событиям матча'}</h3>
+ ${person?'<article>'+btn('man:0','×')+' '+esc(person.playerName)+'<p>'+Object.entries({minutes:'Минуты',rating:'Оценка',shotsTotal:'Удары',goalsTotal:'Голы',goalsAssists:'Пасы под гол',passesTotal:'Пасы',tacklesTotal:'Отборы',goalsSaves:'Сейвы'}).filter(([k])=>stats[k]!=null).map(([k,n])=>n+' '+esc(stats[k])).join(' · ')+'</p>'+events9({...d,events:d.events.filter(e=>e.player?.id===person.playerId||e.assistPlayer?.id===person.playerId)})+'</article>':''}
+ <div class="pitch t${team9}">${Object.values(rows).reverse().map(row=>'<div>'+row.sort((a,b)=>String(a.grid).localeCompare(String(b.grid))).map(shirt).join('')+'</div>').join('')||blank9}</div>
+ <h3>Вне поля</h3><div class="bench">${ps.filter(p=>!p.active).map(shirt).join('')}</div>
+ <h3>Потери команды</h3>${injuries.map(z=>'<p>'+esc(z.player?.name)+' · '+esc(causes[z.reason]||z.reason||'Причина не указана')+'</p>').join('')||blank9}`
+}
+function stats9(d){
+ const st=d.stats||{},pts=(d.pressure||[]).filter(p=>Number.isFinite(p.momentumValue)),max=Math.max(1,...pts.map(p=>Math.abs(p.momentumValue)))
+ return (pts.length?'<h3>Давление · хозяева сверху</h3><div class="press">'+pts.map(p=>`<i style="height:${Math.abs(p.momentumValue)*49/max}%;${p.momentumValue>=0?'bottom:50%':'top:50%;background:#7abcdc'}"></i>`).join('')+'</div>':'')+
+ Object.entries({ballPossession:'Владение, %',totalShots:'Удары',shotsOnGoal:'В створ',expectedGoals:'xG',calculatedXg:'Расчётный xG',cornerKicks:'Угловые',fouls:'Фолы',offsides:'Офсайды',goalkeeperSaves:'Сейвы',yellowCards:'Жёлтые',redCards:'Красные',totalPasses:'Передачи'}).map(([k,n])=>{
+ const a=st[k+'Home'],b=st[k+'Away'];if(a==null||b==null)return ''
+ return `<p class="between"><b>${a}</b>${n}<b>${b}</b></p><div class="meter"><div style="width:${a+b?100*a/(a+b):50}%"></div></div>`
+ }).join('')||blank9
+}
+function main9(d){
+ const x=d.match
+ if(section9==='teams')return pitch9(d)
+ if(section9==='events')return events9(d)
+ if(section9==='stats')return stats9(d)
+ if(section9==='h2h')return d.series?.map((a,i)=>'<h3>'+esc(i?d.teams[i-1].name:'Личные встречи')+'</h3>'+ (a.map(([t,h,a,b,v])=>`<p><small>${date(t,false)}</small> ${esc(h)} <em>${a} : ${b}</em> ${esc(v)}</p>`).join('')||blank9)).join('')||blank9
+ if(section9==='rank')return d.tables?.map(t=>'<h3>'+esc(t.rows[0]?.groupName||'Таблица')+'</h3><small>Место · команда / игры / очки</small>'+t.rows.map(r=>`<p class="between ${d.teams.some(z=>z.id===r.teamId)?'win':''}"><span>${r.rank}. ${esc(d.names[r.teamId]||'№'+r.teamId)}</span><b>${r.played} / ${r.points}</b></p>`).join('')).join('')||blank9
+ if(section9==='odds')return (!Object.keys(x.o).length?'<p>Сейчас приём закрыт</p>':'')+Object.entries({'1X2':'Исход',DC:'Двойной шанс',Total:'Тотал',BTS:'Обе забьют',Handicap:'Форы',HomeTeamTotal:'Голы хозяев',AwayTeamTotal:'Голы гостей'}).map(([g,n])=>{
+ const ids=Object.keys(x.o).filter(m=>markets[m]?.[0]===g)
+ return ids.length?'<h3>'+n+'</h3><div class="odds wide">'+ids.map(m=>odd(x,m)).join('')+'</div>':''
+ }).join('')+'<h3>История · П1 / Х / П2</h3>'+d.ticks.slice().reverse().map(([t,a])=>'<p class="between"><small>'+date(t)+'</small>'+a.map(v=>v??'—').join(' / ')+'</p>').join('')
+ return `<p>${esc(d.venue||'')} · ${esc(d.ref||'')} · ${date(x.t)}</p>
+ ${x.s==='Live'&&d.seen?btn('notify',d.follow?'Отключить события для группы':'Включить события для группы','primary'):''}
+ <h3>Последние события</h3>${events9(d,5)}<h3>По матчу</h3>${stats9(d)}`
+}
+function draw9(){
+ const d=snapshot9,x=d.match,scroll=sheet.scrollTop,left=$('sections9')?.scrollLeft||0
+ sheet.innerHTML=`<div class="score9"><div class="between"><small>${esc(leagues[x.l])} · ${x.s==='Live'?Math.floor(x.sec/60)+'′ LIVE':x.s==='Finished'?'Завершён':date(x.t)}</small>${btn('close','✕')}</div><div class="teams"><span>${esc(x.h)}</span><b>${x.score[0]==null?'VS':x.score.join(' : ')}</b><span>${esc(x.a)}</span></div><div class="scroll" id="sections9">${Object.entries(labels9).map(([i,n])=>btn('section:'+i,n,i===section9?'on':'')).join('')}</div></div><small>${d.seen?'Данные матча · '+date(d.seen):'Детали пока недоступны'}</small>${main9(d)}`
+ $('sections9').scrollLeft=left;sheet.scrollTop=scroll
+}
+async function load9(follow){
+ const id=++gen9
+ try{
+ const r=await fetch('/sport-api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:tg?.initData,match:cur9,tab:section9,follow}),signal:AbortSignal.timeout(24000)})
+ const d=await r.json()
+ if(id!==gen9||!sheet.open||!cur9)return
+ if(d.error){if(!snapshot9)show('Матч',esc(d.error));return say(d.error)}
+ snapshot9=d;draw9()
+ }catch{if(id===gen9){if(!snapshot9)show('Матч','Не удалось получить данные. Закрой окно и попробуй снова.');say('Матч пока не загрузился')}}
+}
+function centerClick9(op,v){
+ if(op==='detail'){cur9=+v;snapshot9=null;section9='base';player9=null;start9=false;team9=0;show('Матч','Загружаем данные…');load9()}
+ else if(op==='section'){section9=v;sheet.scrollTop=0;draw9();load9()}
+ else if(op==='notify'){if(confirm(snapshot9.follow?'Отключить уведомления матча для всей группы?':'Бот будет писать о событиях этого матча в группу. Включить?'))load9(!snapshot9.follow)}
+ else if(op==='side'||op==='man'||op==='start9'){
+ if(op==='side'){team9=+v;player9=null}
+ if(op==='start9')start9=!start9
+ if(op==='man'){player9=+v;sheet.scrollTop=0}
+ draw9()
+ }else if(op==='fav'){const n=decodeURIComponent(v);favorites9=favorites9.includes(n)?favorites9.filter(t=>t!==n):[...favorites9,n];try{localStorage.setItem('p28fav',JSON.stringify(favorites9))}catch{};render()}
+ else if(op==='list9'){tab9=v;day9='';render()}else if(op==='day9'){day9=v;render()}
+ else return false
+ return true
+}
+sheet.addEventListener('close',()=>{cur9=null;gen9++})
+setInterval(()=>{if(!document.hidden&&cur9&&sheet.open&&snapshot9?.match.s==='Live')load9()},16000)
+function sportProfile9(a){
+ if(!a)return ''
+ return `<article><div class="tag">Мои прогнозы · всё время</div><h2>${profit(a.net)} · ${Math.round(100*a.won/Math.max(1,a.total))}% побед</h2><p>Серия · ${a.streak} &nbsp; Рекорд · ${money(a.best)}</p><small>Лучшая выплата / ставка · ×${a.peak||"—"}<br>Чаще выбираю · ${esc(a.league)}<br>Лучшая команда по ординарам П1/П2 · ${esc(a.team)}</small><details><summary>По неделям</summary>${a.weeks.map(([w,p])=>'<p>'+date(w,false)+' · '+profit(p)+'</p>').join('')}</details></article>`
+}
+
 function match(x){
  const live=x.s==='Live',extra=Object.keys(x.o).filter(m=>markets[m][0]!=='1X2').length
  return `<article><div class="between"><small>${esc(leagues[x.l])}</small>${live?`<b class="live">● LIVE · ${Math.floor(x.sec/60)}′</b>`:`<small>${date(x.t)}</small>`}</div>
- <div class="teams"><span>${esc(x.h)}</span><b>${live?x.score.join(' : '):'<small>VS</small>'}</b><span>${esc(x.a)}</span></div>
- ${Object.keys(x.o).length?`<div class="odds">${[8250,8256,8253].map(m=>odd(x,m)).join('')}</div>${extra?btn('more:'+x.id,'Ещё исходы · '+extra+' ↗','more'):''}`:'<small>Приём закрыт · нет свежей линии или другая неделя</small>'}</article>`
+ <div class="teams" data-a="detail:${x.id}"><span>${esc(x.h)}</span><b>${live||x.s==='Finished'?x.score.join(' : '):'<small>VS</small>'}</b><span>${esc(x.a)}</span></div>
+ <div class="between">${btn('fav:'+encodeURIComponent(x.h),favorites9.includes(x.h)?'★':'☆','club9')}${btn('detail:'+x.id,'Матч-центр ↗','club9')}${btn('fav:'+encodeURIComponent('#'+x.id),favorites9.includes('#'+x.id)?'★ Матч':'☆ Матч','club9')}${btn('fav:'+encodeURIComponent(x.a),favorites9.includes(x.a)?'★':'☆','club9')}</div>
+ ${x.s==='Finished'?'<small>Завершён</small>':Object.keys(x.o).length?`<div class="odds">${[8250,8256,8253].map(m=>odd(x,m)).join('')}</div>${extra?btn('more:'+x.id,'Ещё исходы · '+extra+' ↗','more'):''}`:'<small>Приём закрыт · нет свежей линии или другая неделя</small>'}</article>`
 }
 function more(x){
  const groups={'DC':'Двойной шанс','BTS':'Обе забьют','Total':'Тотал голов','Handicap':'Фора','HomeTeamTotal':esc(x.h)+' · голы','AwayTeamTotal':esc(x.a)+' · голы'}
@@ -86,9 +200,9 @@ function charts(){
 }
 function history(){
  const names=Object.fromEntries(stats.rows.map(x=>[x.u,x.n]))
- return (mode==='mine'?charts():'')+ (stats[mode].map(x=>`<article><div class="between"><b>${esc(names[x.u])} · №${x.id}</b><small>${date(x.t)}</small></div>
+ return (mode==='mine'?sportProfile9(stats.analytics)+charts():'')+ (stats[mode].map(x=>`<article><div class="between"><b>${esc(names[x.u])} · №${x.id}</b><small>${date(x.t)}</small></div>
  <small>${x.k===1?'Ординар':x.k===x.legs.length?'Экспресс':'Система '+x.k+'/'+x.legs.length}</small>
- ${x.legs.map(l=>`<p>${esc(l.title)} <b>${l.result?.join(':')||''}</b><br><small>${esc(l.label)} × ${l.price} · ${({'0':'возврат','1':'прошёл','-1':'мимо'})[l.r]||'ожидаем'}</small></p>`).join('')}<hr><div class="between">${money(x.stake)}<b class="${x.pay===null?'':x.pay>=x.stake?'win':'loss'}">${x.pay===null?'В игре':profit(x.pay-x.stake)}</b></div></article>`).join('')||'<p class="blank">Купонов пока нет</p>')
+ ${x.legs.map(l=>`<p>${esc(l.title)} <b>${l.result?.join(':')||(l.current?esc(l.current.join(':'))+' · '+esc(l.minute)+'′':'')}</b><br><small>${esc(l.label)} × ${l.price} · ${({'0':'возврат','1':'прошёл','-1':'мимо'})[l.r]||'ожидаем'}</small></p>`).join('')}<hr><div class="between">${money(x.stake)}<b class="${x.pay===null?'':x.pay>=x.stake?'win':'loss'}">${x.pay===null?(x.possible!=null?'До '+money(x.possible):'В игре'):profit(x.pay-x.stake)}</b></div></article>`).join('')||'<p class="blank">Купонов пока нет</p>')
 }
 function render(){
  set('nav',['Матчи','Live','Купоны','Рейтинг'].map((n,i)=>btn('tab:'+i,n,i===tab?'on':'')).join(''))
@@ -96,7 +210,10 @@ function render(){
  let filters='',html=''
  if(tab<2){
  filters=Object.entries({0:'Все',...leagues}).map(([i,n])=>btn('league:'+i,esc(n),league==i?'on':'')).join('')
- html=line.filter(x=>(!league||x.l===league)&&(tab===0||x.s==='Live')).map(match).join('')||'<div class="blank">'+(tab?'Сейчас нет прямых матчей в списке':'Матчей пока нет. Линия обновляется автоматически.')+'</div>'
+ if(tab===0)filters=['up','fav','end'].map((t,i)=>btn('list9:'+t,['Сейчас и далее','★ Избранное','Завершены'][i],tab9===t?'on':'')).join('')+filters
+ if(tab===0&&tab9==='up')filters+=[...new Set(line.map(x=>date(x.t,false)))].slice(0,10).map(d=>btn('day9:'+(day9===d?'':d),d,day9===d?'on':'')).join('')
+ let day='' 
+ html=(tab===0&&tab9==='end'?ended9:line).filter(x=>(tab!==0||tab9!=='up'||!day9||day9===date(x.t,false))&&(tab!==0||tab9!=='fav'||favorites9.includes('#'+x.id)||favorites9.includes(x.h)||favorites9.includes(x.a))&&(!league||x.l===league)&&(tab===0||x.s==='Live')).map(x=>{let n=x.s==='Live'?'LIVE':date(x.t,false);let h=day===n?'':'<div class="matchday">'+n+'</div>';day=n;return h+match(x)}).join('')||'<div class="blank">'+(tab?'Сейчас нет прямых матчей в списке':'Матчей пока нет. Линия обновляется автоматически.')+'</div>'
  }else if(stats){
  if(tab===2){
  filters=Object.entries({mine:'Мои',friends:'Друзья',archive:'Мой архив'}).map(([v,n])=>btn('mode:'+v,n,v===mode?'on':'')).join('')
@@ -125,7 +242,7 @@ async function refresh(submit=false){
  $('cash').textContent=money(d.balance);$('week').textContent=date(d.w,false)+' — '+date(d.w+604799,false)+' · МСК'
  $('state').textContent=tab<2?d.status+' · МСК':'Последние 80 купонов · МСК'
  if(view==='stats')stats=d
- else{line=d.line;markets=d.markets;leagues=d.leagues}
+ else{prev9=Object.fromEntries(line.map(o=>[o.id,o.o]));ended9=d.finished||[];line=d.line;markets=d.markets;leagues=d.leagues}
  render()
  }catch(e){$('state').textContent='Нет связи. Повторяем…';if(submit)say('Проверь «Купоны» перед повтором')}
  finally{if(seq===version)loading=false;if(submit)sending=false}
@@ -133,7 +250,7 @@ async function refresh(submit=false){
 function back(){if(sheet.open)sheet.close();else location.replace('/club'+launchHash)}
 document.addEventListener('click',e=>{
  const a=e.target.closest('[data-a]')?.dataset.a;if(!a||sending)return
- const [op,v,m]=a.split(':'),x=line.find(o=>o.id==v)
+ const [op,v,m]=a.split(':'),x=line.find(o=>o.id==v);if(centerClick9(op,v))return
  if(op==='back')return back()
  if(op==='close')return sheet.close()
  if(op==='rules')return show('Правила',`<p>Только игровые рубли. Покупки, переводы и вывод недоступны. Каждую неделю с понедельника 00:00 МСК у всех 100 000 ₽.</p><p>До шести разных матчей текущей недели. Ординар — один прогноз. Экспресс — должны пройти все. В системе сумма делится между комбинациями, остаток по рублю идёт первым.</p><p>П1 и П2 — хозяева и гости. Х — ничья. ТБ и ТМ — больше и меньше. ИТ — голы одной команды. Ф — прибавка к счёту команды. Ровно по линии — возврат.</p><p>Основное время с добавленными минутами. Отмена, перенос или отсутствие результата 48 часов — коэффициент 1. Купон относится к неделе приёма. Итоги приходят после расчёта всех купонов недели.</p><p>Данные SStats могут запаздывать. Live проверяется повторно через 3 секунды. В группе видны купоны и прибыль.</p>`)

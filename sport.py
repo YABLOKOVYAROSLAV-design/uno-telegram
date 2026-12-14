@@ -18,6 +18,7 @@ def stamp(s):
     return int(datetime.fromisoformat(s.replace('Z','+00:00')).timestamp())
 def schema(db):
     db.executescript("""
+    CREATE TABLE IF NOT EXISTS sp_watch(c INTEGER,i INTEGER,gid INTEGER,expiry INTEGER,seen TEXT,PRIMARY KEY(c,i));
     CREATE TABLE IF NOT EXISTS sp_people(c INTEGER,u TEXT,n TEXT,PRIMARY KEY(c,u));
     CREATE TABLE IF NOT EXISTS sp_slip(id INTEGER PRIMARY KEY,c INTEGER,u TEXT,w INTEGER,t INTEGER,nonce TEXT,k INTEGER,stake INTEGER,legs TEXT,pay INTEGER,done INTEGER, UNIQUE(c,u,nonce));
     CREATE INDEX IF NOT EXISTS sp_week ON sp_slip(c,w,u);
@@ -149,7 +150,8 @@ def parse(item,now):
     state=m['status']
     odds={v['id']:v['value'] for v in item.get('currentOdds') or [] if v['id'] in MARKETS and 1<v.get('value',0)<=1000}
     score=[m.get('homeScore'),m.get('awayScore')]
-    return dict(id=int(m['eventId']),l=lid,h=m['homeTeam']['name'],a=m['awayTeam']['name'],
+    gid=(m.get('mappings') or {}).get('sstats')
+    return dict(gid=int(gid) if str(gid).isdigit() else None,id=int(m['eventId']),l=lid,h=m['homeTeam']['name'],a=m['awayTeam']['name'],
         t=stamp(m['startDate']),s=state,score=score,sec=m.get('liveSeconds') or 0,
         updated=stamp(m['lastUpdate']) if m.get('lastUpdate') else 0,seen=int(now),o=odds)
 def playable(x,t):
@@ -199,7 +201,13 @@ class Feed:
         for item in items or []:
             try:x=parse(item,start)
             except (TypeError,KeyError,ValueError):continue
-            if x and self.events.get(x['id'],{}).get('seen',0)<=start:self.events[x['id']]=x
+            if x and self.events.get(x['id'],{}).get('seen',0)<=start:
+                i=x['id']
+                x['gid']=x['gid'] or self.events.get(i,{}).get('gid')
+                self.events[i]=x
+                prices=[x['o'].get(n) for n in (8250,8256,8253)]
+                ticks=ticks9.setdefault(i,deque(maxlen=50))
+                if any(prices) and (not ticks or ticks[-1][1]!=prices):ticks.append([int(start),prices])
     async def one(self,i):
         start=time.time()
         data=await self.get('pari/match/'+str(i))
@@ -261,6 +269,8 @@ class Feed:
                                 self.update(batch,now)
                                 due[i]=now+(360 if i in list(IDS)[:7] else 2400) if batch is not None else now+90
                     self.events={i:x for i,x in self.events.items() if x['t']>now-86400 or i in pending}
+                    for i in list(ticks9):
+                        if i not in self.events:ticks9.pop(i,None)
                     checks={i:t for i,t in checks.items() if i in pending}
                 except Exception as e:self.error=type(e).__name__
                 await asyncio.sleep(1 if KEY else 10)
@@ -328,7 +338,19 @@ def slips(db,c,u,w,mode):
     clause={'mine':'AND u=?','friends':'AND u<>?','archive':'AND u=? AND w<?'}[mode]
     if mode!='archive':clause+=' AND w=?'
     rows=db.execute('SELECT id,u,t,k,stake,legs,pay,done FROM sp_slip WHERE c=? '+clause+' ORDER BY id DESC LIMIT 80',(c,u,w))
-    return [dict(id=i,u=v,t=t,k=k,stake=s,legs=json.loads(raw),pay=p,done=d) for i,v,t,k,s,raw,p,d in rows]
+    result=[]
+    for i,v,t,k,s,raw,p,d in rows:
+        legs=json.loads(raw)
+        out=dict(id=i,u=v,t=t,k=k,stake=s,legs=legs,pay=p,done=d)
+        if p is None:
+            out['possible']=payout(s,k,[dict(l,r=l.get('r',1)) for l in legs])
+            for l in legs:
+                x=feed.events.get(l['id'])
+                if x and x['s']=='Live' and None not in x['score'] and time.time()-x['seen']<25:
+                    l['current']=x['score']
+                    l['minute']=x['sec']//60
+        result.append(out)
+    return result
 def command(db,c,u,n,cmd):
     feed.touch()
     w=week(time.time())
@@ -373,7 +395,7 @@ async def place(connect,c,u,b):
         check(x and playable(x,t) and feed.events.get(p['id'],{}).get('o',{}).get(p['mid'])==p['price'] and feed.events[p['id']]['score']==x['score'] and feed.events[p['id']]['s']==x['s'],'Нет свежего подтверждения от SStats')
         mid=p['mid']
         check(type(mid)==int and mid in x['o'] and x['o'][mid]==p['price'] and x['score']==p['score'] and x['s']==p['s'] and x['t']==p['t'],'Линия изменилась. Выбери исход заново')
-        legs.append(dict(id=x['id'],t=x['t'],title=x['h']+' — '+x['a'],mid=mid,label=MARKETS[mid][3],price=x['o'][mid],live=x['s']=='Live'))
+        legs.append(dict(league=L[x['l']],id=x['id'],t=x['t'],title=x['h']+' — '+x['a'],mid=mid,label=MARKETS[mid][3],price=x['o'][mid],live=x['s']=='Live'))
     check(payout(s,k,[dict(l,r=1) for l in legs])<=10**12,'Слишком большой коэффициент')
     with closing(connect()) as db,db:
         db.execute('BEGIN IMMEDIATE')
@@ -392,6 +414,20 @@ def install(app,connect,auth):
                 c=db.execute('SELECT chat FROM rooms WHERE key=?',(key,)).fetchone()[0]
                 member(db,c,u,n)
             feed.touch()
+            if 'match' in b:
+                i=b['match'];x=feed.events.get(i)
+                check(x and abs(time.time()-x['t'])<8*86400,'Матч пока не загружен')
+                info=await detail9(x,b.get('tab'))
+                with closing(connect()) as db,db:
+                    if b.get('follow') is False:db.execute('DELETE FROM sp_watch WHERE c=? AND i=?',(c,i))
+                    if b.get('follow') is True:
+                        check(x['s']=='Live' and info.get('seen') and x.get('gid'),'Подписка доступна во время матча с событиями')
+                        check(db.execute('SELECT COUNT(*) FROM sp_watch WHERE c=?',(c,)).fetchone()[0]<2,'В группе уже две трансляции')
+                        db.execute('INSERT OR IGNORE INTO sp_watch VALUES(?,?,?,?,?)',(c,i,x['gid'],x['t']+14400,json.dumps([e['id'] for e in info['events']])))
+                    info['follow']=bool(db.execute('SELECT 1 FROM sp_watch WHERE c=? AND i=?',(c,i)).fetchone())
+                response=web.json_response(info,headers={'Cache-Control':'no-store'})
+                response.enable_compression()
+                return response
             receipt=None
             if 'picks' in b:
                 check(u not in busy,'Купон уже проверяется')
@@ -404,10 +440,10 @@ def install(app,connect,auth):
                 if b.get('view')=='stats':
                     graph=[SEED]
                     for delta, in db.execute('SELECT pay-stake FROM sp_slip WHERE c=? AND u=? AND w=? AND pay IS NOT NULL ORDER BY done,id',(c,u,w)):graph.append(graph[-1]+delta)
-                    out.update(rows=board(db,c,w),all=board(db,c,0),graph=graph[-200:],**{k:slips(db,c,u,w,k) for k in ('mine','friends','archive')})
+                    out.update(analytics=numbers9(db,c,u),rows=board(db,c,w),all=board(db,c,0),graph=graph[-200:],**{k:slips(db,c,u,w,k) for k in ('mine','friends','archive')})
                 else:
                     line=feed.line()
-                    out.update(line=line,leagues=L,markets={i:[MARKETS[i][0],MARKETS[i][3]] for x in line for i in x['o']})
+                    out.update(finished=sorted([dict(x,o={}) for x in feed.events.copy().values() if x["s"]=="Finished"],key=lambda x:-x["t"])[:60],line=line,leagues=L,markets={i:[MARKETS[i][0],MARKETS[i][3]] for x in line for i in x['o']})
             response=web.json_response(out,headers={'Cache-Control':'no-store'})
             response.enable_compression()
             return response
@@ -417,8 +453,106 @@ def install(app,connect,auth):
             return web.json_response({'error':'Открой раздел заново через /sport в группе'},status=400)
     async def worker(app):
         task=asyncio.create_task(feed.run(connect))
+        watcher=asyncio.create_task(watches9(connect))
         yield
+        watcher.cancel()
+        with suppress(asyncio.CancelledError):await watcher
         task.cancel()
         with suppress(asyncio.CancelledError):await task
     app.cleanup_ctx.append(worker)
     app.router.add_post('/sport-api',api)
+
+# Match centre: one shared cache per provider resource.
+cache9={};locks9={};ticks9={}
+async def fetch9(path,ttl,**args):
+    key=(path,tuple(args.items()))
+    if len(cache9)>700:
+        for i in list(cache9):
+            if cache9[i][0]<time.time()-900:cache9.pop(i,None);locks9.pop(i,None)
+    async with locks9.setdefault(key,asyncio.Lock()):
+        until,val,seen=cache9.get(key,(0,None,0))
+        if time.time()>until:
+            old=feed.error
+            if len([t for t in feed.calls if t>time.time()-60])>=68:return val,seen
+            data=await feed.get(path,**args)
+            if data is not None:val=data;seen=int(time.time())
+            elif feed.error=='нет данных API':feed.error=old
+            cache9[key]=(time.time()+(ttl if data is not None else min(60,ttl)),val,seen)
+        return val,seen
+
+def center9(d):
+    g=d['game']
+    events=sorted(d.get('events') or [],key=lambda e:(e.get('elapsed') or 0,e.get('extra') or 0,e.get('id') or 0))
+    return dict(teams=[g['homeTeam'],g['awayTeam']],events=events,formation=d.get('lineups') or {},players=d.get('lineupPlayers') or [],stats=d.get('statistics') or {},personal=d.get('playerStats') or [],ref=g.get('refereeName') or d.get('refereeName'),venue=(d.get('venue') or {}).get('name'))
+async def detail9(x,tab):
+    result=dict(match=dict(x,o=x['o'] if playable(x,time.time()) else {}),ticks=list(ticks9.get(x['id'],[])))
+    if not x.get('gid'):return result
+    gid=x['gid']
+    d,seen=await fetch9('games/'+str(gid),12 if x['s']=='Live' else 120)
+    if not d or str(d.get('game',{}).get('id'))!=str(gid):return result
+    result.update(center9(d),seen=seen)
+    g=d['game'];ids=[z['id'] for z in result['teams']]
+    if tab=='teams':
+        result['missing']=(await fetch9('Games/injuries',300,gameId=gid))[0] or []
+    if tab=='stats' and g.get('flashId'):
+        m,_=await fetch9('Ls/GameMomentum',45,id=g['flashId'])
+        result['pressure']=(m or {}).get('points') or []
+    if tab=='h2h':
+        async def recent(**kwargs):
+            games,_=await fetch9('games/list',900,Ended='true',Order=-1,Limit=6,**kwargs)
+            return [[z['dateUtc'],z['homeTeam']['name'],z.get('homeResult'),z.get('awayResult'),z['awayTeam']['name']] for z in games or [] if z['id']!=gid][:5]
+        result['series']=await asyncio.gather(recent(BothTeams=','.join(map(str,ids))),*(recent(Team=i) for i in ids))
+    if tab=='rank' and g.get('season',{}).get('year'):
+        year=g['season']['year']
+        (tables,_),(fixtures,_)=await asyncio.gather(fetch9('Seasons/standings',900,leagueId=x['l'],year=year),fetch9('games/list',3600,LeagueId=x['l'],Year=year,Limit=200))
+        result['names']={t['id']:t['name'] for z in fixtures or [] for t in (z['homeTeam'],z['awayTeam'])}
+        result['tables']=(tables or {}).get('tables',[])
+    return result
+
+async def watches9(connect):
+    while True:
+        try:
+            now=int(time.time())
+            with closing(connect()) as db,db:
+                db.execute("DELETE FROM sp_watch WHERE expiry<?",(now,))
+                items=db.execute('SELECT DISTINCT i,gid FROM sp_watch').fetchall()
+            for i,gid in items:
+                x=feed.events.get(i)
+                d,_=await fetch9('games/'+str(gid),15 if not x or x['t']<=now else 180)
+                if not d:continue
+                g=d['game']
+                events=center9(d)['events']
+                with closing(connect()) as db,db:
+                    for c,prev in db.execute('SELECT c,seen FROM sp_watch WHERE i=?',(i,)).fetchall():
+                        seen=set(json.loads(prev));lines=[]
+                        for e in events:
+                            if e['id'] in seen:continue
+                            seen.add(e['id'])
+                            lines.append(str(e['elapsed'])+('+'+str(e['extra']) if e.get('extra') else '')+'′ '+event9(e))
+                        end=g.get('statusName','').startswith('Finished')
+                        if lines or end:
+                            notify(db,c,('🏁 ' if end else '⚽ ')+g['homeTeam']['name']+' '+str(g.get('homeResult',0))+':'+str(g.get('awayResult',0))+' '+g['awayTeam']['name']+'\n'+'\n'.join(lines[-5:]))
+                        if end:db.execute('DELETE FROM sp_watch WHERE i=? AND c=?',(i,c))
+                        else:db.execute('UPDATE sp_watch SET seen=? WHERE i=? AND c=?',(json.dumps(list(seen)),i,c))
+        except Exception as e:print('Sport updates',type(e).__name__)
+        await asyncio.sleep(16)
+def event9(e):
+    label={'Normal Goal':'⚽ Гол','Penalty':'⚽ Пенальти','Yellow Card':'🟨','Red Card':'🟥','Own Goal':'Автогол','Missed Penalty':'Пенальти мимо'}.get(e.get('name'),e.get('name') or 'Событие')
+    player=(e.get('player') or {}).get('name','')
+    other=(e.get('assistPlayer') or {}).get('name','')
+    return ('🔄 '+player+' → '+other if e.get('type')==3 else label+' '+player+(' · '+other if other else ''))
+def numbers9(db,c,u):
+    peak=best=won=run=streak=net=total=0
+    leagues={};teams={};weeks={}
+    for w,s,p,raw in db.execute('SELECT w,stake,pay,legs FROM sp_slip WHERE c=? AND u=? AND pay IS NOT NULL ORDER BY done,id',(c,u)):
+        if p>s:peak=max(peak,round(p/s,2))
+        total+=1;net+=p-s;won+=p>s;best=max(best,p-s);run=run+1 if p>s else 0;streak=max(run,streak)
+        weeks[w]=weeks.get(w,0)+p-s
+        legs=json.loads(raw)
+        for l in legs:
+            if l.get('league'):leagues[l['league']]=leagues.get(l['league'],0)+1
+        if len(legs)==1 and legs[0]['label'] in ('П1','П2'):
+            n=legs[0]['title'].split(' — ')[int(legs[0]['label'][-1])-1]
+            teams[n]=teams.get(n,0)+p-s
+    return dict(peak=peak,total=total,won=won,net=net,best=best,streak=streak,weeks=list(sorted(weeks.items()))[-10:],league=max(leagues,key=leagues.get,default='—'),team=max(teams,key=teams.get,default='—'))
+
