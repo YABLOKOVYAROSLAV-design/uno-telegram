@@ -50,25 +50,36 @@ def strength(h):
     if v>21:return -1
     return v+int(len(h)==2 and all(c[0]=='A' for c in h))
 
+def score21(s,h):
+    if not s.get('black10'):return points(h)
+    total=sum(int(c[0]) if c[0].isdigit() else 11 if c[0]=='A' else 10 for c in h)
+    for c in h:
+        if c[0]=='A' and total>21:total-=10
+    return total
+def power21(s,h):
+    n=score21(s,h)
+    if not s.get('black10'):return strength(h)
+    return -1 if n>21 else 22 if n==21 and len(h)==2 else n
 def start21(s):
-    d=deck(True)
+    d=deck(not s.get('black10'))
     s.update(_deck=d,_hands={q:[d.pop(),d.pop()] for q in s['ps']},_bank=[d.pop(),d.pop()],turn=s['ps'][0])
     advance21(s)
 
 def advance21(s):
     ps=s['ps']
-    while s['turn'] and (points(s['_hands'][s['turn']])>=21 or not s['_deck']):
+    while s['turn'] and (score21(s,s['_hands'][s['turn']])>=21 or not s['_deck']):
         i=ps.index(s['turn'])+1
         s['turn']=ps[i] if i<len(ps) else None
     if s['turn']:return
     bank=s['_bank']
-    while points(bank)<17 and s['_deck']:bank.append(s['_deck'].pop())
-    b=strength(bank)
+    while score21(s,bank)<17 and s['_deck']:bank.append(s['_deck'].pop())
+    b=power21(s,bank)
     pay=by(s)
     for q,h in s['_hands'].items():
-        v=strength(h)
+        v=power21(s,h)
         pay[q]=s['stake']*(0 if v<0 or v<b else 1 if v==b else 2)
-    say(s,'Банк · '+str(points(bank)))
+        if s.get('black10') and v==22 and b<22:pay[q]=s['stake']*5//2
+    say(s,'Банк · '+str(score21(s,bank)))
     finish(s,[q for q in ps if pay[q]>s['stake']],pay)
 
 def go21(s,p,op,a):
@@ -83,12 +94,20 @@ def go21(s,p,op,a):
     advance21(s)
 
 # Toss-in and transfer. Attackers pass in seat order, defence is per pair.
+def partners(s,p,q):
+    return s.get('teams10') and s['ps'].index(p)%2==s['ps'].index(q)%2
+
+def opponent(s,p):
+    return after(s['ps'],p,[q for q in s['active'] if not partners(s,p,q)])
 def durak_round(s,att,defender):
     s.update(att=att,defender=defender,turn=att,taking=False,pairs=[],passed=[],
              limit=min(6,len(s['_hands'][defender])),mode='attack')
 
 def startdurak(s):
-    d=deck(True)
+    size=s.get('pack10',36)
+    require(size>=6*len(s['ps']),'Выберите колоду побольше')
+    require(not s.get('teams10') or len(s['ps'])==4,'Для 2 на 2 нужны четверо')
+    d=[x for x in deck() if x[0] in RANKS[-(size//4):]]
     h={q:[d.pop() for _ in range(6)] for q in s['ps']}
     bottom=d[0] if d else h[s['ps'][-1]][-1]
     suit=bottom[1]
@@ -110,7 +129,7 @@ def durak_ops(s,p):
                         ops[f'beat:{c}:{i}']='Бить '+label(x)
                     elif s.get('cheat'):
                         ops[f'bluff:{c}:{i}']='Схитрить · '+label(x)
-        n=after(s['ps'],p,s['active'])
+        n=opponent(s,p)
         if s['variant']=='pass' and all(not y for x,y in s['pairs']) and len(s['pairs'])<min(6,len(s['_hands'][n])):
             for c in h:
                 if c[0]==s['pairs'][0][0][0]:ops['send:'+c]='Перевести'
@@ -125,6 +144,7 @@ def durak_ops(s,p):
 def durak_end(s):
     ps=s['active'];f=s['defender'];h=s['_hands'];d=s['_deck']
     if not s['taking']:
+        s['trumpSeen']=s.get('trumpSeen',0)+sum(bool(c and c[1]==s['trump'][1]) for pair in s['pairs'] for c in pair)
         count=sum(bool(y and not beats(y,x,s['trump'][1])) for x,y in s['pairs'])
         if count:s.setdefault('_fair9',{}).setdefault(f,[0,0])[0]+=count
     flat=[c for pair in s['pairs'] for c in pair if c]
@@ -141,19 +161,23 @@ def durak_end(s):
     s['out'].extend(q for q in order if not h[q])
     s['active']=[q for q in ps if h[q]]
     active=s['active']
+    if active and s.get('teams10') and all(partners(s,active[0],q) for q in active):
+        winners=[q for q in s['ps'] if not partners(s,q,active[0])]
+        pay=by(s);split(pay,winners,len(s['ps'])*s['stake'])
+        return finish(s,winners,pay)
     if len(active)<=1:
         if not active:finish(s,[],by(s,s['stake']));return
         pay=by(s);split(pay,s['out'],len(s['ps'])*s['stake'])
         say(s,'Дурак · '+s['names'][active[0]])
         finish(s,s['out'],pay,active[0]);return
     q=after(ps,f,active) if s['taking'] or f not in active else f
-    durak_round(s,q,after(ps,q,active))
+    durak_round(s,q,opponent(s,q))
 
 def durak_throw(s):
     ps=s['active'];i=ps.index(s['att'])
     s['mode']='attack'
     for q in ps[i:]+ps[:i]:
-        if q==s['defender'] or q in s['passed']:continue
+        if q==s['defender'] or partners(s,q,s['defender']) or q in s['passed']:continue
         # Each attacking seat explicitly accepts the table, even with no legal toss.
         if not s['taking'] or len(durak_ops(s,q))>1:
             s['turn']=q;return
@@ -181,7 +205,7 @@ def godurak(s,p,op,a):
         else:
             s['pairs'].append([c,None])
             if parts[0]=='send':
-                n=after(s['ps'],p,s['active'])
+                n=opponent(s,p)
                 s.update(defender=n,att=p,limit=min(6,len(s['_hands'][n])))
                 say(s,'Перевод → '+s['names'][n])
     if not s['taking'] and any(not y for x,y in s['pairs']):
@@ -323,9 +347,14 @@ def gopoker(s,p,op,a):
 def startnard(s):
     row=[0]*25
     for i,n in [(23,2),(12,5),(7,3),(5,5)]:row[i]=n
+    if s.get('long10'):
+        row=[0]*25;row[23]=15
+        s.update(steps10=by(s),head10=0)
     a=b=0
     while a==b:a,b=rng.randint(1,6),rng.randint(1,6)
     s.update(rows={p:row[:] for p in s['ps']},turn=s['ps'][a<b],dice=[a,b],rolled=[a,b],_undo=[])
+    if s.get('long10'):
+        s.update(dice=[],rolled=[])
     say(s,f'Первый бросок · {a} : {b}')
 
 def single(row,opp,d):
@@ -356,10 +385,43 @@ def routes(b,c,dice):
         moves=[m for m in moves if m[2]==high]
     return mx,tuple(moves)
 
+# Club long game. Same direction, opposite starting points. No hits.
+def choices10(s,p,q):
+    b,c,d=tuple(s['rows'][p]),tuple(s['rows'][q]),tuple(s['dice'])
+    if not s.get('long10'):return routes(b,c,d)[1]
+    cap=2 if not s['steps10'][p] and len(s['rolled'])==2 and s['rolled'][0]==s['rolled'][1] and s['rolled'][0] in (3,4,6) else 1
+    return long_routes(b,c,d,cap-s['head10'])[1]
+
+@lru_cache(maxsize=6000)
+def long_routes(b,c,dice,head):
+    mx=0;moves=[]
+    for d in set(dice):
+        rest=list(dice);rest.remove(d)
+        for i in range(24):
+            if not b[i] or (i==23 and not head):continue
+            j=i-d
+            if j<0:
+                if any(b[6:]) or (j<-1 and any(b[i+1:])):continue
+                j=-1
+            if j>=0 and c[(j+12)%24]:continue
+            nxt=list(b);nxt[i]-=1
+            if j>=0:
+                nxt[j]+=1
+                # A continuous barrier must leave at least one opponent ahead.
+                oppview=nxt[12:24]+nxt[:12]
+                if sum(c)==15 and any(all(oppview[a:a+6]) and not any(c[:a]) for a in range(19)):continue
+            size=1+long_routes(tuple(nxt),c,tuple(rest),head-(i==23))[0]
+            if size>mx:moves=[];mx=size
+            if size==mx:moves.append((i,j,d))
+    if mx==1:
+        largest=max(m[2] for m in moves);moves=[m for m in moves if m[2]==largest]
+    return mx,tuple(moves)
+
+
 def nard_ops(s,p):
     if not s['dice'] and not s['rolled']:return {'roll':'Бросить кости'}
     q=after(s['ps'],p,s['ps'])
-    moves=routes(tuple(s['rows'][p]),tuple(s['rows'][q]),tuple(s['dice']))[1]
+    moves=choices10(s,p,q)
     ops={f'mv:{i}:{j}:{d}':f'{i+1} → {j+1}' for i,j,d in moves}
     if not moves:ops['end']='Закончить ход' if not s['dice'] else 'Нет ходов · передать'
     if s['_undo']:ops['undo']='Отменить'
@@ -371,16 +433,25 @@ def gonard(s,p,op,a):
         x,y=rng.randint(1,6),rng.randint(1,6)
         s.update(dice=[x,y]*(1+(x==y)),rolled=[x,y]);say(s,s['names'][p]+f' · {x} : {y}')
     elif op=='end':
+        if s.get('long10'):s['steps10'][p]+=1;s['head10']=0
         s.update(dice=[],rolled=[],turn=q,_undo=[])
     elif op=='undo':
-        s['rows'],s['dice']=s['_undo'].pop()
+        v=s['_undo'].pop()
+        s['rows'],s['dice']=v[:2]
+        if len(v)>2:s['head10']=v[2]
     else:
         i,j,d=map(int,op.split(':')[1:])
-        b,c=next((x,y) for f,t,x,y in single(s['rows'][p],s['rows'][q],d) if (f,t)==(i,j))
-        s['_undo'].append([s['rows'],s['dice'][:]])
+        if s.get('long10'):
+            s['_undo'].append([s['rows'],s['dice'][:],s['head10']])
+            b=s['rows'][p][:];c=s['rows'][q];b[i]-=1
+            if j>=0:b[j]+=1
+            if i==23:s['head10']+=1
+        else:
+            b,c=next((x,y) for f,t,x,y in single(s['rows'][p],s['rows'][q],d) if (f,t)==(i,j))
+            s['_undo'].append([s['rows'],s['dice'][:]])
         s['rows']={p:list(b),q:list(c)};s['dice'].remove(d)
         if not any(b):
-            s['value']=1 if sum(c)<15 else 3 if any(c[18:]) else 2
+            s['value']=1 if sum(c)<15 else 3 if not s.get('long10') and any(c[18:]) else 2
             say(s,['','Победа','Марс','Кокс'][s['value']]);finish(s,[p],loser=q)
 
 # Original real estate game, 32 sites in a riverside city.
@@ -428,6 +499,19 @@ CITIES={
  'lca':city('Лимассол','Высокий сезон','За первые две аренды побережья на клетках 13 и 15 банк доплачивает владельцу по 20.',
  'Западный пляж|Оливковая роща|Старый город|Старый порт|Площадь замка|Яхтенный причал|Набережная Молос|Марина|Муниципальный сад|Винный двор|Линия прибоя|Песчаная бухта|Дасуди|Пальмовая аллея|Морской квартал|Средиземная башня',
  'Автовокзал|Круизный порт|Катер|Паром','Парусная регата|Вечер на яхте|Гости на причале|Праздник вина')}
+ATLAS10={'iva': (['Музей ивановского ситца', 'Щудровская палатка', 'Дом-подкова', 'Дом-корабль', 'Большая Ивановская мануфактура', 'Меланжевый комбинат', 'Площадь Пушкина', 'Набережная Уводи', 'Лежневская улица', 'Садовая улица', 'Площадь Революции', 'Проспект Ленина', 'Парк Степанова', 'Парк Харинка', 'Шереметевский проспект', 'Площадь Победы'], ['Музей|ситца', 'Щудровская|палатка', 'Дом-|подкова', 'Дом-|корабль', 'БИМ', 'Меланж.|комбинат', 'Пл.|Пушкина', 'Наб.|Уводи', 'Лежневская', 'Садовая', 'Пл.|Революции', 'Пр-т|Ленина', 'Парк|Степанова', 'Парк|Харинка', 'Шереметев-|ский пр-т', 'Пл.|Победы'], ['Вокзал', 'Троллей-|бус', 'Экспресс', 'Авто-|вокзал']), 'msk': (['Измайлово', 'Сокольники', 'Лефортово', 'Таганка', 'Замоскворечье', 'Павелецкая', 'Арбат', 'Остоженка', 'ВДНХ', 'Парк Горького', 'Чистые пруды', 'Патриаршие пруды', 'Тверская', 'Зарядье', 'Москва-Сити', 'Пресня'], ['Измай-|лово', 'Соколь-|ники', 'Лефор-|тово', 'Таганка', 'Замоскво-|речье', 'Павелец-|кая', 'Арбат', 'Остоженка', 'ВДНХ', 'Парк|Горького', 'Чистые|пруды', 'Патриарш.|пруды', 'Тверская', 'Зарядье', 'Москва-|Сити', 'Пресня'], ['Метро', 'Аэро-|экспресс', 'Кольцевая', 'Речной|вокзал']), 'vvo': (['Луговая', 'Чуркин', 'Маяк', 'Морской вокзал', 'Корабельная', 'Спортивная гавань', 'Светланская', 'Золотой Рог', 'Миллионка', 'Улица Фокина', 'Орлиное Гнездо', 'Нагорный парк', 'Океанский проспект', 'Остров Русский', 'Русский мост', 'Золотой мост'], ['Луговая', 'Чуркин', 'Маяк', 'Морской|вокзал', 'Корабель-|ная', 'Спортив.|гавань', 'Светлан-|ская', 'Золотой|Рог', 'Миллионка', 'Ул.|Фокина', 'Орлиное|Гнездо', 'Нагорный|парк', 'Океанск.|пр-т', 'Остров|Русский', 'Русский|мост', 'Золотой|мост'], ['Фуникулёр', 'Экспресс', 'Порт', 'Паром']), 'evn': (['Аван', 'Норк', 'Арабкир', 'Конд', 'Вернисаж', 'Каскад', 'Улица Абовяна', 'Северный проспект', 'Парк Победы', 'Матенадаран', 'Проспект Маштоца', 'Улица Сарьяна', 'Опера', 'Площадь Свободы', 'Кентрон', 'Площадь Республики'], ['Аван', 'Норк', 'Арабкир', 'Конд', 'Вернисаж', 'Каскад', 'Ул.|Абовяна', 'Северный|пр-т', 'Парк|Победы', 'Матена-|даран', 'Пр-т|Маштоца', 'Ул.|Сарьяна', 'Опера', 'Пл.|Свободы', 'Кентрон', 'Пл.|Республики'], ['Метро', 'Вокзал', 'Экспресс', 'Канатная|дорога']), 'lca': (['Замок', 'Старый город', 'Старый порт', 'Площадь замка', 'Анексартисиас', 'Площадь Сариполу', 'Набережная Молос', 'Марина', 'Муниципальный сад', 'Зоопарк', 'Дасуди', 'Акти Олимпион', 'Аматус', 'Курион', 'Гермасойя', 'Агиос Тихонас'], ['Замок', 'Старый|город', 'Старый|порт', 'Площадь|замка', 'Анексар-|тисиас', 'Пл.|Сариполу', 'Наб.|Молос', 'Марина', 'Муниц.|сад', 'Зоопарк', 'Дасуди', 'Акти|Олимпион', 'Аматус', 'Курион', 'Гермасойя', 'Агиос|Тихонас'], ['Авто-|вокзал', 'Круизный|порт', 'Катер', 'Паром'])}
+for mid,(titles,labels,transports) in ATLAS10.items():
+    c=CITIES[mid]
+    c['labels']=c['names'][:]
+    for i,title,short in zip([i for i,l in enumerate(LOTS) if 0<=l[1]<8],titles,labels):
+        c['names'][i]=title
+        c['labels'][i]=short
+    for i,short in zip([4,12,20,28],transports):
+        c['labels'][i]=short
+        c['names'][i]=short.replace('-|','').replace('|',' ')
+    c['labels'][16]=c['names'][16]='Сквер'
+CITIES['iva']['headlines']=['День города','Текстильная выставка','Фестиваль на Уводи','День проспекта']
+CITIES['lca']['desc']='Первые две аренды Молос и Марины приносят владельцу по 20 из банка.'
 LEGACY=dict(name='Кварталы',rule='',desc='',names=[x[0] for x in LOTS],headlines=[])
 def chosen(s):
     if s['phase']!='lobby':return s.get('mapid','old')
@@ -458,7 +542,7 @@ def city_rental(s,i,owner):
 
 def startcity(s):
     mid=s.pop('lockedMap','iva')
-    s.update(mapid=mid,mapVersion=1,edition=CITIES[mid],trades=by(s),income=by(s),ferry=[])
+    s.update(mapid=mid,mapVersion=2,edition=CITIES[mid],trades=by(s),income=by(s),ferry=[])
     say(s,'Кварталы · '+CITIES[mid]['name'])
 
     packs=[list(range(len(x))) for x in NEWS]
@@ -487,7 +571,7 @@ def lockup(s,p):
 
 def rent(s,i):
     _,g,c,r,b=LOTS[i];q=s['owners'][i];level=s['build'][i]
-    if not q or s['pledge'][i]:return 0
+    if not q or s['pledge'][i] or s.get('closed10')==i:return 0
     n=sum(s['owners'][x]==q for x in DISTRICTS[g])
     if g==8:return 25*2**(n-1)
     if g==9:return (10 if n==2 else 4)*sum(s['dice'])
@@ -497,6 +581,8 @@ def rent(s,i):
 def move(s,p,index):
     if index>=32:s['cash'][p]+=150;say(s,'За круг · +150')
     i=index%32;s['pos'][p]=i;s.update(mode='end',focus=i)
+    if s.get('closed10')==i:
+        s.pop('closed10');say(s,'Ремонт · без аренды');return
     name,g,*_=LOTS[i];name=lotname(s,i);say(s,s['names'][p]+' → '+name)
     if g>=0:
         q=s['owners'][i]
@@ -513,6 +599,15 @@ def move(s,p,index):
         d=int(g==-5);pack=s['_packs'][d];k=pack.pop(0)
         title,e,v=NEWS[d][k]
         idx={(0,0):0,(0,1):1,(0,5):2,(1,6):3}.get((d,k))
+        if s.get('local') and s.get('mapVersion')==2:
+            if (d,k)==(0,2):
+                pack.append(k)
+                s['closed10']=next((j for j in (29,31,23,21,15,13,9,11,7,5,3,1,17,19,25,27) if s['owners'][j]),29)
+                say(s,'Ремонт · '+lotname(s,s['closed10'])+' · следующий визит без аренды')
+                return
+            if idx is not None:
+                for j in [(21,23),(9,11),(13,15),(29,31)][idx]:
+                    if s['owners'][j] and not s['pledge'][j]:bonus(s,s['owners'][j],25)
         if idx is not None and mapdata(s)['headlines']:title=mapdata(s)['headlines'][idx]
         if (d,k)==(0,7):title='Открытие · '+lotname(s,31)
         if (d,k)==(1,2):title='Переезд · '+lotname(s,13)
@@ -688,6 +783,7 @@ def legal(s,p):
         if host:
             if k in MONEY:ops['stake']='Взнос'
             if k=='durak':ops.update(variant='Переводной',cheat='Шулерство')
+            if k in ('21','poker','nard','durak'):ops['config10']='Формат'
             if k=='city':ops['local']='Правило города'
             for q in ps[1:]:ops['kick:'+q]='Убрать'
             if len(ps)>=GAMES[k][1] and set(ps)==set(s['ready']):ops['start']='Начать партию'
@@ -700,7 +796,7 @@ def legal(s,p):
         if k=='21':ops={'hit':'Ещё карту','stand':'Хватит'}
         else:ops={'poker':poker_ops,'durak':durak_ops,'nard':nard_ops,'city':city_ops}[k](s,p)
     elif s.get('offer') and p==s['turn']:ops={'reject':'Отозвать'}
-    if k=='durak' and s.get('cheat') and p in s['active'] and p!=s['defender'] and not s['taking'] and any(y for x,y in s['pairs']):
+    if k=='durak' and s.get('cheat') and p in s['active'] and p!=s['defender'] and not partners(s,p,s['defender']) and not s['taking'] and any(y for x,y in s['pairs']):
         ops['challenge']='Проверить'
     if k=='city' and p in alive(s) and s['mode'] in ('roll','end'):
         ops['vote']='Отозвать голос за подсчёт' if p in s['votes'] else 'Закончить по капиталу'
@@ -753,23 +849,26 @@ def settle_club(db,chat,key,s):
         lines.append(('★ ' if q in s['winners'] else '')+s['names'][q]+(f"  {s['paid'][q]-s['stake']:+} {MONEY[k]}" if k in MONEY else ''))
     if k=='poker':
         lines=['P28  /  Покер · '+('Делёж' if len(s['winners'])>1 else 'Победа')+' · '+', '.join(s['names'][q] for q in s['winners']),s['why']]
-        if len(s.get('pots',()))>1:
+        if s.get('hands10'):
+            lines.extend(f"Раздача {i} · "+', '.join(s['names'][q] for q in a['winners']) for i,a in enumerate(s['hands10'],1))
+        if not s.get('hands10') and len(s.get('pots',()))>1:
             for i,pot in enumerate(s['pots']):
                 lines.append(('Основной' if not i else 'Побочный '+str(i))+' банк · '+str(pot['amount'])+' → '+', '.join(s['names'][q] for q in pot['winners']))
-        if s['board']:lines.append('Стол · '+' '.join(map(label,s['board'])))
+        if not s.get('hands10') and s['board']:lines.append('Стол · '+' '.join(map(label,s['board'])))
         for q in sorted(s['ps'],key=lambda x:-s['paid'][x]):
-            result=s.get('five',{}).get(q)
+            result=None if s.get('hands10') else s.get('five',{}).get(q)
             lines.append(s['names'][q]+' · '+s['outcomes'][q]+f" · {s['paid'][q]-s['stake']:+} фишек"+(' · '+result['title']+'  '+' '.join(map(label,result['cards'])) if result else ''))
     if k=='city':
         lines[0]+=' · '+mapdata(s)['name']
         lines.append('Звания сегодня')
         lines.extend(x['name']+' · '+x['title'] for x in standings(db,chat,k) if x['id'] in s['ps'])
-    if k=='21':lines.append('Банк · '+str(points(s['_bank'])))
+    if k=='21':lines.append('Банк · '+str(score21(s,s['_bank'])))
     if k=='durak' and s['loser']:lines.append('Дурак · '+s['names'][s['loser']])
     db.execute('INSERT INTO club_messages(chat,game,room,text) VALUES(?,?,?,?)',(chat,k,key,'\n'.join(lines)[:3800]))
 
 def transition(db,chat,key,s,p,name,a,photo=""):
     k=s['k'];op=a['op'];ps=s['ps'];money=k in MONEY
+    cost=s['stake']*s.get('series10',1)
     if op=='bonus':
         require(money and s['phase']=='lobby','Пополнение доступно до партии')
         account(db,chat,k,p,name)
@@ -781,12 +880,12 @@ def transition(db,chat,key,s,p,name,a,photo=""):
     if op=='clear':
         return table(k,s['rev'],s['button'])
     if op=='expire':
-        for q in ps:transfer(db,chat,k,q,s['stake'])
+        for q in ps:transfer(db,chat,k,q,cost)
         return table(k,s['rev'],s['button'])
     if op=='rematch':
         nxt=table(k,s['rev'],s['button']+1)
-        nxt.update(ps=ps,names=s['names'],photos=s.get('photos',{}),variant=s['variant'],stake=s['stake'])
-        for field in ('cheat','local','pieces'):
+        nxt.update(ps=ps,names=s['names'],photos=s.get('photos',{}),variant=s['variant'],stake=s.get('stakeHand10',s['stake']))
+        for field in ('cheat','local','pieces','pack10','teams10','long10','target10','black10','series10'):
             if field in s:nxt[field]=s[field]
         if k=='city':nxt['fallback']=s.get('mapid','iva')
         say(nxt,'Реванш · подтвердите участие')
@@ -797,6 +896,11 @@ def transition(db,chat,key,s,p,name,a,photo=""):
         account(db,chat,k,p,name);ps.append(p);s.setdefault('photos',{})[p]=photo;s['names'][p]=name;say(s,name+' за столом')
     elif op=='leave' or op.startswith('kick:'):
         q=p if op=='leave' else op.split(':')[1];ps.remove(q);s.get('ballot',{}).pop(q,None);s.get('photos',{}).pop(q,None);s['ready']=[];say(s,s['names'].pop(q)+' покидает стол')
+    elif op=='config10':
+        field=a.get('field');v=a.get('n')
+        options={'durak':{'pack10':[24,36,52],'teams10':[0,1]},'21':{'black10':[0,1]},'nard':{'long10':[0,1],'target10':[1,3,5,7]},'poker':{'series10':[1,3,5,7]}}
+        require(type(v)==int and type(field)==str and v in options[k].get(field,[]),'Проверь формат')
+        s[field]=v;s['ready']=[]
     elif op=='stake':
         require(a.get('n') in stakes(k) and type(a.get('n'))==int,'Неверный взнос')
         s.update(stake=a['n'],ready=[])
@@ -817,10 +921,10 @@ def transition(db,chat,key,s,p,name,a,photo=""):
     elif op=='ready':
         if p in s['ready']:s['ready'].remove(p)
         else:
-            require(not money or wallet(db,chat,k,p)[0]>=s['stake'],'Недостаточно средств. Уменьшите взнос.')
+            require(not money or wallet(db,chat,k,p)[0]>=cost,'Недостаточно средств. Уменьшите взнос.')
             s['ready'].append(p)
     elif op=='start':
-        for q in ps:transfer(db,chat,k,q,-s['stake'])
+        for q in ps:transfer(db,chat,k,q,-cost)
         say(s,'Партия началась')
         if k=='city':s['lockedMap']=chosen(s)
         s['phase']='game';START[k](s)
@@ -836,7 +940,7 @@ def transition(db,chat,key,s,p,name,a,photo=""):
         if p in s['abort']:s['abort'].remove(p)
         else:s['abort'].append(p)
         if set(ps)==set(s['abort']):
-            for q in ps:transfer(db,chat,k,q,s['stake'])
+            for q in ps:transfer(db,chat,k,q,cost)
             return table(k,s['rev'],s['button'])
     else:
         if k=='city' and s['votes']:
@@ -844,6 +948,22 @@ def transition(db,chat,key,s,p,name,a,photo=""):
             say(s,'Поле изменилось. Для итогов нужно новое голосование')
         GO[k](s,p,op,a)
     if k=='city' and s['phase'] in ('game','done'):check_festival(s)
+    if s['phase']=='done' and k=='poker' and s.get('series10',1)>1:
+        series=s.setdefault('scores10',by(s))
+        for q in ps:series[q]+=s['paid'][q]
+        hands=s.setdefault('hands10',[])
+        hands.append(dict(stake=s['stake'],why=s['why'],paid=s['paid'],winners=s['winners'],board=s['board'],five=s.get('five',{})))
+        if len(hands)<s['series10']:
+            for field in ('paid','winners','loser','show','combos','five','outcomes','refund','pots','why','reasons'):s.pop(field,None)
+            s.update(phase='game',button=s['button']+1)
+            startpoker(s);return s
+        s['stakeHand10']=s['stake'];s['stake']=cost
+        s.update(paid=series,winners=[q for q in ps if series[q]==max(series.values())],why='Итоги турнира по сумме фишек',outcomes={q:'Турнир · '+str(series[q]) for q in ps})
+    if s['phase']=='done' and k=='nard':
+        score=s.setdefault('scores10',by(s));score[p]+=s['value']
+        s.setdefault('rounds10',[]).append([p,s['value']])
+        if score[p]<s.get('target10',1):
+            s.update(phase='game');startnard(s);return s
     if s['phase']=='done':
         remember(db,chat,s)
         settle_club(db,chat,key,s)
@@ -881,8 +1001,8 @@ def view(db,chat,s,p):
         v['left']=len(s['_deck'])
         if k=='21':
             v['bank']=s['_bank'] if done else s['_bank'][:1]
-            v['points']=points(v['hand'])
-            if done:v.update(show=s['_hands'],totals={q:points(h) for q,h in s['_hands'].items()},bankValue=points(s['_bank']))
+            v['points']=score21(s,v['hand'])
+            if done:v.update(show=s['_hands'],totals={q:score21(s,h) for q,h in s['_hands'].items()},bankValue=score21(s,s['_bank']))
     return v
 
 presence9={}
@@ -926,7 +1046,7 @@ def transact(connect,auth,a):
             if a.get('expired') or not (can_clear or can_close):return dict(same=True)
         if op=='quick':
             require(p in s['ps'] and s['phase']=='game','Доступно игрокам')
-            require(a.get('emoji') in ['👍','😂','👏','😮','🔥','🤦'],'Выбери реакцию')
+            require(a.get('emoji') in ['👍','😂','👏','😮','🔥','🤦','🤡','🤝','💀','😡','🐀','👑'],'Выбери реакцию')
             now=time.time()
             require(now-s.setdefault('_quick',{}).get(p,0)>=3,'Подожди три секунды')
             s['_quick'][p]=now;s['reaction']=[p,a['emoji'],now]
@@ -975,6 +1095,10 @@ def remember(db,chat,s):
     s['recordId']=mid
     body={key:s[key] for key in ('names','ps','winners','loser','stake','paid','mapid','local','outcomes','why','five','pots','board','show','reasons','bets','refund','trades','income','out','variant','cheat','owners','build','worth','cash','pledge','edition','previous') if key in s}
     body.update(match=s.get('match',mid),id=mid,k=k,day=today(),time=int(time.time()))
+    for field in ('hands10','scores10','rounds10','pack10','teams10','long10','target10','black10','series10','trumpSeen'):
+        if field in s:body[field]=s[field]
+    if k=='21':body['totals']={q:score21(s,h) for q,h in s['_hands'].items()}
+    if k=='durak':body['fair9']=s.get('_fair9',{})
     if k=='city':
         body['assets']={q:sum(LOTS[i][2]+s['build'][i]*LOTS[i][4] for i in portfolio(s,q)) for q in s['ps']}
     db.execute('INSERT INTO club_archive VALUES(?,?,?,?,?,?)',(chat,k,mid,body['match'],today(),json.dumps(body,ensure_ascii=False,separators=(',',':'))))
@@ -1006,6 +1130,7 @@ def book(db,chat,p,a):
         item=json.loads(row[0])
         item['frames']=[json.loads(zlib.decompress(b)) for b, in db.execute('SELECT data FROM club_replay WHERE chat=? AND game=? AND match=? ORDER BY rev',(chat,k,item['match']))]
         return item
+    more10={};cheats10={};bust10=Counter();mars10=Counter()
     folks={};records=[];daily={};h2h={};stats={};maps={}
     def member(q,n):
         return folks.setdefault(q,dict(id=q,name=n,games=0,wins=0))
@@ -1016,7 +1141,10 @@ def book(db,chat,p,a):
     for g,q,n,total,w,day,losses in db.execute('SELECT game,uid,name,games,wins,day,losses FROM club_players WHERE chat=?',(chat,)):
         r=add(q,n,g,total,w)
         if g=='city':r['city']=nameplate(losses if day==today() else 0)
+    for q,g,w,n,b in db.execute("SELECT uid,game,wins,games,balance FROM club_players WHERE chat=?",(chat,)):
+        more10.setdefault(q,{})[g]=[n,w,b]
     for q,n,w,d,l,g in db.execute('SELECT s.uid,s.name,s.wins,s.day,s.losses,(SELECT COUNT(*) FROM rounds r WHERE r.chat=s.chat AND r.uid=s.uid) FROM scores s WHERE chat=?',(chat,)):
+        more10.setdefault(q,{})['uno']=[g,w,0]
         r=add(q,n,'uno',g,w);r['title']=nameplate(l if d==today() else 0)
     for q,url in db.execute('SELECT uid,photo FROM avatars WHERE chat=?',(chat,)):
         if q in folks:folks[q]['photo']=url
@@ -1060,6 +1188,10 @@ def book(db,chat,p,a):
     stats.update(h2h)
     for raw, in db.execute('SELECT body FROM club_archive WHERE chat=? ORDER BY day DESC,rowid DESC',(chat,)):
         m=json.loads(raw);k=m['k'];w=m['winners'];day=m['day'];game(day,k,m['ps'],w)
+        for q,(ok,detected) in m.get('fair9',{}).items():
+            pair=cheats10.setdefault(q,[0,0]);pair[0]+=ok;pair[1]+=detected
+        for q,score in m.get('totals',{}).items():bust10[q]+=int(score>21)
+        for q,n in m.get('rounds10',[]):mars10[q]+=int(n==2)
         if k=='city' and p in m['ps']:
             count=maps.setdefault(m.get('mapid','old'),[0,0]);count[0]+=1;count[1]+=int(p in w)
         if len(records)<60 or (p in m['ps'] and sum(x['mine'] for x in records)<10):
@@ -1076,7 +1208,7 @@ def book(db,chat,p,a):
         lines.extend(folks[q]['name']+' · '+str(w)+' / '+str(n) for q,(n,w) in sorted(daily.items(),key=lambda x:-x[1][1]) if q in folks)
         db.execute('INSERT INTO club_messages(chat,game,room,text) VALUES(?,?,?,?)',(chat,'home',a['key'],'\n'.join(lines)[:3800]))
         return dict(ok=True)
-    return dict(week=week,month=month,sportWins=db.execute("SELECT COUNT(*) FROM sp_slip WHERE c=? AND u=? AND pay>stake",(chat,p)).fetchone()[0],people=sorted(folks.values(),key=lambda x:-x['wins']),stats=stats,rivals=rivals,daily=daily,maps=maps,
+    return dict(more10=more10,bust10=bust10,mars10=mars10,cheats10=cheats10,week=week,month=month,sportWins=db.execute("SELECT COUNT(*) FROM sp_slip WHERE c=? AND u=? AND pay>stake",(chat,p)).fetchone()[0],people=sorted(folks.values(),key=lambda x:-x['wins']),stats=stats,rivals=rivals,daily=daily,maps=maps,
                 records=records,awards=[r for r, in db.execute('SELECT award FROM club_awards WHERE chat=? AND uid=?',(chat,p))],
                 skins={k:[i for i, in db.execute('SELECT item FROM club_skins WHERE chat=? AND uid=? AND game=?',(chat,p,k))] for k in MONEY})
 

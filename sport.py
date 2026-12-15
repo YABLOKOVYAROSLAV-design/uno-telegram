@@ -18,6 +18,10 @@ def stamp(s):
     return int(datetime.fromisoformat(s.replace('Z','+00:00')).timestamp())
 def schema(db):
     db.executescript("""
+    CREATE TABLE IF NOT EXISTS sp_closed10(id INTEGER PRIMARY KEY,amount INTEGER);
+    CREATE TABLE IF NOT EXISTS sp_edit10(chat INTEGER,i INTEGER,msg INTEGER,PRIMARY KEY(chat,i));
+    CREATE TABLE IF NOT EXISTS sp_person10(c INTEGER,u TEXT,i INTEGER,gid INTEGER,expiry INTEGER,seen TEXT,kinds TEXT,PRIMARY KEY(c,u,i));
+    CREATE TABLE IF NOT EXISTS sp_dm10(id INTEGER PRIMARY KEY,u TEXT,body TEXT);
     CREATE TABLE IF NOT EXISTS sp_watch(c INTEGER,i INTEGER,gid INTEGER,expiry INTEGER,seen TEXT,PRIMARY KEY(c,i));
     CREATE TABLE IF NOT EXISTS sp_people(c INTEGER,u TEXT,n TEXT,PRIMARY KEY(c,u));
     CREATE TABLE IF NOT EXISTS sp_slip(id INTEGER PRIMARY KEY,c INTEGER,u TEXT,w INTEGER,t INTEGER,nonce TEXT,k INTEGER,stake INTEGER,legs TEXT,pay INTEGER,done INTEGER, UNIQUE(c,u,nonce));
@@ -149,10 +153,15 @@ def parse(item,now):
     if not lid:return
     state=m['status']
     odds={v['id']:v['value'] for v in item.get('currentOdds') or [] if v['id'] in MARKETS and 1<v.get('value',0)<=1000}
+    if not str((m.get('mappings') or {}).get('sstats')).isdigit() or lid==2:
+        odds={i:v for i,v in odds.items() if MARKETS[i][0] not in ('Yellow','Corners')}
+    if state=='Live' and (m.get('liveSeconds') or 0)>=2700:
+        odds={i:v for i,v in odds.items() if not MARKETS[i][0].startswith('First')}
+    if m.get('isDeleted'):odds={}
     score=[m.get('homeScore'),m.get('awayScore')]
     gid=(m.get('mappings') or {}).get('sstats')
     return dict(gid=int(gid) if str(gid).isdigit() else None,id=int(m['eventId']),l=lid,h=m['homeTeam']['name'],a=m['awayTeam']['name'],
-        t=stamp(m['startDate']),s=state,score=score,sec=m.get('liveSeconds') or 0,
+        t=stamp(m['startDate']),s=state,ht=[m.get('homeScoreHT'),m.get('awayScoreHT')],score=score,sec=m.get('liveSeconds') or 0,
         updated=stamp(m['lastUpdate']) if m.get('lastUpdate') else 0,seen=int(now),o=odds)
 def playable(x,t):
     if not week(t)<=x['t']<week(t)+604800:return False
@@ -241,7 +250,10 @@ class Feed:
                     now=time.time()
                     with closing(connect()) as db,db:
                         pending=settle(db,int(now))
-                    active=self.active>now
+                        need_stats={l['id'] for raw, in db.execute('SELECT legs FROM sp_slip WHERE pay IS NULL') for l in json.loads(raw) if 'r' not in l and MARKETS[l['mid']][0] in ('Corners','Yellow')}
+                        for i in list(details10):
+                            if i not in need_stats:details10.pop(i,None)
+                    active=self.active>now or any(t<=now<t+14400 for t in pending.values())
                     if KEY and now>=self.until:
                         if now>=account:
                             account=now+3600
@@ -254,6 +266,8 @@ class Feed:
                                 for x in self.events.values():
                                     if x['s']=='Live' and x['seen']<int(now):x['o']={}
                         for i in pending:
+                            if i in feed.events and feed.events[i]['s']=='Finished' and (i not in details10 or len(details10[i])<3):
+                                if i in need_stats:await stats10(feed.events[i])
                             x=self.events.get(i)
                             if x and x['l']==2 and x['s']=='Finished' and i not in self.regular:
                                 await self.confirm(x)
@@ -275,8 +289,13 @@ class Feed:
                 except Exception as e:self.error=type(e).__name__
                 await asyncio.sleep(1 if KEY else 10)
 feed=Feed()
-def grade(mid,a,b):
+def grade(mid,a,b,*rest):
     g,n,p,_=MARKETS[mid]
+    if g=='HTFT':
+        outcome=lambda a,b:'Home' if a>b else 'Away' if b>a else 'Draw'
+        return 1 if outcome(a,b)+'/'+outcome(*rest)==n else -1
+    if g in ('Corners','Yellow','FirstTotal','SecondTotal'):g='Total'
+    if g in ('First1X2','Second1X2'):g='1X2'
     if g in ('1X2','DC'):return int(('1' if a>b else '2' if a<b else 'X') in n)*2-1
     if g=='BTS':return 1 if (min(a,b)>0)==(n=='Yes') else -1
     if g=='Handicap':v=(a-b if n=='Home' else b-a)+p
@@ -313,9 +332,13 @@ def settle(db,t):
         for leg in legs:
             if 'r' in leg:continue
             i=leg['id'];x=feed.events.get(i)
-            if x and x['s']=='Finished' and (i in feed.regular or (x['l']!=2 and None not in x['score'] and x['sec']<=6000)):
-                leg['result']=feed.regular.get(i,x['score'])
-                leg['r']=grade(leg['mid'],*leg['result'])
+            if x and x['t']==leg['t'] and x['s']=='Finished' and (i in feed.regular or (x['l']!=2 and None not in x['score'] and x['sec']<=6000)):
+                score=feed.regular.get(i,x['score'])
+                selected=legscore(leg,x,score,True)
+                if selected is not None:
+                    leg['result']=score;leg['basis']=selected;leg['r']=grade(leg['mid'],*selected)
+                elif t>=leg['t']+172800:leg['r']=0
+                else:pending[i]=leg['t']
             elif (x and x['s'] in ('Cancelled','Canceled','Postponed','Abandoned')) or t>=leg['t']+172800:
                 leg['r']=0
             else:pending[i]=leg['t']
@@ -324,12 +347,13 @@ def settle(db,t):
             pay=payout(s,k,legs)
             if db.execute('UPDATE sp_slip SET legs=?,pay=?,done=? WHERE id=? AND pay IS NULL',(new,pay,t,id)).rowcount and pay>s:
                 name=db.execute('SELECT n FROM sp_people WHERE c=? AND u=?',(c,u)).fetchone()[0]
+                if any(l.get('dm10') for l in legs):db.execute('INSERT INTO sp_dm10(u,body) VALUES(?,?)',(u,'Купон №'+str(id)+' выиграл · '+money(pay)))
                 notify(db,c,f'⚽ {name} · купон №{id}\nВыплата {money(pay)} · прибыль +{money(pay-s)}')
         elif new!=raw:db.execute('UPDATE sp_slip SET legs=? WHERE id=?',(new,id))
     for c,w in db.execute('SELECT DISTINCT c,w FROM sp_slip WHERE w<? AND NOT EXISTS (SELECT 1 FROM sp_sent z WHERE z.c=sp_slip.c AND z.w=sp_slip.w)',(week(t),)).fetchall():
         if not db.execute('SELECT 1 FROM sp_slip WHERE c=? AND w=? AND pay IS NULL',(c,w)).fetchone():
             if db.execute('INSERT OR IGNORE INTO sp_sent VALUES(?,?)',(c,w)).rowcount:
-                notify(db,c,'🏆 P28 Sport · неделя с '+datetime.fromtimestamp(w,MSK).strftime('%d.%m')+'\nЧистый результат\n'+table(db,c,w))
+                notify(db,c,'🏆 P28 Sport · неделя с '+datetime.fromtimestamp(w,MSK).strftime('%d.%m')+'\nЧистый результат\n'+table(db,c,w)+'\n'+'\n'.join(awards10(db,c,w)))
     return pending
 
 def member(db,c,u,n):
@@ -340,15 +364,17 @@ def slips(db,c,u,w,mode):
     rows=db.execute('SELECT id,u,t,k,stake,legs,pay,done FROM sp_slip WHERE c=? '+clause+' ORDER BY id DESC LIMIT 80',(c,u,w))
     result=[]
     for i,v,t,k,s,raw,p,d in rows:
-        legs=json.loads(raw)
+        legs=[read10(l,time.time()) for l in json.loads(raw)]
         out=dict(id=i,u=v,t=t,k=k,stake=s,legs=legs,pay=p,done=d)
+        out['closed']=bool(db.execute('SELECT 1 FROM sp_closed10 WHERE id=?',(i,)).fetchone()) if p is not None else False
         if p is None:
             out['possible']=payout(s,k,[dict(l,r=l.get('r',1)) for l in legs])
-            for l in legs:
-                x=feed.events.get(l['id'])
-                if x and x['s']=='Live' and None not in x['score'] and time.time()-x['seen']<25:
-                    l['current']=x['score']
-                    l['minute']=x['sec']//60
+            out['projection']=estimate10(s,k,legs)
+            if mode=='mine':out['offer']=quote10(s,k,legs,time.time())
+        for leg in legs:
+            leg.pop('dm10',None)
+            if out['closed']:
+                for key in ('current','hint','project','minute','status'):leg.pop(key,None)
         result.append(out)
     return result
 def command(db,c,u,n,cmd):
@@ -395,7 +421,7 @@ async def place(connect,c,u,b):
         check(x and playable(x,t) and feed.events.get(p['id'],{}).get('o',{}).get(p['mid'])==p['price'] and feed.events[p['id']]['score']==x['score'] and feed.events[p['id']]['s']==x['s'],'Нет свежего подтверждения от SStats')
         mid=p['mid']
         check(type(mid)==int and mid in x['o'] and x['o'][mid]==p['price'] and x['score']==p['score'] and x['s']==p['s'] and x['t']==p['t'],'Линия изменилась. Выбери исход заново')
-        legs.append(dict(league=L[x['l']],id=x['id'],t=x['t'],title=x['h']+' — '+x['a'],mid=mid,label=MARKETS[mid][3],price=x['o'][mid],live=x['s']=='Live'))
+        legs.append(dict(league=L[x['l']],id=x['id'],t=x['t'],title=x['h']+' — '+x['a'],mid=mid,label=MARKETS[mid][3],price=x['o'][mid],live=x['s']=='Live',dm10=b.get('dm10') is True))
     check(payout(s,k,[dict(l,r=1) for l in legs])<=10**12,'Слишком большой коэффициент')
     with closing(connect()) as db,db:
         db.execute('BEGIN IMMEDIATE')
@@ -412,13 +438,28 @@ def install(app,connect,auth):
             key,u,n,_=auth(b['auth'])
             with closing(connect()) as db,db:
                 c=db.execute('SELECT chat FROM rooms WHERE key=?',(key,)).fetchone()[0]
-                member(db,c,u,n)
+                if b.get('view')!='ticker' and db.execute('SELECT n FROM sp_people WHERE c=? AND u=?',(c,u)).fetchone()!=(n,):member(db,c,u,n)
             feed.touch()
+            if b.get('view')=='ticker':
+                ids=b.get('ids',[])[:3]
+                return web.json_response({'list':ticker10(connect,c,u,ids)},headers={'Cache-Control':'no-store'})
             if 'match' in b:
                 i=b['match'];x=feed.events.get(i)
                 check(x and abs(time.time()-x['t'])<8*86400,'Матч пока не загружен')
+                if 'team10' in b:return web.json_response(await team10(x,b['team10'],connect,c,u))
                 info=await detail9(x,b.get('tab'))
                 with closing(connect()) as db,db:
+                    if 'dm' in b:
+                        kinds=b['dm'];check(isinstance(kinds,list) and all(t in ('goal','card','sub','end','start') for t in kinds))
+                        db.execute('DELETE FROM sp_person10 WHERE c=? AND u=? AND i=?',(c,u,i))
+                        if kinds:
+                            check(info.get('seen') and x.get('gid') and x['s'] in ('Live','NotStarted') and db.execute('SELECT COUNT(*) FROM sp_person10 WHERE u=?',(u,)).fetchone()[0]<3,'До трёх подписок с протоколом')
+                            seen=[e['id'] for e in info.get('events',[])]
+                            if x['s']=='Live':seen.append('start')
+                            db.execute('INSERT INTO sp_person10 VALUES(?,?,?,?,?,?,?)',(c,u,i,x['gid'],x['t']+14400,json.dumps(seen),json.dumps(kinds)))
+                    dm=db.execute('SELECT kinds FROM sp_person10 WHERE c=? AND u=? AND i=?',(c,u,i)).fetchone()
+                    info['dm']=json.loads(dm[0]) if dm else []
+                    info['mine']=[l for row in slips(db,c,u,week(time.time()),'mine') if row['pay'] is None for l in row['legs'] if l['id']==i]
                     if b.get('follow') is False:db.execute('DELETE FROM sp_watch WHERE c=? AND i=?',(c,i))
                     if b.get('follow') is True:
                         check(x['s']=='Live' and info.get('seen') and x.get('gid'),'Подписка доступна во время матча с событиями')
@@ -429,6 +470,11 @@ def install(app,connect,auth):
                 response.enable_compression()
                 return response
             receipt=None
+            if 'cashout' in b:
+                check(u not in busy and 'picks' not in b,'Дождись проверки')
+                busy.add(u)
+                try:await cashout10(connect,c,u,b)
+                finally:busy.discard(u)
             if 'picks' in b:
                 check(u not in busy,'Купон уже проверяется')
                 busy.add(u)
@@ -437,13 +483,14 @@ def install(app,connect,auth):
             now=int(time.time());w=week(now)
             with closing(connect()) as db:
                 out=dict(u=u,t=now,w=w,balance=balance(db,c,u,w),receipt=receipt,status=feed.status())
+                out['profit'],out['held']=db.execute('SELECT coalesce(sum(coalesce(pay-stake,0)),0),coalesce(sum(case when pay is null then stake else 0 end),0) FROM sp_slip WHERE c=? AND u=? AND w=?',(c,u,w)).fetchone()
                 if b.get('view')=='stats':
                     graph=[SEED]
                     for delta, in db.execute('SELECT pay-stake FROM sp_slip WHERE c=? AND u=? AND w=? AND pay IS NOT NULL ORDER BY done,id',(c,u,w)):graph.append(graph[-1]+delta)
-                    out.update(analytics=numbers9(db,c,u),rows=board(db,c,w),all=board(db,c,0),graph=graph[-200:],**{k:slips(db,c,u,w,k) for k in ('mine','friends','archive')})
+                    out.update(analytics=numbers9(db,c,u),rows=forecast10(db,c,w,board(db,c,w)),awards=awards10(db,c,w),all=board(db,c,0),graph=graph[-200:],**{k:slips(db,c,u,w,k) for k in ('mine','friends','archive')})
                 else:
                     line=feed.line()
-                    out.update(finished=sorted([dict(x,o={}) for x in feed.events.copy().values() if x["s"]=="Finished"],key=lambda x:-x["t"])[:60],line=line,leagues=L,markets={i:[MARKETS[i][0],MARKETS[i][3]] for x in line for i in x['o']})
+                    out.update(finished=sorted([dict(x,o={}) for x in feed.events.copy().values() if x["s"]=="Finished"],key=lambda x:-x["t"])[:60],line=line,leagues=L,markets={i:[MARKETS[i][0],MARKETS[i][3]] for i in {v for x in line for v in x['o']}})
             response=web.json_response(out,headers={'Cache-Control':'no-store'})
             response.enable_compression()
             return response
@@ -490,7 +537,7 @@ async def detail9(x,tab):
     gid=x['gid']
     d,seen=await fetch9('games/'+str(gid),12 if x['s']=='Live' else 120)
     if not d or str(d.get('game',{}).get('id'))!=str(gid):return result
-    result.update(center9(d),seen=seen)
+    result.update(center9(d),seen=seen,round=d['game'].get('roundName'))
     g=d['game'];ids=[z['id'] for z in result['teams']]
     if tab=='teams':
         result['missing']=(await fetch9('Games/injuries',300,gameId=gid))[0] or []
@@ -515,14 +562,16 @@ async def watches9(connect):
             now=int(time.time())
             with closing(connect()) as db,db:
                 db.execute("DELETE FROM sp_watch WHERE expiry<?",(now,))
-                items=db.execute('SELECT DISTINCT i,gid FROM sp_watch').fetchall()
+                db.execute('DELETE FROM sp_person10 WHERE expiry<?',(now,))
+                items=db.execute('SELECT i,gid FROM sp_watch UNION SELECT i,gid FROM sp_person10 WHERE expiry<=?',(now+14430,)).fetchall()
             for i,gid in items:
                 x=feed.events.get(i)
-                d,_=await fetch9('games/'+str(gid),15 if not x or x['t']<=now else 180)
+                d,_=await fetch9('games/'+str(gid),15 if not x or x['t']<=now else 30)
                 if not d:continue
                 g=d['game']
                 events=center9(d)['events']
                 with closing(connect()) as db,db:
+                    dispatch10(db,g,i,events)
                     for c,prev in db.execute('SELECT c,seen FROM sp_watch WHERE i=?',(i,)).fetchall():
                         seen=set(json.loads(prev));lines=[]
                         for e in events:
@@ -531,7 +580,8 @@ async def watches9(connect):
                             lines.append(str(e['elapsed'])+('+'+str(e['extra']) if e.get('extra') else '')+'′ '+event9(e))
                         end=g.get('statusName','').startswith('Finished')
                         if lines or end:
-                            notify(db,c,('🏁 ' if end else '⚽ ')+g['homeTeam']['name']+' '+str(g.get('homeResult',0))+':'+str(g.get('awayResult',0))+' '+g['awayTeam']['name']+'\n'+'\n'.join(lines[-5:]))
+                            content=header10(g,end)+'\n'+'\n'.join(minute10(e)+event9(e) for e in events[-8:])
+                            notify(db,c,'[P28:'+str(i)+']'+content)
                         if end:db.execute('DELETE FROM sp_watch WHERE i=? AND c=?',(i,c))
                         else:db.execute('UPDATE sp_watch SET seen=? WHERE i=? AND c=?',(json.dumps(list(seen)),i,c))
         except Exception as e:print('Sport updates',type(e).__name__)
@@ -555,4 +605,182 @@ def numbers9(db,c,u):
             n=legs[0]['title'].split(' — ')[int(legs[0]['label'][-1])-1]
             teams[n]=teams.get(n,0)+p-s
     return dict(peak=peak,total=total,won=won,net=net,best=best,streak=streak,weeks=list(sorted(weeks.items()))[-10:],league=max(leagues,key=leagues.get,default='—'),team=max(teams,key=teams.get,default='—'))
+
+
+# The paired feeds use different match IDs. Never grade an advanced market
+# from a result that cannot be positively linked to the accepted match.
+EXTRA10={8248: ('First1X2', '1', None, '1Т П1'), 8249: ('Second1X2', '1', None, '2Т П1'), 8251: ('First1X2', '2', None, '1Т П2'), 8252: ('Second1X2', '2', None, '2Т П2'), 8254: ('First1X2', 'X', None, '1Т Х'), 8255: ('Second1X2', 'X', None, '2Т Х'), 163: ('FirstTotal', 'Over', 0.5, '1Т ТБ 0.5'), 164: ('FirstTotal', 'Over', 1.0, '1Т ТБ 1.0'), 165: ('FirstTotal', 'Over', 1.5, '1Т ТБ 1.5'), 166: ('FirstTotal', 'Over', 2.0, '1Т ТБ 2.0'), 167: ('FirstTotal', 'Over', 2.5, '1Т ТБ 2.5'), 168: ('FirstTotal', 'Over', 3.0, '1Т ТБ 3.0'), 169: ('FirstTotal', 'Over', 3.5, '1Т ТБ 3.5'), 170: ('FirstTotal', 'Over', 4.0, '1Т ТБ 4.0'), 171: ('FirstTotal', 'Over', 4.5, '1Т ТБ 4.5'), 172: ('FirstTotal', 'Over', 5.0, '1Т ТБ 5.0'), 173: ('FirstTotal', 'Over', 5.5, '1Т ТБ 5.5'), 174: ('FirstTotal', 'Over', 6.0, '1Т ТБ 6.0'), 175: ('FirstTotal', 'Over', 6.5, '1Т ТБ 6.5'), 176: ('FirstTotal', 'Over', 7.0, '1Т ТБ 7.0'), 177: ('FirstTotal', 'Over', 7.5, '1Т ТБ 7.5'), 178: ('FirstTotal', 'Over', 8.0, '1Т ТБ 8.0'), 179: ('FirstTotal', 'Over', 8.5, '1Т ТБ 8.5'), 180: ('FirstTotal', 'Over', 9.0, '1Т ТБ 9.0'), 181: ('FirstTotal', 'Over', 9.5, '1Т ТБ 9.5'), 182: ('FirstTotal', 'Over', 10.0, '1Т ТБ 10.0'), 183: ('FirstTotal', 'Over', 10.5, '1Т ТБ 10.5'), 184: ('FirstTotal', 'Over', 11.0, '1Т ТБ 11.0'), 185: ('FirstTotal', 'Over', 11.5, '1Т ТБ 11.5'), 186: ('FirstTotal', 'Over', 12.0, '1Т ТБ 12.0'), 187: ('FirstTotal', 'Over', 12.5, '1Т ТБ 12.5'), 188: ('SecondTotal', 'Over', 0.5, '2Т ТБ 0.5'), 189: ('SecondTotal', 'Over', 1.0, '2Т ТБ 1.0'), 190: ('SecondTotal', 'Over', 1.5, '2Т ТБ 1.5'), 191: ('SecondTotal', 'Over', 2.0, '2Т ТБ 2.0'), 192: ('SecondTotal', 'Over', 2.5, '2Т ТБ 2.5'), 193: ('SecondTotal', 'Over', 3.0, '2Т ТБ 3.0'), 194: ('SecondTotal', 'Over', 3.5, '2Т ТБ 3.5'), 195: ('SecondTotal', 'Over', 4.0, '2Т ТБ 4.0'), 196: ('SecondTotal', 'Over', 4.5, '2Т ТБ 4.5'), 197: ('SecondTotal', 'Over', 5.0, '2Т ТБ 5.0'), 198: ('SecondTotal', 'Over', 5.5, '2Т ТБ 5.5'), 199: ('SecondTotal', 'Over', 6.0, '2Т ТБ 6.0'), 200: ('SecondTotal', 'Over', 6.5, '2Т ТБ 6.5'), 201: ('SecondTotal', 'Over', 7.0, '2Т ТБ 7.0'), 202: ('SecondTotal', 'Over', 7.5, '2Т ТБ 7.5'), 203: ('SecondTotal', 'Over', 8.0, '2Т ТБ 8.0'), 204: ('SecondTotal', 'Over', 8.5, '2Т ТБ 8.5'), 205: ('SecondTotal', 'Over', 9.0, '2Т ТБ 9.0'), 206: ('SecondTotal', 'Over', 9.5, '2Т ТБ 9.5'), 207: ('SecondTotal', 'Over', 10.0, '2Т ТБ 10.0'), 208: ('SecondTotal', 'Over', 10.5, '2Т ТБ 10.5'), 209: ('SecondTotal', 'Over', 11.0, '2Т ТБ 11.0'), 210: ('SecondTotal', 'Over', 11.5, '2Т ТБ 11.5'), 211: ('SecondTotal', 'Over', 12.0, '2Т ТБ 12.0'), 212: ('SecondTotal', 'Over', 12.5, '2Т ТБ 12.5'), 238: ('FirstTotal', 'Under', 0.5, '1Т ТМ 0.5'), 239: ('FirstTotal', 'Under', 1.0, '1Т ТМ 1.0'), 240: ('FirstTotal', 'Under', 1.5, '1Т ТМ 1.5'), 241: ('FirstTotal', 'Under', 2.0, '1Т ТМ 2.0'), 242: ('FirstTotal', 'Under', 2.5, '1Т ТМ 2.5'), 243: ('FirstTotal', 'Under', 3.0, '1Т ТМ 3.0'), 244: ('FirstTotal', 'Under', 3.5, '1Т ТМ 3.5'), 245: ('FirstTotal', 'Under', 4.0, '1Т ТМ 4.0'), 246: ('FirstTotal', 'Under', 4.5, '1Т ТМ 4.5'), 247: ('FirstTotal', 'Under', 5.0, '1Т ТМ 5.0'), 248: ('FirstTotal', 'Under', 5.5, '1Т ТМ 5.5'), 249: ('FirstTotal', 'Under', 6.0, '1Т ТМ 6.0'), 250: ('FirstTotal', 'Under', 6.5, '1Т ТМ 6.5'), 251: ('FirstTotal', 'Under', 7.0, '1Т ТМ 7.0'), 252: ('FirstTotal', 'Under', 7.5, '1Т ТМ 7.5'), 253: ('FirstTotal', 'Under', 8.0, '1Т ТМ 8.0'), 254: ('FirstTotal', 'Under', 8.5, '1Т ТМ 8.5'), 255: ('FirstTotal', 'Under', 9.0, '1Т ТМ 9.0'), 256: ('FirstTotal', 'Under', 9.5, '1Т ТМ 9.5'), 257: ('FirstTotal', 'Under', 10.0, '1Т ТМ 10.0'), 258: ('FirstTotal', 'Under', 10.5, '1Т ТМ 10.5'), 259: ('FirstTotal', 'Under', 11.0, '1Т ТМ 11.0'), 260: ('FirstTotal', 'Under', 11.5, '1Т ТМ 11.5'), 261: ('FirstTotal', 'Under', 12.0, '1Т ТМ 12.0'), 262: ('FirstTotal', 'Under', 12.5, '1Т ТМ 12.5'), 263: ('SecondTotal', 'Under', 0.5, '2Т ТМ 0.5'), 264: ('SecondTotal', 'Under', 1.0, '2Т ТМ 1.0'), 265: ('SecondTotal', 'Under', 1.5, '2Т ТМ 1.5'), 266: ('SecondTotal', 'Under', 2.0, '2Т ТМ 2.0'), 267: ('SecondTotal', 'Under', 2.5, '2Т ТМ 2.5'), 268: ('SecondTotal', 'Under', 3.0, '2Т ТМ 3.0'), 269: ('SecondTotal', 'Under', 3.5, '2Т ТМ 3.5'), 270: ('SecondTotal', 'Under', 4.0, '2Т ТМ 4.0'), 271: ('SecondTotal', 'Under', 4.5, '2Т ТМ 4.5'), 272: ('SecondTotal', 'Under', 5.0, '2Т ТМ 5.0'), 273: ('SecondTotal', 'Under', 5.5, '2Т ТМ 5.5'), 274: ('SecondTotal', 'Under', 6.0, '2Т ТМ 6.0'), 275: ('SecondTotal', 'Under', 6.5, '2Т ТМ 6.5'), 276: ('SecondTotal', 'Under', 7.0, '2Т ТМ 7.0'), 277: ('SecondTotal', 'Under', 7.5, '2Т ТМ 7.5'), 278: ('SecondTotal', 'Under', 8.0, '2Т ТМ 8.0'), 279: ('SecondTotal', 'Under', 8.5, '2Т ТМ 8.5'), 280: ('SecondTotal', 'Under', 9.0, '2Т ТМ 9.0'), 281: ('SecondTotal', 'Under', 9.5, '2Т ТМ 9.5'), 282: ('SecondTotal', 'Under', 10.0, '2Т ТМ 10.0'), 283: ('SecondTotal', 'Under', 10.5, '2Т ТМ 10.5'), 284: ('SecondTotal', 'Under', 11.0, '2Т ТМ 11.0'), 285: ('SecondTotal', 'Under', 11.5, '2Т ТМ 11.5'), 286: ('SecondTotal', 'Under', 12.0, '2Т ТМ 12.0'), 287: ('SecondTotal', 'Under', 12.5, '2Т ТМ 12.5'), 721: ('Corners', 'Over', 0.5, 'Угл. Б 0.5'), 722: ('Corners', 'Over', 1.0, 'Угл. Б 1.0'), 723: ('Corners', 'Over', 1.5, 'Угл. Б 1.5'), 724: ('Corners', 'Over', 2.0, 'Угл. Б 2.0'), 725: ('Corners', 'Over', 2.5, 'Угл. Б 2.5'), 726: ('Corners', 'Over', 3.0, 'Угл. Б 3.0'), 727: ('Corners', 'Over', 3.5, 'Угл. Б 3.5'), 728: ('Corners', 'Over', 4.0, 'Угл. Б 4.0'), 729: ('Corners', 'Over', 4.5, 'Угл. Б 4.5'), 730: ('Corners', 'Over', 5.0, 'Угл. Б 5.0'), 731: ('Corners', 'Over', 5.5, 'Угл. Б 5.5'), 732: ('Corners', 'Over', 6.0, 'Угл. Б 6.0'), 733: ('Corners', 'Over', 6.5, 'Угл. Б 6.5'), 734: ('Corners', 'Over', 7.0, 'Угл. Б 7.0'), 735: ('Corners', 'Over', 7.5, 'Угл. Б 7.5'), 736: ('Corners', 'Over', 8.0, 'Угл. Б 8.0'), 737: ('Corners', 'Over', 8.5, 'Угл. Б 8.5'), 738: ('Corners', 'Over', 9.0, 'Угл. Б 9.0'), 739: ('Corners', 'Over', 9.5, 'Угл. Б 9.5'), 740: ('Corners', 'Over', 10.0, 'Угл. Б 10.0'), 741: ('Corners', 'Over', 10.5, 'Угл. Б 10.5'), 742: ('Corners', 'Over', 11.0, 'Угл. Б 11.0'), 743: ('Corners', 'Over', 11.5, 'Угл. Б 11.5'), 744: ('Corners', 'Over', 12.0, 'Угл. Б 12.0'), 745: ('Corners', 'Over', 12.5, 'Угл. Б 12.5'), 746: ('Corners', 'Over', 13.0, 'Угл. Б 13.0'), 747: ('Corners', 'Over', 13.5, 'Угл. Б 13.5'), 748: ('Corners', 'Over', 14.0, 'Угл. Б 14.0'), 749: ('Corners', 'Over', 14.5, 'Угл. Б 14.5'), 750: ('Corners', 'Over', 15.0, 'Угл. Б 15.0'), 751: ('Corners', 'Over', 15.5, 'Угл. Б 15.5'), 752: ('Corners', 'Over', 16.0, 'Угл. Б 16.0'), 753: ('Corners', 'Over', 16.5, 'Угл. Б 16.5'), 754: ('Corners', 'Over', 17.0, 'Угл. Б 17.0'), 755: ('Corners', 'Over', 17.5, 'Угл. Б 17.5'), 756: ('Corners', 'Over', 18.0, 'Угл. Б 18.0'), 757: ('Corners', 'Over', 18.5, 'Угл. Б 18.5'), 758: ('Corners', 'Over', 19.0, 'Угл. Б 19.0'), 759: ('Corners', 'Over', 19.5, 'Угл. Б 19.5'), 760: ('Corners', 'Over', 20.0, 'Угл. Б 20.0'), 761: ('Corners', 'Over', 20.5, 'Угл. Б 20.5'), 762: ('Corners', 'Over', 21.0, 'Угл. Б 21.0'), 763: ('Corners', 'Over', 21.5, 'Угл. Б 21.5'), 764: ('Corners', 'Over', 22.0, 'Угл. Б 22.0'), 765: ('Corners', 'Over', 22.5, 'Угл. Б 22.5'), 766: ('Corners', 'Over', 23.0, 'Угл. Б 23.0'), 767: ('Corners', 'Over', 23.5, 'Угл. Б 23.5'), 768: ('Corners', 'Over', 24.0, 'Угл. Б 24.0'), 769: ('Corners', 'Over', 24.5, 'Угл. Б 24.5'), 770: ('Corners', 'Over', 25.0, 'Угл. Б 25.0'), 771: ('Corners', 'Over', 25.5, 'Угл. Б 25.5'), 874: ('Corners', 'Under', 0.5, 'Угл. М 0.5'), 875: ('Corners', 'Under', 1.0, 'Угл. М 1.0'), 876: ('Corners', 'Under', 1.5, 'Угл. М 1.5'), 877: ('Corners', 'Under', 2.0, 'Угл. М 2.0'), 878: ('Corners', 'Under', 2.5, 'Угл. М 2.5'), 879: ('Corners', 'Under', 3.0, 'Угл. М 3.0'), 880: ('Corners', 'Under', 3.5, 'Угл. М 3.5'), 881: ('Corners', 'Under', 4.0, 'Угл. М 4.0'), 882: ('Corners', 'Under', 4.5, 'Угл. М 4.5'), 883: ('Corners', 'Under', 5.0, 'Угл. М 5.0'), 884: ('Corners', 'Under', 5.5, 'Угл. М 5.5'), 885: ('Corners', 'Under', 6.0, 'Угл. М 6.0'), 886: ('Corners', 'Under', 6.5, 'Угл. М 6.5'), 887: ('Corners', 'Under', 7.0, 'Угл. М 7.0'), 888: ('Corners', 'Under', 7.5, 'Угл. М 7.5'), 889: ('Corners', 'Under', 8.0, 'Угл. М 8.0'), 890: ('Corners', 'Under', 8.5, 'Угл. М 8.5'), 891: ('Corners', 'Under', 9.0, 'Угл. М 9.0'), 892: ('Corners', 'Under', 9.5, 'Угл. М 9.5'), 893: ('Corners', 'Under', 10.0, 'Угл. М 10.0'), 894: ('Corners', 'Under', 10.5, 'Угл. М 10.5'), 895: ('Corners', 'Under', 11.0, 'Угл. М 11.0'), 896: ('Corners', 'Under', 11.5, 'Угл. М 11.5'), 897: ('Corners', 'Under', 12.0, 'Угл. М 12.0'), 898: ('Corners', 'Under', 12.5, 'Угл. М 12.5'), 899: ('Corners', 'Under', 13.0, 'Угл. М 13.0'), 900: ('Corners', 'Under', 13.5, 'Угл. М 13.5'), 901: ('Corners', 'Under', 14.0, 'Угл. М 14.0'), 902: ('Corners', 'Under', 14.5, 'Угл. М 14.5'), 903: ('Corners', 'Under', 15.0, 'Угл. М 15.0'), 904: ('Corners', 'Under', 15.5, 'Угл. М 15.5'), 905: ('Corners', 'Under', 16.0, 'Угл. М 16.0'), 906: ('Corners', 'Under', 16.5, 'Угл. М 16.5'), 907: ('Corners', 'Under', 17.0, 'Угл. М 17.0'), 908: ('Corners', 'Under', 17.5, 'Угл. М 17.5'), 909: ('Corners', 'Under', 18.0, 'Угл. М 18.0'), 910: ('Corners', 'Under', 18.5, 'Угл. М 18.5'), 911: ('Corners', 'Under', 19.0, 'Угл. М 19.0'), 912: ('Corners', 'Under', 19.5, 'Угл. М 19.5'), 913: ('Corners', 'Under', 20.0, 'Угл. М 20.0'), 914: ('Corners', 'Under', 20.5, 'Угл. М 20.5'), 915: ('Corners', 'Under', 21.0, 'Угл. М 21.0'), 916: ('Corners', 'Under', 21.5, 'Угл. М 21.5'), 917: ('Corners', 'Under', 22.0, 'Угл. М 22.0'), 918: ('Corners', 'Under', 22.5, 'Угл. М 22.5'), 919: ('Corners', 'Under', 23.0, 'Угл. М 23.0'), 920: ('Corners', 'Under', 23.5, 'Угл. М 23.5'), 921: ('Corners', 'Under', 24.0, 'Угл. М 24.0'), 922: ('Corners', 'Under', 24.5, 'Угл. М 24.5'), 923: ('Corners', 'Under', 25.0, 'Угл. М 25.0'), 924: ('Corners', 'Under', 25.5, 'Угл. М 25.5'), 1137: ('Yellow', 'Over', 0.5, 'ЖК Б 0.5'), 1138: ('Yellow', 'Over', 1.0, 'ЖК Б 1.0'), 1139: ('Yellow', 'Over', 1.5, 'ЖК Б 1.5'), 1140: ('Yellow', 'Over', 2.0, 'ЖК Б 2.0'), 1141: ('Yellow', 'Over', 2.5, 'ЖК Б 2.5'), 1142: ('Yellow', 'Over', 3.0, 'ЖК Б 3.0'), 1143: ('Yellow', 'Over', 3.5, 'ЖК Б 3.5'), 1144: ('Yellow', 'Over', 4.0, 'ЖК Б 4.0'), 1145: ('Yellow', 'Over', 4.5, 'ЖК Б 4.5'), 1146: ('Yellow', 'Over', 5.0, 'ЖК Б 5.0'), 1147: ('Yellow', 'Over', 5.5, 'ЖК Б 5.5'), 1148: ('Yellow', 'Over', 6.0, 'ЖК Б 6.0'), 1149: ('Yellow', 'Over', 6.5, 'ЖК Б 6.5'), 1150: ('Yellow', 'Over', 7.0, 'ЖК Б 7.0'), 1151: ('Yellow', 'Over', 7.5, 'ЖК Б 7.5'), 1152: ('Yellow', 'Over', 8.0, 'ЖК Б 8.0'), 1153: ('Yellow', 'Over', 8.5, 'ЖК Б 8.5'), 1154: ('Yellow', 'Over', 9.0, 'ЖК Б 9.0'), 1155: ('Yellow', 'Over', 9.5, 'ЖК Б 9.5'), 1156: ('Yellow', 'Over', 10.0, 'ЖК Б 10.0'), 1157: ('Yellow', 'Over', 10.5, 'ЖК Б 10.5'), 1158: ('Yellow', 'Over', 11.0, 'ЖК Б 11.0'), 1159: ('Yellow', 'Over', 11.5, 'ЖК Б 11.5'), 1160: ('Yellow', 'Over', 12.0, 'ЖК Б 12.0'), 1161: ('Yellow', 'Over', 12.5, 'ЖК Б 12.5'), 1212: ('Yellow', 'Under', 0.5, 'ЖК М 0.5'), 1213: ('Yellow', 'Under', 1.0, 'ЖК М 1.0'), 1214: ('Yellow', 'Under', 1.5, 'ЖК М 1.5'), 1215: ('Yellow', 'Under', 2.0, 'ЖК М 2.0'), 1216: ('Yellow', 'Under', 2.5, 'ЖК М 2.5'), 1217: ('Yellow', 'Under', 3.0, 'ЖК М 3.0'), 1218: ('Yellow', 'Under', 3.5, 'ЖК М 3.5'), 1219: ('Yellow', 'Under', 4.0, 'ЖК М 4.0'), 1220: ('Yellow', 'Under', 4.5, 'ЖК М 4.5'), 1221: ('Yellow', 'Under', 5.0, 'ЖК М 5.0'), 1222: ('Yellow', 'Under', 5.5, 'ЖК М 5.5'), 1223: ('Yellow', 'Under', 6.0, 'ЖК М 6.0'), 1224: ('Yellow', 'Under', 6.5, 'ЖК М 6.5'), 1225: ('Yellow', 'Under', 7.0, 'ЖК М 7.0'), 1226: ('Yellow', 'Under', 7.5, 'ЖК М 7.5'), 1227: ('Yellow', 'Under', 8.0, 'ЖК М 8.0'), 1228: ('Yellow', 'Under', 8.5, 'ЖК М 8.5'), 1229: ('Yellow', 'Under', 9.0, 'ЖК М 9.0'), 1230: ('Yellow', 'Under', 9.5, 'ЖК М 9.5'), 1231: ('Yellow', 'Under', 10.0, 'ЖК М 10.0'), 1232: ('Yellow', 'Under', 10.5, 'ЖК М 10.5'), 1233: ('Yellow', 'Under', 11.0, 'ЖК М 11.0'), 1234: ('Yellow', 'Under', 11.5, 'ЖК М 11.5'), 1235: ('Yellow', 'Under', 12.0, 'ЖК М 12.0'), 1236: ('Yellow', 'Under', 12.5, 'ЖК М 12.5'), 8337: ('HTFT', 'Away/Away', None, '2/2'), 8340: ('HTFT', 'Away/Draw', None, '2/Х'), 8343: ('HTFT', 'Away/Home', None, '2/1'), 8346: ('HTFT', 'Draw/Away', None, 'Х/2'), 8349: ('HTFT', 'Draw/Draw', None, 'Х/Х'), 8352: ('HTFT', 'Draw/Home', None, 'Х/1'), 8355: ('HTFT', 'Home/Away', None, '1/2'), 8358: ('HTFT', 'Home/Draw', None, '1/Х'), 8361: ('HTFT', 'Home/Home', None, '1/1')}
+MARKETS.update(EXTRA10)
+details10={}
+
+def legscore(l,x,score,final=False):
+    mid=l['mid']
+    if mid not in EXTRA10:return score
+    group=MARKETS[mid][0]
+    if group in ('Corners','Yellow'):
+        info=details10.get(x['id'])
+        if not info or not final or info['ft']!=score:return None
+        return info.get(group)
+    if not final and x.get('sec',0)<2700:
+        return score if group.startswith('First') else None
+    ht=x.get('ht')
+    if not ht or None in ht or min(ht)<0 or any(a>b for a,b in zip(ht,score)):return None
+    if group=='HTFT':return ht+list(score)
+    return ht if group.startswith('First') else [a-b for a,b in zip(score,ht)]
+
+async def stats10(x):
+    i=x['id']
+    if not x.get('gid') or len(details10.get(i,{}))==3:return
+    data,_=await fetch9('games/'+str(x['gid']),120)
+    if not data:return
+    g=data.get('game') or {}
+    if str(g.get('id'))!=str(x['gid']) or g.get('statusName')!='Finished':return
+    st=data.get('statistics') or {}
+    info={'ft':[g.get('homeFTResult'),g.get('awayFTResult')]}
+    for group,k in [('Corners','cornerKicks'),('Yellow','yellowCards')]:
+        v=[st.get(k+'Home'),st.get(k+'Away')]
+        if all(type(a)==int and a>=0 for a in v):info[group]=v
+    if len(info)>1:details10[i]=info
+
+def read10(l,now):
+    if 'r' in l:return dict(l)
+    i=l['id'];x=feed.events.get(i)
+    v=dict(l)
+    if not x:return v
+    v['status']=x['s']
+    if x['s']!='Live' or None in x['score'] or now-x['seen']>25 or now-x.get('updated',0)>60 or x['t']!=l['t'] or x['sec']>6000:return v
+    v.update(current=x['score'],minute=x['sec']//60)
+    score=legscore(l,x,x['score'])
+    if score is None:return v
+    mid=l['mid']
+    g,n,p,_=MARKETS[mid]
+    a,b=score[:2]
+    r=grade(mid,*score)
+    hint='Пока проходит' if r>0 else 'Пока возврат' if not r else 'Пока не проходит'
+    if r<0 and g=='BTS' and n=='Yes':hint='Нужны голы обеих' if not a+b else ('Нужен гол гостей' if a else 'Нужен гол хозяев')
+    if r<=0 and n=='Over':
+        misses=math.floor(p)-({'HomeTeamTotal':a,'AwayTeamTotal':b}.get(g,a+b))+1
+        hint='Ещё голов · '+str(misses)+(' от хозяев' if g=='HomeTeamTotal' else ' от гостей' if g=='AwayTeamTotal' else '')
+    if r<0 and g=='1X2':hint={'1':'Хозяева должны выйти вперёд','2':'Гости должны выйти вперёд','X':'Нужна ничья'}.get(n,hint)
+    v.update(hint=hint,project=r)
+    return v
+
+def estimate10(stake,k,legs):
+    if any('r' not in l and 'project' not in l for l in legs):return None
+    return payout(stake,k,[dict(l,r=l.get('r',l.get('project'))) for l in legs])
+
+def quote10(stake,k,legs,now):
+    if k!=len(legs) or not any('r' not in l for l in legs):return None
+    q=Decimal(stake)*Decimal('0.92')
+    live=False
+    for l in legs:
+        m=l['mid']
+        if 'r' in l:
+            if l['r']<0:return None
+            if l['r']==1:q*=Decimal(str(l['price']))
+            continue
+        x=feed.events.get(l['id'])
+        if m not in (8250,8253,8256,8259,8262) or not x or not playable(x,now) or not x['o'].get(m) or x['t']!=l['t']:return None
+        live|=x['s']=='Live'
+        q*=Decimal(str(l['price']))/Decimal(str(x['o'][m]))
+    return int(q) if live and int(q)>0 else None
+
+async def cashout10(connect,c,u,b):
+    sid=b.get('cashout');amt=b.get('amount')
+    check(type(sid)==type(amt)==int and amt>0)
+    args=(c,u,sid,week(time.time()))
+    sql='SELECT stake,k,legs FROM sp_slip WHERE c=? AND u=? AND id=? AND w=? AND pay IS NULL'
+    with closing(connect()) as db:row=db.execute(sql,args).fetchone()
+    check(row,'Купон закрыт или недоступен')
+    legs=json.loads(row[2])
+    check(quote10(row[0],row[1],legs,time.time())==amt,'Предложение изменилось')
+    await asyncio.sleep(3)
+    ids=[l['id'] for l in legs if 'r' not in l]
+    fresh=await asyncio.gather(*(feed.one(i) for i in ids))
+    check(all(fresh),'Нет подтверждения линии')
+    now=int(time.time())
+    with closing(connect()) as db,db:
+        db.execute('BEGIN IMMEDIATE')
+        check(week(now)==args[-1] and row==db.execute(sql,args).fetchone() and quote10(row[0],row[1],legs,now)==amt,'Предложение изменилось. Проверь купон')
+        check(db.execute('UPDATE sp_slip SET pay=?,done=? WHERE c=? AND u=? AND id=? AND w=? AND pay IS NULL',(amt,now,*args)).rowcount==1,'Уже рассчитан')
+        db.execute('INSERT INTO sp_closed10 VALUES(?,?)',(sid,amt))
+
+def forecast10(db,c,w,rows):
+    result={r['u']:r for r in rows}
+    for r in rows:r.update(predicted=r['profit'],unpriced=0)
+    for u,s,k,raw in db.execute('SELECT u,stake,k,legs FROM sp_slip WHERE c=? AND w=? AND pay IS NULL',(c,w)):
+        if u not in result:continue
+        val=estimate10(s,k,[read10(l,time.time()) for l in json.loads(raw)])
+        if val is None:result[u]['unpriced']+=1
+        else:result[u]['predicted']+=val-s
+    return rows
+
+def awards10(db,c,w):
+    store={}
+    for u,n,stake,pay,raw in db.execute('SELECT b.u,p.n,b.stake,b.pay,b.legs FROM sp_slip b JOIN sp_people p ON p.c=b.c AND p.u=b.u WHERE b.c=? AND b.w=? AND pay IS NOT NULL ORDER BY done,id',(c,w)):
+        v=store.setdefault(u,dict(n=n,count=0,wins=0,net=0,low=0,peak=0,odds=0,back=0))
+        v['count']+=1;v['wins']+=pay>stake;v['net']+=pay-stake;v['low']=min(v['low'],v['net'])
+        if v['low']<0:v['back']=max(v['back'],v['net']-v['low'])
+        v['peak']=max(v['peak'],pay/stake)
+        for l in json.loads(raw):
+            if l.get('r')==1 and l['mid'] in (8250,8253) and l['price']>=3:v['odds']=max(v['odds'],l['price'])
+    if not store:return []
+    out=[]
+    for title,key in [('Король недели','net'),('Аналитик · от 5 купонов','rate'),('Снайпер','peak'),('Тёмная лошадка · П1/П2 от 3','odds'),('Камбэк недели','back'),('Банкрот недели','loss')]:
+        for v in store.values():v.update(rate=v['wins']/v['count'] if v['count']>=5 else 0,loss=-v['net'])
+        hi=max(v[key] for v in store.values())
+        if hi<=(1 if key=='peak' else 0):continue
+        winners=', '.join(v['n'] for v in store.values() if v[key]==hi)
+        show=f'{hi:.0%}' if key=='rate' else f'×{hi:.2f}' if key in ('odds','peak') else money(-hi if key=='loss' else hi)
+        out.append(f'{title} · {winners} · {show}')
+    return out
+
+async def team10(x,side,dbfn,c,u):
+    check(x.get('gid') and side in (0,1),'Команда пока не привязана')
+    data,_=await fetch9('games/'+str(x['gid']),30)
+    check(data,'Нет данных команды')
+    team=data['game'][('homeTeam','awayTeam')[side]]
+    prev,_=await fetch9('games/list',900,Team=team['id'],Ended='true',Order=-1,Limit=10)
+    games=[];form=[];split={'home':[0,0,0,0],'away':[0,0,0,0]}
+    for g in prev or []:
+        a,b=g.get('homeResult'),g.get('awayResult')
+        if a is None or b is None:continue
+        home=g['homeTeam']['id']==team['id']
+        if not home and g['awayTeam']['id']!=team['id']:continue
+        gf,ga=(a,b) if home else (b,a)
+        f=split['home' if home else 'away'];f[0]+=1;f[1]+=gf>ga;f[2]+=gf;f[3]+=ga
+        form.append('В' if gf>ga else 'Н' if gf==ga else 'П')
+        games.append([g['dateUtc'],g['homeTeam']['name'],a,b,g['awayTeam']['name']])
+    future=[[v['t'],v['h'],v['a']] for v in feed.line() if v['s']=='NotStarted' and x['h' if not side else 'a'] in (v['h'],v['a'])]
+    net=count=0
+    with closing(dbfn()) as db:
+        for stake,pay,raw in db.execute('SELECT stake,pay,legs FROM sp_slip WHERE c=? AND u=? AND pay IS NOT NULL AND json_array_length(legs)=1',(c,u)):
+            if x['h' if not side else 'a'] in json.loads(raw)[0]['title'].split(' — '):net+=pay-stake;count+=1
+    return dict(name=team['name'],games=games[:10],form=form[:10],split=split,upcoming=future,net=net,count=count)
+
+
+def ticker10(connect,c,u,ids):
+    with closing(connect()) as db:
+        active={l['id']:l for raw, in db.execute('SELECT legs FROM sp_slip WHERE c=? AND u=? AND w=? AND pay IS NULL',(c,u,week(time.time()))) for l in json.loads(raw) if 'r' not in l}
+    return [dict(id=i,h=x['h'],a=x['a'],s=x['s'],score=x['score'],minute=x['sec']//60,t=x['t'],fresh=x['s']!='Live' or time.time()-x['seen']<25,
+        note=read10(active[i],time.time()).get('hint','') if i in active else '') for i in ids if type(i)==int and (x:=feed.events.get(i))]
+def minute10(e):return str(e.get('elapsed') or 0)+('+'+str(e['extra']) if e.get('extra') else '')+'′ '
+def header10(g,end):
+    return ('🏁 ' if end else '⚽ ')+g['homeTeam']['name']+' '+str(g.get('homeResult') or 0)+':'+str(g.get('awayResult') or 0)+' '+g['awayTeam']['name']
+def dispatch10(db,g,i,events):
+    end=g.get('statusName','').startswith('Finished')
+    for c,u,raw,kinds in db.execute('SELECT c,u,seen,kinds FROM sp_person10 WHERE i=?',(i,)).fetchall():
+        seen=set(json.loads(raw));filters=json.loads(kinds);lines=[]
+        if 'start' not in seen and (g.get('elapsed') or 0)>0:
+            seen.add('start')
+            if 'start' in filters and not end:lines.append('Матч начался')
+        for e in events:
+            if e['id'] in seen:continue
+            seen.add(e['id'])
+            kind='sub' if e.get('type')==3 else 'card' if 'card' in (e.get('name') or '').lower() else 'goal' if re.search('goal|penalty|var',e.get('name') or '',re.I) else ''
+            if kind in filters:lines.append(minute10(e)+event9(e))
+        if end and 'end' in filters:lines.append('Матч завершён')
+        if lines:db.execute('INSERT INTO sp_dm10(u,body) VALUES(?,?)',(u,header10(g,end)+'\n'+'\n'.join(lines[-8:])))
+        if end:db.execute('DELETE FROM sp_person10 WHERE c=? AND u=? AND i=?',(c,u,i))
+        else:db.execute('UPDATE sp_person10 SET seen=? WHERE c=? AND u=? AND i=?',(json.dumps(list(seen)),c,u,i))
 

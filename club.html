@@ -347,6 +347,49 @@ body.lite *{animation-duration:.01ms!important;transition:none!important}
 #play .lot:has(.car9):has(i){z-index:5}
 .statsline9{width:100%;height:100px;background:#07131a;border-radius:10px}
 
+.fmt10{display:flex;flex-wrap:wrap;gap:6px}.fmt10 button{flex:1;padding:8px 11px;font-size:13px;white-space:nowrap;min-height:37px}.fmt10 .picked{background:#ffcf80;color:#111927}.fmt10 button:disabled{opacity:.83}
+body[data-game=city][data-phase=game] header{height:39px}
+body[data-game=city] #play>.hint{display:none}
+body[data-game=city] #play{gap:4px}
+body[data-game=city] .players .seat{min-height:0;padding:4px 7px;display:grid;grid-template-columns:24px minmax(0,1fr);column-gap:5px;align-items:center;text-align:left}
+body[data-game=city] .seat .ava{grid-row:1/3;height:24px;width:24px}body[data-game=city] .seat small{font-size:11px}
+body[data-game=city] .act.sticky{gap:4px;padding-block:4px;display:flex;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start}
+body[data-game=city] .act.sticky button{flex:1 0 auto;padding:9px;font-size:13px;min-height:41px}
+#play .board,.zoom9 .board{width:min(100%,480px);height:clamp(345px,calc(100dvh - 217px - env(safe-area-inset-bottom)),588px);grid-template:repeat(12,minmax(0,1fr))/repeat(6,minmax(0,1fr));aspect-ratio:auto;background:#0a1019;gap:2px;box-shadow:none;border:0;border-radius:7px;container-type:inline-size}
+.zoom9 .board{height:920px!important}
+.board .lot{font-size:clamp(9px,2.77cqw,14px);line-height:1;font-weight:650;letter-spacing:-.25px;border:0;padding:3px 1px 2px;background:#233042;border-radius:5px;color:#eff3fd;overflow:visible}
+.board .lot .place10{max-width:100%;text-align:center;overflow-wrap:anywhere;z-index:1;pointer-events:none}
+.board .lot:after{content:'';position:absolute;inset:1px 9% auto;height:3px;background:var(--g);border-radius:8px}
+.board .lot.service10{background:#161f2b;color:#b1bfce}.board .lot.service10:after{display:none}
+.board .lot.on{background:#ffd287!important;color:#141822!important;outline:0}.board .lot.on:after{background:transparent}
+.board .lot em{right:-2px;top:-2px;background:#060c17;padding:2px;border-radius:3px;z-index:3}
+.board .lot .tokens{z-index:3;bottom:-3px;gap:1px;left:auto;right:1px}.board .tokens i{height:10px;width:10px;font-size:9px;border:1px solid #fff}
+.board .citycore{grid-area:2/2/12/6;align-content:space-between;background-position:50% 20%!important;padding:9px 5px 12px;gap:4px}
+.citycore .skybtn{align-self:start}.citycore h2{font-size:clamp(16px,5.3cqw,22px)!important}.citycore .info10{width:100%;padding:10px 4px;background:#0a1326e6;border-radius:13px;display:grid;gap:6px;justify-items:center}
+.citycore .info10>small{font-size:12px;line-height:1.2}.info10 strong{color:#c8ff6a;font-size:13px}
+.citycore .info10 p{display:-webkit-box!important;font-size:11px}
+@media(max-height:630px){.board .citycore{padding:3px;gap:1px}.citycore .info10{padding:4px;gap:3px}.citycore .info10>small{font-size:11px}.citycore .info10 p{display:none!important}.citycore .die{scale:.85}}
+body[data-game=durak] .hand .pc{touch-action:pan-x}.ghost10{position:fixed!important;z-index:9000;pointer-events:none;transform:rotate(-9deg)!important;box-shadow:0 10px 22px #000a}.pair.drop10{outline:2px dashed #c4fd87;border-radius:12px}
+.tot10{padding:7px 10px;border-radius:12px;background:#ffffff0b;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+.seat[data-seat9]{cursor:pointer}.hand .pc{box-shadow:inset 0 1px white,0 2px #c8b895,0 6px 10px #0007}
+body[data-game=poker] .seat.dealer10:before{content:'D';display:grid;place-items:center;position:absolute;background:ivory;color:#131421;top:3px;left:2px;border-radius:50%;width:17px;height:17px;font-size:11px;font-weight:bold}
+.seat.dealer10{position:relative}
+body[data-game=nard] .point i{box-shadow:inset 0 2px 3px #fff5,inset 0 -3px 4px #0004,0 3px 3px #0008}
+body[data-board10=carbon] .wood{background:repeating-linear-gradient(45deg,#282b32 0 2px,#22252b 2px 5px);border-color:#505863}
+body[data-board10=black] .wood{background:#131516;border-color:#b99757}
+body[data-board10=black] .point:before{background:#956430}body[data-board10=black] .point:nth-child(odd):before{background:#414349}
+body[data-game=poker] .pot{filter:drop-shadow(0 3px 3px #0006)}
+body:not([data-level=eco]) .lot.on,body:not([data-level=eco]) .bank{transition:background .22s}
+body[data-game="21"] .felt .cards .pc:last-child{animation:deal .35s ease}
+
+#play .board{height:clamp(339px,calc(100dvh - 228px - env(safe-area-inset-bottom) - var(--tg-content-safe-area-inset-top,0px)),588px)}
+.board .lot .place10{display:block;position:relative;line-height:1.04}
+.board .lot .tokens{max-width:95%;bottom:-2px}.board .tower9{opacity:.42}
+.board .lot .place10{white-space:nowrap;letter-spacing:-.3px}
+.board .citycore .info10 h2{margin:0}
+.board .citycore .info10 p{margin:0}
+@media(max-height:610px){body[data-game=city][data-phase=game] #play>.hint{display:none!important}.citycore .skybtn{min-height:21px;padding:3px 6px}}
+@media(max-width:365px){#play .board .lot{font-size:clamp(8px,2.7cqw,10px)}.board .lot .place10{letter-spacing:-.4px}}
 </style></head>
 <body><header id="head"></header><main id="root"></main><div role="status" id="notice"></div><dialog id="dialog"></dialog>
 <script>
@@ -448,7 +491,7 @@ function update(v){
  if(room==='city'&&s.edition)lots.forEach((lot,i)=>{lot[0]=s.edition.names[i]});
  if(old&&v.reaction?.[2]>(old.reaction?.[2]||0))react9(v.reaction);
  if(old&&s.actor===s.me&&old.actor!==s.actor)try{tg.HapticFeedback?.impactOccurred('light')}catch{}
- render(old);animate9(old)
+ render(old);animate9(old);animate10(old)
 }
 function namePlain(q){return s.names?.[q]||'Игрок'}
 function home(){
@@ -457,22 +500,72 @@ function home(){
  const key=list.find(k=>s.tables[k]?.mine&&s.tables[k]?.phase==='game')||list.find(k=>s.tables[k]?.n&&s.tables[k].phase==='lobby')||list.find(k=>s.tables[k]?.phase==='game');
  const current=key&&s.tables[key].phase==='game';
  root.innerHTML=`<div class="stack">
- ${key?`<button class="hero" data-a="go:${key}" style="--tone:${info[key][2]}">${art(key)}<div class="cap gold">${current?'Партия идёт':'Сбор открыт'}</div><h1>${info[key][0]}</h1><span class="primary">${current?(s.tables[key].mine?'Продолжить':'Смотреть'):'За стол'} →</span></button>`:`<div class="hero clubpic" style="--tone:#275a86">${art('club')}<div class="cap gold">ULTIMATE · 09</div><h1>Игровой<br>клуб</h1></div>`}
+ ${key?`<button class="hero" data-a="go:${key}" style="--tone:${info[key][2]}">${art(key)}<div class="cap gold">${current?'Партия идёт':'Сбор открыт'}</div><h1>${info[key][0]}</h1><span class="primary">${current?(s.tables[key].mine?'Продолжить':'Смотреть'):'За стол'} →</span></button>`:`<div class="hero clubpic" style="--tone:#275a86">${art('club')}<div class="cap gold">NEXT LEVEL · 10</div><h1>Игровой<br>клуб</h1></div>`}
  ${key&&s.tables[key].guests?.length?'<div class="guests">'+s.tables[key].guests.map(([n,photo])=>'<span class="tag">'+(photo?'<img loading="lazy" referrerpolicy="no-referrer" alt="" src="'+esc(photo)+'">':'')+esc(n)+'</span>').join('')+'</div>':''}
- <button data-a="go:sport" style="position:relative;overflow:hidden;text-align:left;border:1px solid #407755;border-radius:22px;background:linear-gradient(112deg,#12362d,#15523e);padding:17px;color:white"><svg viewBox="0 0 170 120" style="position:absolute;height:140%;right:-25px;top:-18%;transform:rotate(-18deg)" fill="none" stroke="#adfba282" stroke-width="2"><rect x="4" y="4" width="160" height="112"/><path d="M84 4V116M4 28H33V92H4"/><circle cx="84" cy="60" r="21"/><path d="M17 87Q42 47 88 60T145 24" stroke-dasharray="6 4" stroke="#ccff5e"/><circle cx="87" cy="60" r="8" fill="#ccff5e"/></svg><span class="cap" style="color:#c6ff6a">P28 SPORT · 09</span><div style="font-size:25px;font-weight:900">Футбол ↗</div><small>Прогнозы · 100 000 игровых ₽</small></button>
+ <button data-a="go:sport" style="position:relative;overflow:hidden;text-align:left;border:1px solid #407755;border-radius:22px;background:linear-gradient(112deg,#12362d,#15523e);padding:17px;color:white"><svg viewBox="0 0 170 120" style="position:absolute;height:140%;right:-25px;top:-18%;transform:rotate(-18deg)" fill="none" stroke="#adfba282" stroke-width="2"><rect x="4" y="4" width="160" height="112"/><path d="M84 4V116M4 28H33V92H4"/><circle cx="84" cy="60" r="21"/><path d="M17 87Q42 47 88 60T145 24" stroke-dasharray="6 4" stroke="#ccff5e"/><circle cx="87" cy="60" r="8" fill="#ccff5e"/></svg><span class="cap" style="color:#c6ff6a">P28 SPORT · 10</span><div style="font-size:25px;font-weight:900">Футбол ↗</div><small>Прогнозы · 100 000 игровых ₽</small></button>
  <div class="between" id="tiles9"><h2>Выбери стол</h2><span class="muted">6 игр</span></div>
  <div class="grid">${list.map(k=>{const [t,n,b,i]=info[k],table=s.tables[k];return `<button data-a="go:${k}" class="tile" style="--tone:${b}">${art(k)}<span class="cap">${i}</span><b>${t}</b><small>${table?.n&&table.phase!=='done'?(table.phase==='game'?'Играют':'В лобби')+' · '+table.n:n+(k==='nard'?' игрока':' игроков')}</small></button>`}).join('')}</div>
  <div class="between"><b>Мои балансы</b><small>Только для игры</small></div>
- <div class="wallets">${['durak','poker','21'].map(k=>`<div><small>${titles[k]}</small><strong>${fmt(s.wallets[k])}</strong></div>`).join('')}</div>${bookButtons()}${btn("news9","Что нового · 9.0","soft")}</div>${rail9()}`
+ <div class="wallets">${['durak','poker','21'].map(k=>`<div><small>${titles[k]}</small><strong>${fmt(s.wallets[k])}</strong></div>`).join('')}</div>${bookButtons()}${btn("news9","Что нового · 10.0","soft")}</div>${rail9()}`
 }
+function config10(){
+ const opts=(k,d,vals)=>'<div class="fmt10">'+vals.map(([v,n])=>btn(s.ops.config10?'cfg:'+k+':'+v:'readonly',n,(s[k]??d)===v?'picked':'soft')).join('')+'</div>'
+ const series=s.series10||1,sets={
+ durak:()=>opts('pack10',36,[[24,'24 карты'],[36,'36 карт'],[52,'52 карты']])+opts('teams10',0,[[0,'Каждый за себя'],[1,'2 на 2']])+(s.teams10?'<small>Играют места 1 + 3 против 2 + 4. Команда выигрывает, когда оба сбросили карты.</small>':''),
+ nard:()=>opts('long10',0,[[0,'Короткие'],[1,'Длинные']])+opts('target10',1,[[1,'Партия'],[3,'До 3'],[5,'До 5'],[7,'До 7']])+'<small>'+(s.long10?'Движение в одну сторону. С головы обычно одна шашка. Первый дубль 3, 4 или 6 позволяет две. Чужие пункты закрыты.':'Снятие одиночных шашек, марс и кокс.')+'</small>',
+ poker:()=>opts('series10',1,[[1,'Раздача'],[3,'3 руки'],[5,'5 рук'],[7,'7 рук']])+(series>1?'<small>Закрытый турнир. Вход '+fmt(series*s.stake)+' фишек за серию. Каждая рука с новым стеком. Побеждает лидер по сумме фишек.</small>':''),
+ '21':()=>opts('black10',0,[[0,'Русское очко'],[1,'Блэкджек']])+(s.black10?'<small>52 карты. Туз 1 или 11, картинки 10. Банк стоит на 17. Натуральный блэкджек 3 к 2, ничья — возврат. Без сплита и удвоения.</small>':'')}
+ return sets[room]?'<div class="sheet stack"><b>Формат · '+(s.ops.config10?'выбираешь ты':'выбирает ведущий')+'</b>'+sets[room]()+'</div>':''
+}
+const zones10={
+iva:['Истоки','Конструктивизм','Текстиль','Уводь','Городские улицы','Центр','Парки','Главные площади'],
+msk:['Зелёный пояс','Исторические районы','За Москвой-рекой','Старая Москва','Парки','Пруды','Сердце столицы','Деловой центр'],
+vvo:['За бухтой','Морские ворота','Гавани','Портовый город','Старые улицы','Высоты','К острову','Мосты'],
+evn:['Жилые районы','Старые кварталы','Искусство','Променад','Наследие','Культура','Театральный квартал','Центр'],
+lca:['Старый город','У замка','Торговый квартал','У моря','Семейный отдых','Пляжи','Античность','Курорты']}
+function zone10(i){return s.mapVersion===2?zones10[s.selectedMap]?.[lots[i][1]]||'':''}
+function blockInfo10(i){
+ const [n,g,c,r]=lots[i],other=lots.findIndex((a,j)=>j!==i&&a[1]===g),buy=s.mode==='buy'&&s.actor===s.me
+ if(i===s.closed10)return '<strong>Ремонт · без аренды</strong>'
+ if(buy&&g>=0&&g<8){
+ return '<small>Останется '+fmt(s.cash[s.me]-c)+' ₽</small>'+(s.owners[other]===s.me?'<small>У тебя есть '+esc(lots[other][0])+'</small><strong>Аренда '+r+' → '+(r*2)+' ₽</strong>':'<small>Пара · '+esc(lots[other][0])+'</small><strong>Аренда '+r+' ₽</strong>')}
+ return buy?'<small>Останется '+fmt(s.cash[s.me]-c)+' ₽</small>':s.owners[i]?'<strong>'+(s.pledge[i]?'В залоге':'Аренда · '+fmt(s.rents[i])+' ₽')+'</strong>':''
+}
+function tour10(){
+ if(s.series10>1)return '<div class="tot10"><b>Раздача '+Math.min(s.series10,1+(s.hands10?.length||0))+' / '+s.series10+'</b>'+btn('series10','Результаты','tag')+'</div>'
+ if(room==='nard'&&s.target10>1)return '<div class="tot10"><b>До '+s.target10+' · '+s.ps.map(q=>s.scores10?.[q]||0).join(' : ')+'</b><small>'+s.ps.map(name).join(' / ')+'</small></div>'
+ return ''
+}
+async function guest10(q){
+ const who=namePlain(q)
+ modal(who,'<p data-static>Загружаем профиль…</p>')
+ try{
+ const b=await bookRequest('book'),g=b.people.find(x=>x.id===q)
+ if(!dialog.open)return;if(!g)return modal(who,'<p>Пока нет завершённых игр</p>')
+ const h=b.rivals[q],v=b.more10?.[q]||{}
+ modal(who,'<div class="sheet stack" data-static><b>'+g.wins+' побед · '+g.games+' партий</b><p>'+esc(g.title||g.city||'Участник клуба')+'</p>'+
+ (h?'<small>Вместе '+h[0]+' игр · победы '+h[1]+' / '+h[2]+' в вашу пользу / соперника</small>':'')+Object.entries(v).map(([k,a])=>'<p class="between">'+humanGame(k)+'<b>'+a[1]+' / '+a[0]+(titles[k]?' · '+fmt(a[2])+' '+titles[k]:'')+'</b></p>').join('')+'<small>Победы / игры · игровые балансы</small><p>Хитрости / разоблачения · '+(b.cheats10?.[q]||[0,0]).join(' / ')+'</p><p>Переборы в 21 · '+(b.bust10?.[q]||0)+'</p><p>Марсы в нардах · '+(b.mars10?.[q]||0)+'</p></div>')
+ }catch{tell('Профиль пока недоступен')}
+}
+root.addEventListener('click',e=>{const el=e.target.closest('[data-seat9]');if(el&&!e.target.closest('button'))guest10(el.dataset.seat9)})
+function animate10(old){
+ if(!old||s.rev===old.rev||document.body.dataset.level==='eco'||!document.querySelector||!window.requestAnimationFrame)return
+ if(s.phase==='game'&&room==='poker'&&old.bets&&Object.keys(s.bets).some(q=>s.bets[q]>old.bets[q])){
+ const a=document.querySelector('[data-seat9="'+old.actor+'"]')?.getBoundingClientRect(),b=document.querySelector('.bank')?.getBoundingClientRect()
+ if(a&&b)for(let i=0;i<3;i++){const chip=document.createElement('i');chip.style.cssText='position:fixed;z-index:30;background:#c6364b;border:3px dashed ivory;border-radius:50%;width:18px;height:18px;pointer-events:none;left:'+(a.x+a.width/2)+'px;top:'+a.y+'px';document.body.append(chip);chip.animate?.([{opacity:0},{opacity:1,offset:.12},{transform:'translate('+(b.x-a.x-a.width/2)+'px,'+(b.y-a.y)+'px)',opacity:0}],{duration:420,delay:i*40});setTimeout(()=>chip.remove(),580)}
+ }
+ if(s.phase==='game'&&room==='durak'&&s.log.at(-1)?.includes('замечает подмену'))tell(s.log.at(-1))
+}
+
+
 function lobby(){
  const [title,n,b]=info[room],inRoom=s.ps.includes(s.me);
- const subtitle=room==='durak'?(s.variant==='pass'?'Переводной':'Подкидной'):{poker:'Техасский холдем','21':'Русское очко',city:'Игра за районы',nard:'Короткие нарды'}[room];
+ const subtitle=room==='21'&&s.black10?'Блэкджек':room==='nard'&&s.long10?'Длинные нарды':room==='durak'?(s.variant==='pass'?'Переводной':'Подкидной'):{poker:'Техасский холдем','21':'Русское очко',city:'Игра за районы',nard:'Короткие нарды'}[room];
  return `<div class="stack"><div class="hero" style="--tone:${b};${room==='city'?cityScene():''}">${room==='city'?'':art(room)}<span class="cap gold">${n}${room==='nard'?' игрока':' игроков'}</span><h1>${room==='city'?esc(s.edition.name):title}</h1><p>${subtitle}</p></div>
- ${s.stake?`<div class="sheet stack"><div class="between"><b>${room==='poker'?'Вход':'Взнос'} · ${fmt(s.stake)}</b>${money()}</div>
+ ${s.stake?`<div class="sheet stack"><div class="between"><b>${room==='poker'?'Вход':'Взнос'} · ${fmt(s.stake*(s.series10||1))}</b>${money()}</div>
  ${s.ops.stake?'<div class="act">'+s.stakes.map(x=>btn('stake:'+x,fmt(x),x===s.stake?'picked':'soft')).join('')+'</div>':''}
- <small>${room==='poker'?'Одна раздача. Блайнды '+s.stake/100+' / '+s.stake/50:room==='21'?'Игра против банка. Победа оплачивается 1 к 1.':'Взносы делят все, кто вышел без карт.'} Списание при старте.</small>${op('bonus')}</div>`:''}
- ${room==='durak'?durakOptions():room==='city'?atlasLobby():''}
+ <small>${room==='poker'?'Стек на раздачу '+fmt(s.stake)+' · блайнды '+s.stake/100+' / '+s.stake/50:room==='21'?'Игра против банка. Обычная победа 1 к 1.':'Взносы делят победители. В обычной игре это все, кто вышел без карт.'} Списание при старте.</small>${op('bonus')}</div>`:''}
+ ${config10()}${room==='durak'?durakOptions():room==='city'?atlasLobby():''}
  ${s.lastPoker?btn('recent:poker:'+s.lastPoker,'Итоги прошлой раздачи','soft'):''}
  ${hall9()}<div class="sheet"><div class="between"><b>Участники · ${s.ps.length}</b>${btn('rules','Правила','tag')}</div>
  ${s.ps.map((q,i)=>`<div class="slot">${ava(q)}<b>${name(q)}${q===s.me?' · вы':''}<br><small>${i?'Игрок':'Ведущий'}${room==='city'?' · '+esc(s.ranking.find(x=>x.id===q)?.title):''}</small></b>${s.ready.includes(q)?'<span class="mint">✓ Готов</span>':''}${op('kick:'+q,'icon','×')}</div>`).join('')||'<p>Стань первым за столом</p>'}</div>
@@ -484,17 +577,18 @@ function players(){
  return '<div class="players">'+order.map(q=>{
  const n=s.counts?.[q]||0;
  let v=n+' '+(n%100>=11&&n%100<=14?'карт':n%10===1?'карта':[2,3,4].includes(n%10)?'карты':'карт');
+ if(room==='durak'&&s.teams10)v=(s.ps.indexOf(q)%2?'Б · ':'А · ')+v;
  if(room==='poker')v=s.fold.includes(q)?'Пас':fmt(s.stack[q])+' / '+fmt(s.round[q]);
  if(room==='city')v=(pieces7[s.pieces?.[q]]||'')+fmt(s.cash[q])+' ₽';
  if(room==='nard')v=(s.ps[0]===q?'Белые':'Чёрные')+' · '+(15-s.rows[q].reduce((a,b)=>a+b,0));
  if(s.out?.includes(q))v=room==='city'?'Банкрот':'Вышел';
- return `<div data-seat9="${q}" class="seat ${q===s.me?'mySeat':''} ${q===s.actor?'active':''} ${s.out?.includes(q)||s.fold?.includes(q)?'out':''}">${ava(q)}<b class="clip"><i class="presence9 ${s.online?.includes(q)?'here':''}"></i>${q===s.me?'Вы':name(q)}${q===s.dealer?' Ⓓ':''}</b><small>${v}</small></div>`
+ return `<div data-seat9="${q}" class="seat ${q===s.dealer?"dealer10":""} ${q===s.me?'mySeat':''} ${q===s.actor?'active':''} ${s.out?.includes(q)||s.fold?.includes(q)?'out':''}">${ava(q)}<b class="clip"><i class="presence9 ${s.online?.includes(q)?'here':''}"></i>${q===s.me?'Вы':name(q)}${q===s.dealer?' Ⓓ':''}</b><small>${v}</small></div>`
  }).join('')+'</div>'
 }
 function own(old){
  if(!s.hand?.length)return '';
  let h=s.hand.slice();
- if(room==='durak')h.sort((a,b)=>Number(a[1]===s.trump[1])-Number(b[1]===s.trump[1])||'6789TJQKA'.indexOf(a[0])-'6789TJQKA'.indexOf(b[0]));
+ if(room==='durak')h.sort((a,b)=>Number(a[1]===s.trump[1])-Number(b[1]===s.trump[1])||'23456789TJQKA'.indexOf(a[0])-'23456789TJQKA'.indexOf(b[0]));
  return `<div class="hand">${h.map(c=>handCard(c,room==='durak',Object.keys(s.ops).some(i=>!i.startsWith('bluff:')&&i.split(':')[1]===c),old?.hand&&!old.hand.includes(c))).join('')}</div>`
 }
 function cardPlay(old){
@@ -519,10 +613,10 @@ function moves(){
 function nardPlay(){
  const p=s.ps.includes(s.me)?s.me:s.ps[0],q=s.ps.find(x=>x!==p),ms=moves();
  const point=i=>{
- const mine=s.rows[p][i],n=mine||s.rows[q][23-i],owner=mine?p:q;
+ const mine=s.rows[p][i],n=mine||s.rows[q][s.long10?(i+12)%24:23-i],owner=mine?p:q;
  const cls=pick===i?'picked':ms.some(m=>m[1]===pick&&m[2]===i)?'dest':ms.some(m=>m[1]===i)?'from':'';
  return `<button data-a="pt:${i}" class="point ${i<12?'lower':''} ${cls}" style="grid-column:${(i<12?12-i:i-11)+((i<12?12-i:i-11)>6?1:0)};grid-row:${i<12?2:1}" aria-label="Пункт ${i+1}, шашек ${n}">${Array.from({length:Math.min(5,n)},(_,j)=>`<span class="stone ${owner===s.ps[1]?'black':''}">${j===4&&n>5?n:''}</span>`).join('')}<small>${i+1}</small></button>`};
- return `<div class="between"><b>${s.me===p?(p===s.ps[0]?'Ты за белых':'Ты за чёрных'):'Зритель'}</b>${dice(s.dice)}<small>Пипсы ${pips(s.rows[p])} / ${pips(s.rows[q])} · Бар соп. ${s.rows[q][24]}</small></div>
+ return `<div class="between"><b>${s.me===p?(p===s.ps[0]?'Ты за белых':'Ты за чёрных'):'Зритель'}</b>${dice(s.dice)}<small>Пипсы ${pips(s.rows[p])} / ${pips(s.rows[q])}${s.long10?'':' · Бар соп. '+s.rows[q][24]}</small></div>
  <div class="wood"><div class="bar"></div>${Array.from({length:24},(_,i)=>point(i)).join('')}</div>
  <div class="hint">${s.actor!==s.me?'Ждём ход соперника':ms.length?(pick===null?'Выбери шашку · движение от 24 к 1':'Нажми подсвеченный пункт или «Вывести»'):'Ход подтверждается кнопкой'}</div>
  <div class="act sticky">${s.rows[p][24]?btn('pt:24','Бар · '+s.rows[p][24],pick===24?'picked':''):''}${ms.some(m=>m[1]===pick&&m[2]===-1)?btn('pt:-1','Вывести','primary'):''}${op('roll','primary')}${op('undo')}${op('end','primary')}</div>`
@@ -532,15 +626,17 @@ function cityPlay(){
  const b=s.auction,t=s.offer,d=s.debt,i=s.focus,L=lots[i],o=s.owners[i];
  const board=lots.map(([n,g],j)=>{
  const cell=s.ps.filter(q=>s.pos[q]===j&&!s.out.includes(q)),who=s.owners[j];
- const symbol=s.pledge[j]?'×':s.build[j]===5?'♜':s.build[j]?'▥':special[g]||j;
- const row=j<=8?9:j<=16?17-j:j<=24?1:j-23;
- const col=j<=8?9-j:j<=16?1:j<=24?j-15:9;
- return `<button class="lot ${who&&who!==s.me&&s.rents[j]>=200?'risky':''} ${j===i?'on':''}" data-a="lot:${j}" style="grid-area:${row}/${col};--g:${districts[g]||'#45586d'};${who?'background:'+paint(who)+'46;color:'+paint(who):''}" aria-label="${n}">${symbol}${s.build[j]?'<i class="tower9" style="height:'+(20+s.build[j]*9)+'%"></i>':''}${s.build[j]?'<em>'+s.build[j]+'</em>':''}<span class="tokens">${cell.map(q=>`<i data-car="${q}" class="${!s.pieces?.[q]||s.pieces[q]==='car'?'car9':''}" style="background:${paint(q)}">${s.pieces?.[q]==='car'?'':pieces7[s.pieces?.[q]]||''}</i>`).join('')}</span></button>`
+ 
+ const label10=s.edition.labels?.[j]||n,wide=Math.max(...label10.split('|').map(v=>v.length))
+ const symbol='<span class="place10" style="'+(s.edition.labels?(wide>=8?'width:142%;max-width:none;left:-21%;transform:scaleX(.73)':''):'white-space:normal;overflow:hidden;max-height:100%')+'">'+esc(label10).split('|').join('<br>')+'</span>';
+ const row=j<=5?12:j<=16?17-j:j<=21?1:j-20;
+ const col=j<=5?6-j:j<=16?1:j<=21?j-15:6;
+ return `<button class="lot ${g<0?"service10":""} ${who&&who!==s.me&&s.rents[j]>=200?'risky':''} ${j===i?'on':''}" data-a="lot:${j}" style="grid-area:${row}/${col};--g:${districts[g]||'#45586d'};${who?'background:'+paint(who)+'35;box-shadow:inset 0 0 0 1.6px '+paint(who):''}" aria-label="${n}">${symbol}${s.pledge[j]?'<em>×</em>':s.closed10===j?'<em>!</em>':''}${s.build[j]?'<i class="tower9" style="height:'+(20+s.build[j]*9)+'%"></i>':''}${s.build[j]?'<em>'+s.build[j]+'</em>':''}<span class="tokens">${cell.map(q=>`<i data-car="${q}" class="${!s.pieces?.[q]||s.pieces[q]==='car'?'car9':''}" style="background:${paint(q)}">${s.pieces?.[q]==='car'?'':pieces7[s.pieces?.[q]]||''}</i>`).join('')}</span></button>`
  }).join('');
- const title=b?'Торги · '+fmt(b.bid):d?'Долг · '+fmt(d.n):t?'Предложение':s.mode==='buy'?'Цена · '+fmt(L[2]):o?'Владелец · '+name(o):s.jail[s.turn]>=0?'Изолятор · '+s.jail[s.turn]+'/3':i?'Клетка '+i:'Старт';
+ const title=b?'Торги · '+fmt(b.bid):d?'Долг · '+fmt(d.n):t?'Предложение':s.mode==='buy'?'Цена · '+fmt(L[2]):o?'Владелец · '+name(o):s.jail[s.turn]>=0?'Изолятор · '+s.jail[s.turn]+'/3':i?(L[1]<0?'Событие':'Свободно'):'Старт';
  const offer=t?`<div class="sheet"><p>${name(s.turn)} → ${name(t.to)} · ${t.give!=null?lots[t.give][0]:'—'} ${t.n>0?' + '+t.n+' ₽':''}</p><p>Обратно · ${t.get!=null?lots[t.get][0]:'—'} ${t.n<0?' + '+(-t.n)+' ₽':''}</p></div>`:'';
- return `<div class="board">${board}<div class="citycore" style="${cityScene()}"><button class="skybtn" data-a="blocks">${esc(s.edition.name)} · район ↗</button>${dice(s.dice)}<span class="gold">${title}</span><h2>${esc(L[0])}</h2>${s.mode==='buy'&&s.me===s.actor?'<small>Останется '+fmt(s.cash[s.me]-L[2])+' ₽</small>':''}<p>${esc(s.log.at(-1))}</p>${btn('lot:'+i,'Подробнее','tag')}</div></div>${offer}
- <div class="act sticky">${['roll','buy','bid','pay','end','accept','free'].map(k=>op(k,'primary',k==='roll'?'Бросить':k==='end'&&!s.extra?'Готово':null)).join('')}${['bail','auction','pass','reject','broke'].map(k=>op(k,k==='broke'?'warn':'')).join('')}${[1,2,3].map(n=>op('ferry:'+n)).join('')}${btn('zoom9','Карта ⤢')}${btn('capital9','Капитал')}${btn('estate','Имущество')}${op('trade')}</div>
+ return `<div class="board">${board}<div class="citycore" style="${cityScene()}"><button class="skybtn" data-a="blocks">${esc(s.edition.name)} · район ↗</button>${dice(s.dice)}<div class="info10"><span class="gold">${zone10(i)&&!b&&!d&&!t&&!o?zone10(i)+" · ":""}${title}</span><h2>${esc(L[0])}</h2>${blockInfo10(i)}<p>${esc(s.log.at(-1))}</p>${btn('lot:'+i,'Подробнее','tag')}</div></div></div>${offer}
+ <div class="act sticky">${['roll','buy','bid','pay','end','accept','free'].map(k=>op(k,'primary',k==='buy'?'Купить · '+L[2]:k==='roll'?'Бросить':k==='end'&&!s.extra?'Готово':null)).join('')}${['bail','auction','pass','reject','broke'].map(k=>op(k,k==='broke'?'warn':'')).join('')}${[1,2,3].map(n=>op('ferry:'+n)).join('')}${btn('zoom9','Карта ⤢')}${btn('estate','Активы')}${op('trade')}${btn('capital9','Капитал')}</div>
  <div class="hint">${d?'Имущество → Продать или заложить':s.votes.length?'За подсчёт капитала · '+s.votes.length:'Нажми на участок для подробностей'}</div>`
 }
 function lot(i){
@@ -548,7 +644,7 @@ function lot(i){
  const rows=g<0?({'-1':'За прохождение +150 ₽','-2':'События города','-3':'Сбор 200 ₽','-4':'В гостях или под арестом','-5':'Новости районов','-6':'Место для отдыха','-7':'Отправляйся в изолятор','-8':'Налог 100 ₽'})[g]:
  g===8?'Аренда транспорта · 25 / 50 / 100 / 200 ₽':g===9?'Аренда · бросок ×4 или ×10 за обе службы':
  `Аренда · ${r} ₽, с районом ×2<br>1–4 дома · ${[5,13,28,36].map(m=>r*m).join(' / ')} ₽<br>Отель · ${r*45} ₽<br>Строительство · ${b} ₽ за уровень<br>Район · ${lots.filter(x=>x[1]===g).map(x=>x[0]).join(', ')}`;
- modal(n,`<div class="sheet stack" style="border-top:7px solid ${districts[g]||'#61708b'}">${c?`<b>${c} ₽ · ${q?name(q):'Банк'}</b><p>${s.pledge[i]?'В залоге':s.build[i]===5?'Отель':'Уровень '+s.build[i]}</p>`:''}<p>${rows}</p>${q?'<span>Текущая аренда · '+fmt(s.rents[i])+' ₽</span>':''}</div>
+ modal(n,`${zone10(i)?'<p class=gold>'+zone10(i)+'</p>':''}<div class="sheet stack" style="border-top:7px solid ${districts[g]||'#61708b'}">${c?`<b>${c} ₽ · ${q?name(q):'Банк'}</b><p>${s.pledge[i]?'В залоге':s.build[i]===5?'Отель':'Уровень '+s.build[i]}</p>`:''}<p>${rows}</p>${q?'<span>Текущая аренда · '+fmt(s.rents[i])+' ₽</span>':''}</div>
  ${['build','sell','mort','lift'].map(k=>op(k+':'+i)).join('')}${btn('estate','Все участки')}`)
 }
 function estates(){
@@ -565,14 +661,14 @@ function propose(){
 }
 function results(){
  const replayButton=s.recordId?btn('rec:'+room+':'+s.recordId,'Повтор партии'):'';
- if(room==='poker')return '<div class="stack">'+pokerReport(s)+outcomeLinks()+replayButton+'</div>';
+ if(room==='poker')return '<div class="stack">'+tour10()+pokerReport(s)+outcomeLinks()+replayButton+'</div>';
  const order=s.ps.slice().sort((a,b)=>s.winners.includes(b)-s.winners.includes(a)||s.paid[b]-s.paid[a]||(s.worth?.[b]||0)-(s.worth?.[a]||0)||(room==='city'?s.out.indexOf(b)-s.out.indexOf(a):0));
  return `<div class="stack"><div class="hero" style="--tone:${info[room][2]};${room==='city'?cityScene():''}">${room==='city'?esc(s.edition.name)+' · ':art(room)}<span class="cap gold">Итоги · ${info[room][0]}</span><h1>${s.winners.length?s.winners.map(name).join(', '):room==='21'&&s.ps.every(q=>!s.paid[q])?'Победа банка':'Ничья'}</h1>${money()}</div>
  ${room==='21'?`<p>Банк · ${s.bankValue}</p><div class="cards">${cards(s.bank)}</div>`:''}
  ${room==='poker'?`<div class="cards">${cards(s.board)}</div><p>${s.log.filter(x=>x.startsWith('Банк ')).map(esc).join(' · ')}</p>`:''}
  ${room==='durak'&&s.cheat?'<div class="sheet"><b>Шулерство · прошло / разоблачено игроком</b>'+s.ps.map(q=>'<p>'+name(q)+' · '+(s.fair9?.[q]||[0,0]).join(' / ')+'</p>').join('')+'</div>':''}
  <div class="sheet">${order.map(q=>`<div class="slot">${ava(q)}<b>${name(q)}<br><small>${esc(s.combos?.[q]||s.totals?.[q]||(room==='city'?(s.out.includes(q)?(s.ps.length-s.out.indexOf(q))+'-е место · ':'')+s.ranking.find(x=>x.id===q)?.title:room==='durak'&&q===s.loser?'Дурак':''))}</small></b><span class="gold">${s.stake?(s.paid[q]>s.stake?'+':'')+fmt(s.paid[q]-s.stake):s.worth?.[q]!=null?fmt(s.worth[q])+' ₽':s.winners.includes(q)?'★':''}</span></div>${s.show?.[q]?'<div class="cards mini">'+cards(s.show[q])+'</div>':''}`).join('')}</div>
- ${s.previous?btn('past','Последние карты'):''}${outcomeLinks()}${replayButton}</div>`
+ ${tour10()}${s.previous?btn('past','Последние карты'):''}${outcomeLinks()}${replayButton}</div>`
 }
 function render(old){
  document.body.dataset.game=room;
@@ -588,7 +684,7 @@ function render(old){
  const my=s.actor===s.me;
  const current=my?room==='city'&&s.offer?'Тебе предлагают обмен':room==='city'&&s.auction?'Твоя ставка':'Твой ход':'Ходит '+name(s.actor);
  mount(`<div id="play" class="${roll?'rolling':''}">${players()}<div class="status"><b class="clip ${my?'gold':''}" >${current}</b><div class="row">${s.lastPoker?btn('recent:poker:'+s.lastPoker,'Итоги','soft'):''}${s.previous?btn('past','Было','soft'):''}${s.ps.includes(s.me)?btn('emotes','☺','soft'):''}${btn('log','История','soft')}</div></div>
- ${room==='city'?cityPlay():room==='nard'?nardPlay():cardPlay(old)}
+ ${tour10()}${room==='city'?cityPlay():room==='nard'?nardPlay():cardPlay(old)}
  ${room==='city'?'':`<div class="hint clip">${esc(s.log.at(-1))}</div>`}
  ${s.abort.length?`<small>За отмену · ${s.abort.length} из ${s.ps.length}. Голосование в меню •••</small>`:''}</div>`);
  const hand=root.querySelector('.hand');if(hand)hand.scrollLeft=l;
@@ -603,22 +699,26 @@ const help={
  city:'Стартовый капитал 1 500 ₽. За круг +150 ₽. Бросай кубики, покупай участки или отправляй на аукцион. Собери район одного цвета и строй равномерно, максимум четыре дома и отель. В банке 32 дома и 12 отелей. Залог даёт 50% стоимости, выкуп — 55%. Сделки по одному участку с каждой стороны с возможной доплатой. Три дубля подряд ведут в изолятор. Для выхода нужен дубль, 50 ₽ или пропуск. После трёх попыток плата обязательна. Золотая рамка отмечает текущую клетку, красная точка предупреждает об аренде от 200 ₽ на чужой земле. Нажми на город, чтобы увидеть улицу крупнее. Побеждает последний платёжеспособный игрок. По единогласному решению активных игроков можно подвести итог по деньгам и стоимости владений. Любой ход сбрасывает голоса за подсчёт. Дневное звание меняется у первого банкрота или обладателя единственного наименьшего капитала при досрочном подсчёте.'
 };
 function menu(){
- modal(info[room][0],`${money()}${room==='city'?'<p>'+esc(s.edition.name)+' · '+esc(s.local?s.edition.desc:'Бонус города выключен')+'</p>':''}${btn('rules','Правила')}${btn('log','История')}${s.ranking?btn('rank','Рейтинг'):''}${op('vote','soft',s.ops.vote+' · '+(s.votes?.length||0))}${op('cancel','warn')+op('expire','warn')}${s.ops.cancel?'<small>Для отмены и возврата взносов нужны голоса всех игроков.</small>':''}${btn('back','В клуб')}`)
+ modal(info[room][0],`${room==='nard'?'<div class=fmt10>'+btn('board10:carbon','Карбон')+btn('board10:black','Золото')+btn('board10:default','Базовая')+'</div>':''}${money()}${room==='city'?'<p>'+esc(s.edition.name)+' · '+esc(s.local?s.edition.desc:'Бонус города выключен')+'</p>':''}${btn('rules','Правила')}${btn('log','История')}${s.ranking?btn('rank','Рейтинг'):''}${op('vote','soft',s.ops.vote+' · '+(s.votes?.length||0))}${op('cancel','warn')+op('expire','warn')}${s.ops.cancel?'<small>Для отмены и возврата взносов нужны голоса всех игроков.</small>':''}${btn('back','В клуб')}`)
 }
 function amount(id){
  const raise=id==='raise',max=raise?s.stack[s.me]+s.round[s.me]:s.cash[s.me];
  const min=raise?Math.min(max,s.price+s.step):s.auction.bid+1;
- modal(raise?'Повысить до':'Торги за '+lots[s.focus][0],`<span>${fmt(min)} — ${fmt(max)}</span><input id="n" type="number" inputmode="numeric" min="${min}" max="${max}" value="${min}"><input id="slider" type="range" min="${min}" max="${max}" value="${min}">${raise?'<div class="act">'+[.5,1,2].map(n=>btn('amt:'+Math.min(max,Math.max(min,s.price+Math.ceil((Object.values(s.bets).reduce((a,b)=>a+b,0)+s.price-s.round[s.me])*n))),n+'× банка')).join('')+'</div>':''}${btn('amount:'+id,'Подтвердить','primary')}`);
+ modal(raise?'Повысить до':'Торги за '+lots[s.focus][0],`<span>${fmt(min)} — ${fmt(max)}</span><input id="n" type="number" inputmode="numeric" min="${min}" max="${max}" value="${min}"><input id="slider" type="range" min="${min}" max="${max}" value="${min}">${raise?'<div class="act">'+[.5,.75,1,2].map(n=>btn('amt:'+Math.min(max,Math.max(min,s.price+Math.ceil((Object.values(s.bets).reduce((a,b)=>a+b,0)+s.price-s.round[s.me])*n))),n+'× банка')).join('')+'</div>':''}${btn('amount:'+id,'Подтвердить','primary')}`);
  $('slider').oninput=()=>$('n').value=$('slider').value;$('n').oninput=()=>$('slider').value=$('n').value
 }
 function click(id){
  const [k,v]=id.split(':');if(extras(id,k,v))return;
+ if(k==='cfg')return send('config10',{field:v,n:+id.split(':')[2]})
+ if(k==='readonly')return tell('Меняет ведущий')
+ if(k==='series10')return modal('Турнир · сумма фишек',s.ps.map(q=>'<p>'+name(q)+' · '+fmt(s.scores10?.[q]||0)+'</p>').join('')+(s.hands10||[]).map((a,i)=>'<div class="sheet">Раздача '+(i+1)+' · '+a.winners.map(name).join(', ')+'<p>'+esc(a.why)+'</p>'+cards(a.board||[])+'</div>').join(''))
+ if(k==='board10'){savePref('board10',v);look();dialog.close();return}
  if(k==='close')return dialog.close();
  if(k==='back')return openTable('home');
  if(k==='go')return openTable(v);
  if(k==='menu')return menu();
  if(k==='log')return modal('История',s.log.slice().reverse().map(t=>'<p>'+esc(t)+'</p>').join('')||'Пока пусто');
- if(k==='rules')return modal('Как играть','<p data-static>'+help[room]+'</p>');
+ if(k==='rules')return modal('Как играть','<p data-static>'+(s.black10?'Блэкджек · 52 карты, туз 1 или 11. Дилер останавливается на 17, натуральный блэкджек 3 к 2, остальные победы 1 к 1.':s.long10?'Длинные нарды. Твои шашки идут от 24 к 1. Пункты соперника закрыты. С головы можно снять одну шашку, на первом дубле 3, 4 или 6 — две. Без глухой блокады всех шашек соперника.':help[room].replace('36 карт.',(s.pack10||36)+' карт.'))+'</p>');
  if(k==='rank')return modal('Рейтинг · '+info[room][0],'<small>Победы / партии</small>'+s.ranking.map(x=>`<div class="slot"><b>${esc(x.name)}${room==='city'?'<br><small>'+esc(x.title)+'</small>':''}</b>${x.wins} / ${x.games}</div>`).join(''));
  if(k==='stake')return send('stake',{n:+v});
  if(k==='lot')return lot(+v);
@@ -710,7 +810,7 @@ function paired(arr,play=false){
 function durakField(old){
  const mine=s.actor===s.me,keys=Object.keys(s.ops),opts=keys.filter(i=>i.split(':')[1]===pick);
  const toss=keys.some(k=>k.startsWith('atk:')),covered=s.pairs.length&&s.pairs.every(x=>x[1])&&!s.taking;
- const field=`<div class="between"><span class="tag">Колода · ${s.left}</span><b class="gold">Козырь ${s.trump.replace('T','10')}</b></div>
+ const field=`<div class="between"><span class="tag">Колода · ${s.left} / козырей в бите ${s.trumpSeen||0}</span><b class="gold">Козырь ${s.trump.replace('T','10')}</b></div>
  ${!s.pairs.length?`<div class="trump">${handCard(s.trump)}${s.left?handCard(null):''}</div>`:paired(s.pairs,true)}
  <div class="between"><span class="cap">${s.taking?'Берёт':covered?'Всё побито':s.mode==='attack'?'Атака':'Защита'} · ${s.pairs.length}/${s.limit}</span><small>${s.variant==='pass'?'Переводной':'Подкидной'}${s.cheat?' · Шулерство':''}</small></div>`;
  let caption=mine?(opts.length?'Подтверди действие':s.ops.pass?(toss?'Подкинь карту или нажми «'+s.ops.pass+'»':s.taking?'Нажми «Пас»':'Подкинуть нечего. Нажми «Бито»'):s.mode==='defend'?'Выбери карту для защиты или забери стол':'Выбери карту для атаки'):covered?'Ждём «Бито» от '+name(s.actor):s.taking?'Можно подкинуть · '+name(s.actor):s.mode==='defend'?'Защищается · '+name(s.defender):'Атакует · '+name(s.actor);
@@ -719,11 +819,16 @@ function durakField(old){
 }
 function explanation21(){
  if(!s.hand?.length)return 'Зритель';
+ if(s.black10)return 'Блэкджек · '+s.points+(s.points>21?' · Перебор':'');
  if(s.hand.length===2&&s.hand.every(c=>c[0]==='A'))return 'Два туза · старшее очко';
  return s.hand.map(c=>({T:10,J:2,Q:3,K:4,A:11})[c[0]]||c[0]).join(' + ')+' = '+s.points+(s.points>21?' · Перебор':'')
 }
 function moneyDiff(n){return `<strong class="${n>0?'mint':n<0?'minus':'muted'}">${n>0?'+':''}${fmt(n)}</strong>`}
 function pokerReport(v){
+ if(v.hands10?.length)return '<div class="stack"><div class="hero report" style="--tone:#862442"><span class="cap gold">Итог серии · '+v.hands10.length+' раздач</span><h1>'+v.winners.map(q=>esc(v.names[q])).join(', ')+'</h1><p>Победа по сумме фишек. Вход · '+fmt(v.stake)+'</p></div>'+
+ v.ps.slice().sort((a,b)=>v.paid[b]-v.paid[a]).map(q=>'<div class="sheet"><div class="between"><b>'+(v.winners.includes(q)?'★ ':'')+esc(v.names[q])+'</b>'+moneyDiff(v.paid[q]-v.stake)+'</div><small>'+esc(v.outcomes[q])+'</small></div>').join('')+
+ v.hands10.map((a,i)=>'<details class="sheet"><summary>Раздача '+(i+1)+' · '+a.winners.map(q=>esc(v.names[q])).join(', ')+'</summary><p>'+esc(a.why)+'</p><div class="cards mini">'+cards(a.board||[])+'</div>'+v.ps.map(q=>'<p class="between">'+esc(v.names[q])+' '+esc(a.five?.[q]?.title||'')+moneyDiff(a.paid[q]-a.stake)+'</p>').join('')+'</details>').join('')+'</div>'
+
  const who=q=>esc(v.names[q]),w=v.winners||[],pots=v.pots||[];
  const order=v.ps.slice().sort((a,b)=>w.includes(b)-w.includes(a)||v.paid[b]-v.paid[a]);
  const total=pots.reduce((t,p)=>t+p.amount,0);
@@ -758,14 +863,14 @@ function atlasLobby(){
  return `<div class="sheet stack"><div class="between"><b>${can?'Твой голос':'Города'}</b>${btn('light','Свет · '+({auto:'Авто',night:'Ночь',day:'День'})[pref('lighting','auto')],'tag')}</div>
  <div class="atlas">${Object.entries(s.atlas).map(([m,c])=>`<button ${can?'data-a="atlas:'+m+'"':'disabled'} class="${m===s.selectedMap?'chosen':''}" style="${cityScene(m)}"><span>${Object.values(s.ballot||{}).filter(x=>x===m).length} ${s.ballot?.[s.me]===m?'✓':''}</span>${esc(c.name)}</button>`).join('')}</div>
  <small>${can?'При равенстве решает голос ведущего среди лидеров, затем порядок карт. Смена города сбрасывает готовность.':'Займи место, чтобы проголосовать.'}</small>
- ${switchRow('local','Бонус города · '+s.edition.rule,s.local,s.edition.desc)}
+ ${switchRow('local','Городской режим · '+s.edition.rule,s.local,s.edition.desc+' Городские события дают по 25 за объекты района. Ремонт отменяет одну аренду.')}
  ${can?'<div class="between"><b>Твоя фишка</b></div><div class="piecebar">'+Object.entries(pieces7).map(([id,e])=>btn('piece:'+id,e,id===s.pieces?.[s.me]?'picked':'')).join('')+'</div>':''}</div>`
 }
 function blocks(){
  const i=s.focus;
  modal(s.edition.name,`<div class="district" style="${cityScene()}">${[-2,-1,0,1,2].map(d=>{
  const j=(i+d+32)%32,[n,g]=lots[j],owner=s.owners[j];
- return `<button data-a="lot:${j}" class="${!d?'chosen':''}"><span>${owner?name(owner):'№ '+j}</span><i style="height:${12+11*s.build[j]}px;--wall:${districts[g]||'#7590a6'}"></i><strong>${esc(n)}</strong><small>${owner?fmt(s.rents[j])+' ₽':lots[j][2]||'—'}</small></button>`}).join('')}</div>
+ return `<button data-a="lot:${j}" class="${!d?'chosen':''}"><span>${owner?name(owner):'Банк'}</span><i style="height:${12+11*s.build[j]}px;--wall:${districts[g]||'#7590a6'}"></i><strong>${esc(n)}</strong><small>${owner?fmt(s.rents[j])+' ₽':lots[j][2]||'—'}</small></button>`}).join('')}</div>
  <p>${esc(s.edition.names[i])} · ${s.owners[i]?'Аренда '+fmt(s.rents[i])+' ₽':'Свободный участок или событие'}</p><small>${s.local?esc(s.edition.desc):'Бонусы города выключены'}</small>
  ${btn('estate','Мои владения')+btn('light','Сменить освещение')}`)
 }
@@ -824,7 +929,7 @@ function badges9(b,me){
  const last=+pref(key,'0')
  savePref(key,String(unlocked))
  const top=Object.entries(b.rivals).sort((a,b)=>b[1][2]-a[1][2])[0],rival=b.people.find(p=>p.id===top?.[0])
- return `<section class="passport9"><div class="cap">CLUB 09　/　УРОВЕНЬ ${1+Math.floor(xp/300)}</div><h1>${esc(me?.name||s.name)}</h1><p>${me?.title?esc(me.title)+' · ':''}${unlocked} из 100 наград</p><progress value="${xp%300}" max="300"></progress><small>${300-xp%300} XP до нового уровня</small></section>
+ return `<section class="passport9"><div class="cap">CLUB 10　/　УРОВЕНЬ ${1+Math.floor(xp/300)}</div><h1>${esc(me?.name||s.name)}</h1><p>${me?.title?esc(me.title)+' · ':''}${unlocked} из 100 наград</p><progress value="${xp%300}" max="300"></progress><small>${300-xp%300} XP до нового уровня</small></section>
  ${unlocked>last?'<div class="gold">✦ Новых наград · '+(unlocked-last)+'</div>':''}
  ${top?.[1][2]&&rival?'<small>Чаще всех побеждает тебя · '+esc(rival.name)+' ('+top[1][2]+')</small>':''}
  <details><summary>Коллекция · ${unlocked} / 100</summary>${list.sort((a,b)=>Number(b[1]>=b[2])-Number(a[1]>=a[2])).map(([t,v,n])=>`<p class="${v>=n?'gold':'muted'}">${v>=n?'✦':'○'} ${esc(t)} ${v<n?'('+v+'/'+n+')':''}</p>`).join('')}</details>`
@@ -900,7 +1005,7 @@ function end9(e){
 document.addEventListener('pointerup',end9);document.addEventListener('pointercancel',end9)
 
 
-function look(){
+function look(){document.body.dataset.board10=pref('board10');
  document.body.dataset.skins=(s.skins||[]).filter(i=>pref(styleKey(room,i),'1')==='1').join(' ');
  document.body.classList.toggle('lite',pref('lite',navigator.connection?.saveData?'1':'0')==='1');
  document.body.classList.toggle('lefty',pref('lefty')==='1');
@@ -984,7 +1089,7 @@ function extras(id,k,v){
  if(k!=='auto7'&&replayTimer)stopReplay();
  if(k==='set9'){savePref(v,z);look();showBook();if(v==='sound')fx9()}
  else if(k==='tiles9')$('tiles9').scrollIntoView({block:'start'})
- else if(k==='news9')modal('P28 · 9.0','<h3>Матч-центр</h3><p>Открой матч, чтобы увидеть поле, замены, потери, статистику и события. Трансляция в чат включается вручную.</p><h3>За столом</h3><p>Перетаскивай шашки, приближай город и выбирай качество в разделе «Стиль».</p><h3>Клуб</h3><p>100 наград, профили, итоги недели и месяца. Партия даёт 10 XP, победа ещё 25, награда 30.</p>')
+ else if(k==='news9')modal('P28 · 10.0','<h3>Мой вечер</h3><p>Открой футбол, выбери до трёх матчей кнопкой «На стол». Счёт будет под рукой в каждой игре.</p><h3>Пять городов</h3><p>Новые районы и объекты. Забирай пары для двойной аренды. В городском режиме появляются события и ремонт.</p><h3>За столом</h3><p>Формат выбирает ведущий. Попробуйте 2 на 2, блиц-турнир в покере, длинные нарды и блэкджек. Нажми на соперника, чтобы увидеть его статистику.</p>')
  else if(k==='period9'){view9=v;showBook()}
  else if(k==='capital9')capital9()
  else if(k==='zoom9')modal('Карта · проведи пальцем','<div class="zoom9">'+root.querySelector('.board').outerHTML+'</div>')
@@ -1022,7 +1127,7 @@ function extras(id,k,v){
   modal('Рискнуть?',`<div class="cards">${cards([s.pairs[i][0],c])}</div><p>Карта не бьёт по правилам. Если заметят до «Бито», заберёшь весь стол.</p>${btn('sure:'+id.slice(1),'Схитрить','warn')+btn('close','Отмена')}`)
  }
  else if(k==='!challenge'&&!s.ops.challenge)tell('Проверять можно после защиты, до «Бито»');
- else if(k==='emotes')modal('Реакция','<div class="piecebar">'+['👍','😂','👏','😮','🔥','🤦'].map(t=>btn('react:'+t,t)).join('')+'</div>');
+ else if(k==='emotes')modal('Реакция','<div class="piecebar">'+['👍','😂','👏','😮','🔥','🤦','🤡','🤝','💀','😡','🐀','👑'].map(t=>btn('react:'+t,t)).join('')+'</div>');
  else if(k==='react')send('quick',{emoji:v});
  else if(k==='amt')$('slider').value=$('n').value=v;
  else return false;
@@ -1070,4 +1175,75 @@ tg?.BackButton?.onClick(()=>dialog.open?dialog.close():openTable('home'));
 const start=tg?.initDataUnsafe?.start_param||'',suffix=start.match(/_p28_(home|uno|durak|poker|nard|city|21|sport|sportlive)$/);
 tg?.ready();tg?.expand();
 openTable(location.pathname==='/club'?'home':suffix?suffix[1]:start?'uno':'home');
+</script><script>;(()=>{
+const api=window.Telegram?.WebApp,unsafe=api?.initDataUnsafe
+if(!api?.initData||!document.createElement)return
+const key='p28pins10.'+(unsafe?.user?.id||0)+'.'+(unsafe?.start_param||'').split('_p28_')[0].split('_film_')[0]
+let pins=[],items=[],n=0,expanded=0,active=false,version=0,old={},err=false
+try{pins=JSON.parse(localStorage.getItem(key)||'[]').filter(Number.isInteger).slice(0,3)}catch{}
+if(!pins.length)return
+const css=document.createElement('style');css.textContent=`
+#pin10{color:#d5ff96;border-radius:20px;display:block;padding:4px 7px;min-width:0;max-width:38vw;min-height:31px;height:31px;flex:0 1 36vw;font:700 11px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:1px solid #bbf77547;background:#142522;position:relative;z-index:4;cursor:pointer}
+header:has(#pin10) #phase,header:has(#pin10) .cap,header:has(#pin10) .logo{display:none!important}
+header:has(#pin10) strong{font-size:13px}
+#pind10{color:#f3f6fa;background:linear-gradient(150deg,#1d3039,#0d151e);border-radius:24px;padding:17px;border:1px solid #ffffff25;width:min(94vw,465px);max-height:80dvh;overflow:auto;line-height:1.55;font:14px system-ui;overscroll-behavior:contain}
+#pind10::backdrop{background:#010710c9}#pind10 button{padding:9px;min-height:40px;border-radius:12px;border:0;background:#ffffff0b;color:inherit;font:600 13px system-ui}
+#pind10 .pr10{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:7px}#pind10 .pr10>button:first-child{flex:1;text-align:left}
+#pind10 b{color:#ccff82}#pind10 p{border-bottom:1px solid #ffffff16;padding-bottom:8px;line-height:1.55}
+`
+const chip=document.createElement('button'),modal=document.createElement('dialog')
+chip.id='pin10';chip.setAttribute('aria-label','Закреплённые матчи')
+modal.id='pind10';document.head.append(css);document.body.append(modal)
+function place(){const h=document.querySelector('header');if(pins.length&&h&&!h.contains(chip))h.append(chip)}
+place();const h=document.querySelector('header');if(h)new MutationObserver(place).observe(h,{childList:true})
+const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const title=x=>x.h+' '+(x.score[0]==null?'·':x.score.join(':'))+' '+x.a
+const clock=x=>x.s==='Live'?(x.fresh?x.minute+'′':'Задержка'):x.s==='Finished'?'Итог':new Date(x.t*1000).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'})+' МСК'
+function update(){
+ const x=items[n%items.length]
+ chip.textContent=err?'⚽ Нет связи':x?'⚽ '+(x.score[0]==null?clock(x):x.score.join(':'))+' '+x.h.slice(0,4)+'·'+x.a.slice(0,4):'⚽ Мой вечер'
+ if(modal.open)list()
+}
+function list(){
+ const pos=modal.scrollTop
+ modal.innerHTML='<div class="pr10"><b>Мой вечер · футбол</b><button id="pc10">Закрыть</button></div>'+(err?'<p>Связь прервалась. Данные могут устареть.</p>':'')+pins.map(i=>{
+ const x=items.find(a=>a.id===i)
+ return `<div class="pr10"><button data-match10="${i}">${x?esc(title(x))+'<br><b>'+esc(clock(x))+' · '+esc(x.note||'Протокол ↗')+'</b>':'Матч пока недоступен'}</button><button data-rm10="${i}" aria-label="Открепить">×</button></div>`
+ }).join('')+'<div id="protocol10"></div>'
+ modal.scrollTop=pos
+ if(expanded)protocol(expanded)
+}
+const call=async params=>(await fetch('/sport-api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:api.initData,...params}),signal:AbortSignal.timeout(16000)})).json()
+let detail=null
+async function protocol(i){
+ const box=modal.querySelector('#protocol10');if(!box)return
+ if(detail?.match?.id===i)render(detail);else box.textContent='Загружаем…'
+ const serial=++version
+ try{const d=await call({match:i,tab:'base'});if(serial!==version||!modal.open)return
+ if(d.error)box.textContent=d.error;else{detail=d;render(d)}
+ }catch{if(serial===version)box.textContent='Нет связи с матчем'}
+ function render(d){box.innerHTML='<h3>'+esc(title(d.match))+'</h3>'+(d.mine||[]).map(l=>'<p>'+esc(l.label)+' · '+esc(l.hint||'Ожидаем')+'</p>').join('')+((d.events||[]).slice(-10).reverse().map(e=>'<p><b>'+esc(e.elapsed)+(e.extra?'+'+esc(e.extra):'')+'′</b> '+esc(e.type===3?'Замена':({'Normal Goal':'Гол','Yellow Card':'Жёлтая','Red Card':'Удаление','Own Goal':'Автогол','Penalty':'Пенальти'})[e.name]||e.name||'Событие')+' · '+esc(e.player?.name||'')+(e.assistPlayer?' → '+esc(e.assistPlayer.name):'')+'</p>').join('')||'<p>Событий пока нет.</p>')}
+}
+chip.onclick=()=>{expanded=items[n%items.length]?.id||0;modal.showModal();list()}
+modal.onclick=e=>{
+ const b=e.target.closest('button');if(!b)return
+ if(b.id==='pc10')return modal.close()
+ if(b.dataset.match10){expanded=+b.dataset.match10;return protocol(expanded)}
+ const i=+b.dataset.rm10;if(!i)return
+ pins=pins.filter(t=>t!==i);items=items.filter(t=>t.id!==i);if(expanded===i)expanded=0
+ try{localStorage.setItem(key,JSON.stringify(pins))}catch{}
+ if(!pins.length){modal.close();chip.remove()}else update()
+}
+modal.addEventListener('close',()=>{version++;expanded=0})
+async function tick(){
+ if(active||document.hidden||!pins.length)return
+ active=true
+ try{
+ const d=await call({view:'ticker',ids:pins});if(!Array.isArray(d.list))throw Error()
+ items=d.list.filter(x=>pins.includes(x.id));err=false
+ items.forEach((x,i)=>{const a=x.score.join(':');if(old[x.id]&&old[x.id]!==a&&x.fresh){n=i;if(!matchMedia('(prefers-reduced-motion: reduce)').matches)chip.animate([{background:'#5a9329'},{background:'#142522'}],700)}old[x.id]=a})
+ }catch{err=true}finally{active=false;update()}
+}
+update();tick();setInterval(tick,12000);setInterval(()=>{if(!document.hidden&&!modal.open&&items.length>1){n++;update()}},4500);document.addEventListener('visibilitychange',tick)
+})()
 </script></body></html>

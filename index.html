@@ -438,6 +438,8 @@ body:not(.low) #pile.blast9:after{content:'';position:absolute;inset:-5px;border
 body:not(.low) .seat.stop9 .avatar:after{content:'⊘';display:grid;place-items:center;position:absolute;inset:0;background:#030412ab;color:#ff6e7c;font:bold 29px/1 system-ui;border-radius:50%}
 .seat.stop9 .avatar{position:relative}
 @media(prefers-reduced-motion:reduce){.blast9:after{display:none}}
+body[data-back=emerald] :is(.deck,.back){background:repeating-linear-gradient(45deg,#12664d55 0 2px,transparent 2px 6px),linear-gradient(145deg,#134133,#0f1721 58%,#22886b)!important;border-color:#96ebcd}
+body[data-back=aurora] :is(.deck,.back){background:linear-gradient(148deg,#120e31 30%,#7c65dc 43%,#83edcb 47%,#104684 49%,#101630 66%)!important;border-color:#cdd0ff}
 </style><main><header><button id="brand" aria-label="Вернуться в клуб">‹ P28 <small>КЛУБ</small></button><button id="menuBtn" aria-label="Меню стола">Стол ···</button><span id="phase">Стол группы</span></header><p id="err" role="status"></p><section><div id="modes"></div><div id="partner"></div><div id="scene"><canvas id="arena" aria-hidden="true"></canvas><div id="players"></div><div id="table"></div></div><p id="msg"></p><div id="mySeat"></div><div id="hand"></div><div id="preview"></div><div id="controls"><div id="options" hidden><button type="button" id="shout" aria-pressed="false">Уно!</button> <select id="color" aria-label="Следующий цвет" hidden><option value="r">Красный</option><option value="b">Синий</option><option value="g">Зелёный</option><option value="y">Жёлтый</option></select></div><div id="playControl"></div><div id="catchZone"></div></div><div id="podium" hidden aria-label="Финиш"></div><details id="clubHistory" hidden><summary>Что произошло?</summary><p id="recap" hidden></p><ol id="moves"></ol></details><div id="actions"></div></section><details><summary>Таблица группы</summary><div id="scores"></div></details></main>
 <dialog id="tools" aria-label="Панель стола"></dialog><dialog id="palette" aria-labelledby="colorHeading"><h2 id="colorHeading">Какой цвет дальше?</h2><div id="choices"></div><button id="undoWild">Отменить</button></dialog>
 <dialog id="seatInfo" aria-label="Карточка участника"></dialog>
@@ -1366,7 +1368,7 @@ function pickStyle(){
  function add(title,k,opts,def){setting(d,title,opts,prefs[k]||def,v=>{savePref(k,v);if(s)render()})}
  add('Стиль','style',{classic:'Classic',premium:'Premium',cinema:'Cinematic'},'premium');
  add('Карты','art',{polar:'Полюс',classic:'Classic',lux:'Luxury',carbon:'Carbon',crystal:'Crystal',neon:'Neon',mini:'Minimal',holo:'Holographic',sign:'P28 Signature'},'polar');
- add('Рубашка','back',{club:'Как у группы',dark:'Обсидиан',blue:'Сапфир',red:'Рубин'},'club');
+ add('Рубашка','back',{club:'Как у группы',dark:'Обсидиан',blue:'Сапфир',red:'Рубин',emerald:'Изумруд',aurora:'Аврора'},'club');
  add('Кнопки','buttons',{edge:'Контур',metal:'Металл',glass:'Стекло',flat:'Матовые'},'metal');
  add('Рамка','frame',{transparent:'По званию','#ed88c6':'Роза','#aefad3':'Мята','#85adff':'Сапфир'},'transparent');
  const grid=el('div','');grid.className='swatches';
@@ -1521,6 +1523,18 @@ function effects5(old,events){
  if(win&&[...(s.winners||[]),s.places[0]].includes(s.me))haptic('win');
  else if(s.turn===s.me&&old.turn!==s.me)haptic('medium');
  const ev=events.at(-1);if(reduced||(!ev&&!win))return;
+ if(ev?.cards?.length&&quality!=='low'){
+ const box=$('pile'),r=box?.getBoundingClientRect();
+ const burst=(text,ink,rev=false)=>{
+ if(!r)return;
+ const halo=el('span',text);halo.setAttribute('aria-hidden','true');
+ halo.style.cssText='pointer-events:none;position:fixed;z-index:83;display:grid;place-items:center;left:'+r.left+'px;top:'+r.top+'px;width:'+r.width+'px;height:'+r.height+'px;border-radius:20%;border:3px solid '+ink+';color:white;font-size:44px;text-shadow:0 2px 10px #000b;box-shadow:0 0 17px '+ink;
+ document.body.append(halo);const a=halo.animate([{opacity:.95,transform:'scale(.85)'},{opacity:0,transform:'scale(1.48) rotate('+(rev?s.direction*45:0)+'deg)'}],{duration:540,easing:'ease-out'});a.onfinish=a.oncancel=()=>halo.remove()
+ }
+ if(old.direction!==s.direction)burst(s.direction===1?'↻':'↺','#ffcf69',true)
+ else if(old.color!==s.color||ev.cards.at(-1)[0]==='w')burst('',inks[s.color]||'#fff')
+ else if(ev.skips?.length)burst('Ⅱ','#a0e8ff')
+ }
  for(const q of ev?.skips||[]){const node=document.querySelector('[data-player="'+q+'"]');if(node){node.classList.add('stop9');setTimeout(()=>node.classList.remove('stop9'),850)}}
  if(ev?.cards?.at(-1)==='wF'){const box=$('pile');box?.classList.add('blast9');setTimeout(()=>box?.classList.remove('blast9'),700)}
  const target=win?document.querySelector('.poster'):$('pile');if(!target)return;
@@ -1548,4 +1562,75 @@ new ResizeObserver(fitFan).observe(fan);
 setStyle();
 
 if(tg?.initData){tg.ready();tg.expand();connectLive();listen()}else{$('table').textContent='Откройте Telegram, отправьте /uno в группе и нажмите «Открыть стол».'}
+</script><script>;(()=>{
+const api=window.Telegram?.WebApp,unsafe=api?.initDataUnsafe
+if(!api?.initData||!document.createElement)return
+const key='p28pins10.'+(unsafe?.user?.id||0)+'.'+(unsafe?.start_param||'').split('_p28_')[0].split('_film_')[0]
+let pins=[],items=[],n=0,expanded=0,active=false,version=0,old={},err=false
+try{pins=JSON.parse(localStorage.getItem(key)||'[]').filter(Number.isInteger).slice(0,3)}catch{}
+if(!pins.length)return
+const css=document.createElement('style');css.textContent=`
+#pin10{color:#d5ff96;border-radius:20px;display:block;padding:4px 7px;min-width:0;max-width:38vw;min-height:31px;height:31px;flex:0 1 36vw;font:700 11px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:1px solid #bbf77547;background:#142522;position:relative;z-index:4;cursor:pointer}
+header:has(#pin10) #phase,header:has(#pin10) .cap,header:has(#pin10) .logo{display:none!important}
+header:has(#pin10) strong{font-size:13px}
+#pind10{color:#f3f6fa;background:linear-gradient(150deg,#1d3039,#0d151e);border-radius:24px;padding:17px;border:1px solid #ffffff25;width:min(94vw,465px);max-height:80dvh;overflow:auto;line-height:1.55;font:14px system-ui;overscroll-behavior:contain}
+#pind10::backdrop{background:#010710c9}#pind10 button{padding:9px;min-height:40px;border-radius:12px;border:0;background:#ffffff0b;color:inherit;font:600 13px system-ui}
+#pind10 .pr10{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:7px}#pind10 .pr10>button:first-child{flex:1;text-align:left}
+#pind10 b{color:#ccff82}#pind10 p{border-bottom:1px solid #ffffff16;padding-bottom:8px;line-height:1.55}
+`
+const chip=document.createElement('button'),modal=document.createElement('dialog')
+chip.id='pin10';chip.setAttribute('aria-label','Закреплённые матчи')
+modal.id='pind10';document.head.append(css);document.body.append(modal)
+function place(){const h=document.querySelector('header');if(pins.length&&h&&!h.contains(chip))h.append(chip)}
+place();const h=document.querySelector('header');if(h)new MutationObserver(place).observe(h,{childList:true})
+const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const title=x=>x.h+' '+(x.score[0]==null?'·':x.score.join(':'))+' '+x.a
+const clock=x=>x.s==='Live'?(x.fresh?x.minute+'′':'Задержка'):x.s==='Finished'?'Итог':new Date(x.t*1000).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'})+' МСК'
+function update(){
+ const x=items[n%items.length]
+ chip.textContent=err?'⚽ Нет связи':x?'⚽ '+(x.score[0]==null?clock(x):x.score.join(':'))+' '+x.h.slice(0,4)+'·'+x.a.slice(0,4):'⚽ Мой вечер'
+ if(modal.open)list()
+}
+function list(){
+ const pos=modal.scrollTop
+ modal.innerHTML='<div class="pr10"><b>Мой вечер · футбол</b><button id="pc10">Закрыть</button></div>'+(err?'<p>Связь прервалась. Данные могут устареть.</p>':'')+pins.map(i=>{
+ const x=items.find(a=>a.id===i)
+ return `<div class="pr10"><button data-match10="${i}">${x?esc(title(x))+'<br><b>'+esc(clock(x))+' · '+esc(x.note||'Протокол ↗')+'</b>':'Матч пока недоступен'}</button><button data-rm10="${i}" aria-label="Открепить">×</button></div>`
+ }).join('')+'<div id="protocol10"></div>'
+ modal.scrollTop=pos
+ if(expanded)protocol(expanded)
+}
+const call=async params=>(await fetch('/sport-api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:api.initData,...params}),signal:AbortSignal.timeout(16000)})).json()
+let detail=null
+async function protocol(i){
+ const box=modal.querySelector('#protocol10');if(!box)return
+ if(detail?.match?.id===i)render(detail);else box.textContent='Загружаем…'
+ const serial=++version
+ try{const d=await call({match:i,tab:'base'});if(serial!==version||!modal.open)return
+ if(d.error)box.textContent=d.error;else{detail=d;render(d)}
+ }catch{if(serial===version)box.textContent='Нет связи с матчем'}
+ function render(d){box.innerHTML='<h3>'+esc(title(d.match))+'</h3>'+(d.mine||[]).map(l=>'<p>'+esc(l.label)+' · '+esc(l.hint||'Ожидаем')+'</p>').join('')+((d.events||[]).slice(-10).reverse().map(e=>'<p><b>'+esc(e.elapsed)+(e.extra?'+'+esc(e.extra):'')+'′</b> '+esc(e.type===3?'Замена':({'Normal Goal':'Гол','Yellow Card':'Жёлтая','Red Card':'Удаление','Own Goal':'Автогол','Penalty':'Пенальти'})[e.name]||e.name||'Событие')+' · '+esc(e.player?.name||'')+(e.assistPlayer?' → '+esc(e.assistPlayer.name):'')+'</p>').join('')||'<p>Событий пока нет.</p>')}
+}
+chip.onclick=()=>{expanded=items[n%items.length]?.id||0;modal.showModal();list()}
+modal.onclick=e=>{
+ const b=e.target.closest('button');if(!b)return
+ if(b.id==='pc10')return modal.close()
+ if(b.dataset.match10){expanded=+b.dataset.match10;return protocol(expanded)}
+ const i=+b.dataset.rm10;if(!i)return
+ pins=pins.filter(t=>t!==i);items=items.filter(t=>t.id!==i);if(expanded===i)expanded=0
+ try{localStorage.setItem(key,JSON.stringify(pins))}catch{}
+ if(!pins.length){modal.close();chip.remove()}else update()
+}
+modal.addEventListener('close',()=>{version++;expanded=0})
+async function tick(){
+ if(active||document.hidden||!pins.length)return
+ active=true
+ try{
+ const d=await call({view:'ticker',ids:pins});if(!Array.isArray(d.list))throw Error()
+ items=d.list.filter(x=>pins.includes(x.id));err=false
+ items.forEach((x,i)=>{const a=x.score.join(':');if(old[x.id]&&old[x.id]!==a&&x.fresh){n=i;if(!matchMedia('(prefers-reduced-motion: reduce)').matches)chip.animate([{background:'#5a9329'},{background:'#142522'}],700)}old[x.id]=a})
+ }catch{err=true}finally{active=false;update()}
+}
+update();tick();setInterval(tick,12000);setInterval(()=>{if(!document.hidden&&!modal.open&&items.length>1){n++;update()}},4500);document.addEventListener('visibilitychange',tick)
+})()
 </script></html>

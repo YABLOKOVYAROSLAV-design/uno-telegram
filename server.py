@@ -1008,6 +1008,66 @@ async def clubpost(request):
 def club_link(username,key,k,text):
     return {'text':text,'reply_markup':{'inline_keyboard':[[{'text':'Открыть клуб' if k=='home' else 'Открыть футбол' if k.startswith('sport') else 'За стол','url':f'https://t.me/{username}?startapp={key}_p28_{k}'}]]}}
 
+def report10(db,username,chat,key,k,text):
+    m=re.match(r"^\[P28:(\d+)\]",text) if k=='sport' else None
+    if not m:
+        return telegram('sendMessage',dict(chat_id=chat,**club_link(username,key,k,text[:4050])))
+    i=int(m[1])
+    row=db.execute('SELECT msg FROM sp_edit10 WHERE chat=? AND i=?',(chat,i)).fetchone()
+    msg=dict(chat_id=chat,**club_link(username,key,k,text[m.end():][:4050]))
+    if row:
+        try:return telegram('editMessageText',dict(**msg,message_id=row[0]))
+        except HTTPError as e:
+            if e.code!=400:raise
+            reason=e.read(2048).decode('utf-8','ignore').lower()
+            if 'not modified' in reason:return
+            if 'not found' not in reason and "can't be edited" not in reason:raise
+    message=telegram('sendMessage',msg)
+    db.execute('INSERT OR REPLACE INTO sp_edit10 VALUES(?,?,?)',(chat,i,message['message_id']))
+
+def dm10():
+    with closing(connect()) as db,db:
+        row=db.execute('SELECT id,u,body FROM sp_dm10 ORDER BY id LIMIT 1').fetchone()
+        if not row:return
+        try:telegram('sendMessage',dict(chat_id=row[1],text=row[2][:4050]))
+        except HTTPError as e:
+            if e.code not in (400,403):raise
+        db.execute('DELETE FROM sp_dm10 WHERE id=?',(row[0],))
+
+def paper10(db,now):
+    if os.getenv('P28_DAILY')!='1' or now.hour!=23:return
+    day=now.date().isoformat()
+    db.execute('CREATE TABLE IF NOT EXISTS paper10(chat INTEGER, day TEXT, PRIMARY KEY(chat,day))')
+    start=int(now.replace(hour=0,minute=0,second=0,microsecond=0).timestamp())
+    for key,c in db.execute('SELECT key,chat FROM rooms WHERE chat NOT IN (SELECT chat FROM paper10 WHERE day=?)',(day,)).fetchall():
+        q=db.execute('SELECT uid FROM club_players WHERE chat=? UNION SELECT uid FROM scores WHERE chat=? LIMIT 1',(c,c)).fetchone()
+        msg=None
+        if q:
+            try:club.book(db,c,str(q[0]),dict(op='evening',key=key))
+            except ValueError:pass
+            else:msg=db.execute('SELECT last_insert_rowid()').fetchone()[0]
+        top=db.execute('SELECT p.n,sum(pay-stake) FROM sp_slip s JOIN sp_people p ON p.c=s.c AND p.u=s.u WHERE s.c=? AND s.done>=? AND s.done<=? GROUP BY s.u ORDER BY 2 DESC LIMIT 3',(c,start,int(now.timestamp()))).fetchall()
+        if top:
+            add='⚽ Футбол · расчёты за день\n'+'\n'.join(n+' · '+sport.money(v) for n,v in top)
+            if msg:db.execute("UPDATE club_messages SET text=substr(text||char(10)||char(10)||?,1,4050) WHERE id=?",(add,msg))
+            else:db.execute("INSERT INTO club_messages(chat,game,room,text) VALUES(?,'home',?,?)",(c,key,add))
+        if msg or top:db.execute('INSERT OR IGNORE INTO paper10 VALUES(?,?)',(c,day))
+    db.execute("DELETE FROM paper10 WHERE day<date(?,'-31 day')",(day,))
+
+def extras10():
+    nxt=0
+    while True:
+        try:
+            if time.monotonic()>=nxt:
+                nxt=time.monotonic()+300
+                with closing(connect()) as db,db:paper10(db,sport.datetime.now(sport.MSK))
+            dm10()
+        except Exception as e:
+            print("Club digest:",type(e).__name__,flush=True)
+            time.sleep(20)
+        time.sleep(3)
+
+
 def posts6(username):
     while True:
         try:
@@ -1016,7 +1076,7 @@ def posts6(username):
                 if row:
                     rid,chat,key,k,text=row
                     db.execute('UPDATE club_messages SET retry=? WHERE id=?',(time.time()+60,rid));db.commit()
-                    telegram('sendMessage',dict(chat_id=chat,**club_link(username,key,k,text)))
+                    report10(db,username,chat,key,k,text)
                     db.execute('DELETE FROM club_messages WHERE id=?',(rid,));db.commit()
                 post_art(db)
         except Exception as exc:print('Club post:',type(exc).__name__,flush=True)
@@ -1237,7 +1297,7 @@ def release_backup():
     if not Path(DB).is_file() or not Path(DB).stat().st_size:return
     dest=Path(DB).resolve().parent/'p28-backups'
     dest.mkdir(exist_ok=True)
-    name=dest/'before-club-9.sqlite'
+    name=dest/'before-club-10.sqlite'
     if name.exists():return
     temp=name.with_suffix('.tmp')
     with closing(connect()) as source,closing(sqlite3.connect(temp)) as copy:
@@ -1279,6 +1339,7 @@ def poll():
             username=telegram("getMe",{})["username"]
             print(f"Telegram connected: @{username}",flush=True)
             threading.Thread(target=posts6,args=(username,),daemon=True).start()
+            threading.Thread(target=extras10,daemon=True).start()
             threading.Thread(target=publish_results,args=(username,),daemon=True).start()
             break
         except Exception:
@@ -1346,7 +1407,7 @@ if __name__=="__main__":
         except Exception as e:print("Backup failed",type(e).__name__,flush=True)
     release_backup()
     setup()
-    print("P28 CLUB 9 | SQLite",DB,"| Volume",os.getenv("RAILWAY_VOLUME_MOUNT_PATH","not detected"),flush=True)
+    print("P28 CLUB 10 | SQLite",DB,"| Volume",os.getenv("RAILWAY_VOLUME_MOUNT_PATH","not detected"),flush=True)
     threading.Thread(target=backups,daemon=True).start()
     threading.Thread(target=poll,daemon=True).start()
     web.run_app(app(),host="0.0.0.0",port=int(os.environ.get("PORT","8080")),access_log=None)
