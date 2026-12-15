@@ -609,6 +609,50 @@ const banner11=(b,front=true)=>{
 function ledger11(list){
  return list.map(x=>`<div class="line11"><span>${esc(x.label)}<small>№${x.id} · ${new Date(x.t*1000).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})} МСК</small></span><b class="${x.delta>0?'mint':x.delta?'gold':'muted'}">${x.delta?(x.delta>0?'+':'')+cash11(x.delta):'✓'}</b></div>`).join('')||'<p>Здесь появятся начисления и обмены.</p>'
 }
+const pct12=x=>fmt(x/100)+'%', date12=x=>new Date(x*1000).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})+' МСК'
+function vault12(v){
+ if(!v)return ''
+ const q=v.loan,rate=v.bp===null?'—':pct12(v.bp), dep=Math.max(0,v.bp-150)
+ return `<div class="box11"><div class="between"><b>Ставка ЦБ · ${rate}</b><small>${v.asof.split('-').reverse().join('.')}</small></div>
+ ${!v.fresh?'<small>Нет свежей ставки. Новые вклады и кредиты временно недоступны.</small>':''}
+ <div class="line11"><span>Вклад<small class="mint">${pct12(dep)} годовых</small></span><b>${cash11(v.savings)}</b></div>
+ <small>В сейф начислено за всё время · ${cash11(v.income)}</small>
+ <div class="pair11">${v.fresh?act11('save','Внести'):''}${v.savings?act11('redeem','Снять'):''}</div>
+ <div class="line11"><span>Кредит · 7 дней<small class="gold">${pct12(q?q.bp:v.bp+150)} годовых</small></span><b>${q?cash11(q.owed):'до '+cash11(v.cap)}</b></div>
+ ${q?`<small>${v.now>=q.due?'Срок истёк':'Вернуть до'} · ${date12(q.due)}<br>Основной долг · ${cash11(q.principal)}<br>Начислено · ${cash11(q.owed-q.principal)}<br>Без платежей удержим ${cash11(q.charge)} из лимита ${date12(q.bill)}. Останется ${cash11(100000-q.charge)}.</small>${act11('repay','Погасить','primary wide')}`:v.fresh?act11('borrow','Рассчитать кредит','soft wide'):''}
+ ${v.base<100000?'<small>На этой неделе из лимита удержано '+cash11(100000-v.base)+' за кредит.</small>':''}</div>`
+}
+function vaultForm12(op,b){
+ const v=b.vault,q=v.loan
+ const [title,cap,info12]={
+ save:['Пополнить вклад',b.safe,'Ставка ЦБ минус 1,5 п. п. Сейчас '+pct12(Math.max(0,v.bp-150))+' годовых. Проценты за фактическое время идут в сейф. Ставка меняется вместе с ЦБ.'],
+ redeem:['Снять со вклада',v.savings,'Сумма вернётся в сейф. Начисленный доход сохраняется.'],
+ borrow:['Кредит на 7 дней',v.cap,'Ставка ЦБ плюс 1,5 п. п. Фиксируем '+pct12(v.bp+150)+' годовых. Досрочно платишь за фактическое время. После 7 суток проценты больше не растут.'],
+ repay:['Погасить кредит',Math.min(b.safe,q?.owed),'Можно погасить долг полностью или частично из сейфа. Сначала погашаются проценты.']
+ }[op]
+ const value=op==='repay'||op==='redeem'?cap:Math.min(10000,cap)
+ modal(title,'<div class="b11" data-static><p>'+info12+'</p><small>В сейфе '+cash11(b.safe)+' · только игровые ₽</small><label for="num11">Сумма до '+cash11(cap)+'</label><input id="num11" type="number" inputmode="numeric" min="1" max="'+cap+'" value="'+value+'"><div class="tabs11">'+[...new Set([1000,10000,50000,cap])].filter(x=>x&&x<=cap).map(x=>act11('sum:'+x,fmt(x))).join('')+'</div><div class="box11" id="calc11"></div>'+act11('confirm',op==='borrow'?'Взять кредит':'Подтвердить','primary wide')+act11('bank','Отмена')+'</div>')
+ dialog.scrollTop=0
+ const el=$('num11')
+ el.oninput=()=>{
+ const x=+el.value,ok=Number.isSafeInteger(x)&&x>0&&x<=cap
+ const row=(k,z)=>'<div class="line11"><span>'+k+'</span><b>'+cash11(z)+'</b></div>'
+ let h=row('В сейфе после',b.safe+(['save','repay'].includes(op)?-x:x))
+ if(op==='borrow'){
+ const fee=Math.round(x*(v.bp+150)*7/3650000)
+ h+=row('Проценты за 7 дней',fee)+row('К возврату',x+fee)+'<small>Срок до '+date12(v.now+604800)+'. Без погашения '+date12(v.weekBill)+' лимит уменьшится до '+cash11(100000-x-fee)+'.</small>'
+ }else if(op==='repay')h+=row('Остаток долга сейчас',q.owed-x)
+ else{
+ const sum=v.savings+(op==='save'?x:-x)
+ h+=row('На вкладе',sum)+'<small>Доход за 7 дней при текущей ставке ≈ '+cash11(Math.round(sum*Math.max(0,v.bp-150)*7/3650000))+'</small>'
+ }
+ $('calc11').innerHTML=ok?h:'<small>Проверь сумму и доступный остаток.</small>'
+ dialog.querySelector('[data-a="b11:confirm"]').disabled=!ok
+ quote11=ok?{op,n:x,bp:v.bp,loanId:q?.id,full:op==='repay'&&x===q.owed,weekBill:v.weekBill}:null
+ }
+ el.oninput()
+}
+
 function bankPage11(page='bank',notice=''){
  const b=funds11
  if(!b)return
@@ -616,7 +660,7 @@ function bankPage11(page='bank',notice=''){
  const nav=page==='bank'?'':act11('bank','‹ Кошелёк','back11')
  if(page==='bank'){
  h=banner11(b)+`<div class="actions11">${['exchange','missions','shop','rich','transactions'].map(k=>'<button data-a="b11:'+k+'">'+ico11(k)+'<span>'+({exchange:'Обмен',rich:'Топ',transactions:'История',missions:'Задания',shop:'Магазин'})[k]+'</span></button>').join('')}</div>
- <div class="box11"><div class="line11"><span>Рейтинг<small>Свободная прибыль · ${cash11(b.available)}</small></span><b>${cash11(b.ranked)}</b></div>
+ ${vault12(b.vault)}<div class="box11"><div class="line11"><span>Рейтинг<small>Свободная прибыль · ${cash11(b.available)}</small></span><b>${cash11(b.ranked)}</b></div>
  ${b.available?act11('earn','Перевести прибыль в сейф','primary wide'):''}
  <div class="line11"><span>Свободный спорт<small>Сохраняется между неделями</small></span><b>${cash11(b.free)}</b></div>
  <div class="pair11">${act11('deposit','Пополнить')}${act11('withdraw','В сейф')}</div>
@@ -624,7 +668,7 @@ function bankPage11(page='bank',notice=''){
  <div class="box11">${Object.keys(titles).map(g=>'<div class="line11"><span>'+titles[g]+' · '+fmt(b.wallets[g].amount)+'<small>'+info[g][0]+' · к обмену '+fmt(b.wallets[g].can)+'</small></span>'+act11('buy:'+g,'Докупить')+'</div>').join('')}</div>
  <small>Только для этой группы. Реальные платежи и вывод не предусмотрены.</small>`
  }else if(page==='card'){
- h=banner11(b,false)+'<p>Уровень зависит от остатка в сейфе. '+(b.next?'До '+b.next[1]+' осталось '+cash11(b.next[0]-b.safe)+'.':'Достигнут максимальный уровень.')+'</p>'+
+ h=banner11(b,false)+'<p>Уровень учитывает сейф и вклад за вычетом основного долга. '+(b.next?'До '+b.next[1]+' осталось '+cash11(b.next[0]-b.capital)+'.':'Достигнут максимальный уровень.')+'</p>'+
  ['Silver','Gold','Platinum','Black','Imperial','Legend'].map((l,i)=>'<div class="between"><b class="'+(i===b.idx?'gold':'')+'">'+(i===b.idx?'◆ ':'')+l+'</b><span>'+cash11([0,1e5,5e5,1e6,5e6,1e7][i])+'</span></div>').join('')+'<small>Это внутренняя карта игрока. Она не имеет платёжных реквизитов.</small>'
  }else if(page==='exchange'){
  h='<p>Прибыль спортивного рейтинга поступает в сейф после расчёта последнего купона недели. Можно забрать её раньше.</p>'+act11('earn','Рейтинг → сейф · '+cash11(b.available),'primary')+act11('deposit','Сейф → свободный спорт')+act11('withdraw','Свободный спорт → сейф')+
@@ -632,7 +676,7 @@ function bankPage11(page='bank',notice=''){
  }else if(page==='transactions'){
  h='<small>Изменения сейфа и итоги партий · время Москвы</small><div class="box11">'+ledger11(b.history)+'</div>'+(b.history.length&&b.history.length%40===0?act11('more','Предыдущие операции'):'')
  }else if(page==='rich'){
- h='<p>Сейф, доступные к обмену фишки по 8 ₽ и свободный спортивный баланс без резерва. Средства в игре не учитываются.</p>'+b.rich.map((x,i)=>'<div class="line11"><span class="clip">'+(i+1)+'. '+esc(x.n)+(x.id===s.me?' · ты':'')+'</span><b class="'+(i===0?'gold':'mint')+'">'+cash11(x.value)+'</b></div>').join('')
+ h='<p>Сейф и вклад за вычетом основного долга, доступные к обмену фишки по 8 ₽ и свободный спортивный баланс без резерва. Средства в игре не учитываются.</p>'+b.rich.map((x,i)=>'<div class="line11"><span class="clip">'+(i+1)+'. '+esc(x.n)+(x.id===s.me?' · ты':'')+'</span><b class="'+(i===0?'gold':'mint')+'">'+cash11(x.value)+'</b></div>').join('')
  }else if(page==='missions'){
  h='<p>Награды приходят в сейф автоматически. Смена дня в полночь по Москве. Нужен хотя бы один соперник.</p><div class="box11">'+[['uno','Победа в Уно',1000],['nard','Победа в нардах',1500],['city','Победа в Кварталах',3000],['mix','Разные игры · '+Math.min(b.games,3)+'/3',1000]].map(([k,t,n])=>'<div class="line11"><span>'+t+'</span><b class="mint">'+(b.claimed.includes(k)?'✓ ':'+ ')+cash11(n)+'</b></div>').join('')+'</div><h3>Пять победных дней</h3><small>+5 000 ₽ один раз за каждую игру</small>'+Object.keys(info).map(g=>'<div class="between"><span>'+info[g][0]+'</span><b>'+Math.min(5,b.progress[g]||0)+' / 5</b></div>').join('')+'<b class="gold">Игрок недели · +15 000 ₽</b><p>Побеждай хотя бы в три разных дня. В зачёт идёт одна победа с тем же составом в день. При равенстве лидеры получают награду каждый.</p>'
  }else if(page==='shop'){
@@ -693,6 +737,7 @@ async function handle11(id){
  if(a==='cat'){cat11=v;bankPage11('shop');return}
  if(a==='sum'){$('num11').value=v;$('num11').oninput();return}
  if(['buy','sell','deposit','earn','withdraw'].includes(a))return form11(a,v)
+ if(['save','redeem','borrow','repay'].includes(a))return vaultForm12(a,b)
  if(a==='reserve'||a==='shopbuy'){
  quote11=a==='reserve'?{op:'reserve'}:{op:'shop',item:v}
  modal(a==='reserve'?'Использовать резерв?':b.items[v].name,'<div data-static class="b11"><p>'+(a==='reserve'?'5 000 игровых ₽ только для свободного спорта. Раз в неделю, когда осталось меньше 100 ₽ и нет открытых купонов на этом счёте.':'Списать '+cash11(b.items[v].price)+' из сейфа и применить оформление?')+'</p>'+act11('confirm','Подтвердить','primary')+act11(a==='reserve'?'bank':'shop','Назад')+'</div>');return}
@@ -728,13 +773,13 @@ function home(){
  const current=key&&s.tables[key].phase==='game';
  root.innerHTML=`<div class="stack">
  <div class="hero11"><button data-a="b11:open:bank"><span class="chip11">${ico11('bank')}</span><span class="clip"><small>P28 BANK · сейф</small><b>${cash11(s.safe||0)}</b></span></button><button data-a="b11:open:shop"><small>Коллекция</small>Магазин ↗</button></div>
- ${key?`<button class="hero" data-a="go:${key}" style="--tone:${info[key][2]}">${art(key)}<div class="cap gold">${current?'Партия идёт':'Сбор открыт'}</div><h1>${info[key][0]}</h1><span class="primary">${current?(s.tables[key].mine?'Продолжить':'Смотреть'):'За стол'} →</span></button>`:`<div class="hero clubpic" style="--tone:#275a86">${art('club')}<div class="cap gold">REVOLUTION · 11</div><h1>Падонки<br>2028</h1></div>`}
+ ${key?`<button class="hero" data-a="go:${key}" style="--tone:${info[key][2]}">${art(key)}<div class="cap gold">${current?'Партия идёт':'Сбор открыт'}</div><h1>${info[key][0]}</h1><span class="primary">${current?(s.tables[key].mine?'Продолжить':'Смотреть'):'За стол'} →</span></button>`:`<div class="hero clubpic" style="--tone:#275a86">${art('club')}<div class="cap gold">REVOLUTION · 11.1</div><h1>Падонки<br>2028</h1></div>`}
  ${key&&s.tables[key].guests?.length?'<div class="guests">'+s.tables[key].guests.map(([n,photo])=>'<span class="tag">'+(photo?'<img loading="lazy" referrerpolicy="no-referrer" alt="" src="'+esc(photo)+'">':'')+esc(n)+'</span>').join('')+'</div>':''}
- <button data-a="go:sport" style="position:relative;overflow:hidden;text-align:left;border:1px solid #407755;border-radius:22px;background:linear-gradient(112deg,#12362d,#15523e);padding:17px;color:white"><svg viewBox="0 0 170 120" style="position:absolute;height:140%;right:-25px;top:-18%;transform:rotate(-18deg)" fill="none" stroke="#adfba282" stroke-width="2"><rect x="4" y="4" width="160" height="112"/><path d="M84 4V116M4 28H33V92H4"/><circle cx="84" cy="60" r="21"/><path d="M17 87Q42 47 88 60T145 24" stroke-dasharray="6 4" stroke="#ccff5e"/><circle cx="87" cy="60" r="8" fill="#ccff5e"/></svg><span class="cap" style="color:#c6ff6a">P28 SPORT · 11</span><div style="font-size:25px;font-weight:900">Футбол ↗</div><small>Прогнозы · 100 000 игровых ₽</small></button>
+ <button data-a="go:sport" style="position:relative;overflow:hidden;text-align:left;border:1px solid #407755;border-radius:22px;background:linear-gradient(112deg,#12362d,#15523e);padding:17px;color:white"><svg viewBox="0 0 170 120" style="position:absolute;height:140%;right:-25px;top:-18%;transform:rotate(-18deg)" fill="none" stroke="#adfba282" stroke-width="2"><rect x="4" y="4" width="160" height="112"/><path d="M84 4V116M4 28H33V92H4"/><circle cx="84" cy="60" r="21"/><path d="M17 87Q42 47 88 60T145 24" stroke-dasharray="6 4" stroke="#ccff5e"/><circle cx="87" cy="60" r="8" fill="#ccff5e"/></svg><span class="cap" style="color:#c6ff6a">P28 SPORT · 11</span><div style="font-size:25px;font-weight:900">Футбол ↗</div><small>Прогнозы · до 100 000 ₽ в неделю</small></button>
  <div class="between" id="tiles9"><h2>Выбери стол</h2><span class="muted">6 игр</span></div>
  <div class="grid">${list.map(k=>{const [t,n,b,i]=info[k],table=s.tables[k];return `<button data-a="go:${k}" class="tile" style="--tone:${b}">${art(k)}<span class="cap">${i}</span><b>${t}</b><small>${table?.n&&table.phase!=='done'?(table.phase==='game'?'Играют':'В лобби')+' · '+table.n:n+(k==='nard'?' игрока':' игроков')}</small></button>`}).join('')}</div>
  <div class="between"><b>Мои балансы</b><small>Только для игры</small></div>
- <div class="wallets">${['durak','poker','21'].map(k=>`<div><small>${titles[k]}</small><strong>${fmt(s.wallets[k])}</strong></div>`).join('')}</div>${bookButtons()}<div class="pair11">${act11('open:missions','Задания')}${act11('open:rich','P28 Forbes')}</div>${btn('news11','Что нового · 11.0','soft')}</div>${rail9()}`
+ <div class="wallets">${['durak','poker','21'].map(k=>`<div><small>${titles[k]}</small><strong>${fmt(s.wallets[k])}</strong></div>`).join('')}</div>${bookButtons()}<div class="pair11">${act11('open:missions','Задания')}${act11('open:rich','P28 Forbes')}</div>${btn('news11','Что нового · 11.1','soft')}</div>${rail9()}`
 }
 function config10(){
  const opts=(k,d,vals)=>'<div class="fmt10">'+vals.map(([v,n])=>btn(s.ops.config10?'cfg:'+k+':'+v:'readonly',n,(s[k]??d)===v?'picked':'soft')).join('')+'</div>'
@@ -940,7 +985,7 @@ function amount(id){
 function click(id){
  if(id.startsWith('b11:'))return handle11(id)
  const [k,v]=id.split(':');if(extras(id,k,v))return;
- if(k==='news11')return modal('REVOLUTION · 11.0','<h3>Один сейф для всей игры</h3><p>Забирай прибыль прогнозов, выполняй задания и меняй игровые ₽ на фишки. Каждый понедельник начинается новая рейтинговая неделя. Свободный счёт остаётся с тобой.</p><h3>Коллекция</h3><p>Выбери оформление стола, карт и профиля. У чёрного джека появились разделение и удвоение.</p>'+act11('open:bank','Открыть кошелёк','primary'))
+ if(k==='news11')return modal('P28 Bank · 11.1','<h3>Вклад</h3><p>Переведи игровые ₽ из сейфа на вклад. Годовая ставка равна ключевой ставке ЦБ минус 1,5 п. п. Забрать деньги можно в любой момент.</p><h3>Кредит на неделю</h3><p>Годовая ставка на день выдачи равна ключевой ставке ЦБ плюс 1,5 п. п. Вернуть можно частями. В первый понедельник после семи суток остаток с процентами вычитается из недельного лимита прогнозов.</p>'+act11('open:bank','Открыть кошелёк','primary'))
  if(k==='cfg')return send('config10',{field:v,n:+id.split(':')[2]})
  if(k==='readonly')return tell('Меняет ведущий')
  if(k==='series10')return modal('Турнир · сумма фишек',s.ps.map(q=>'<p>'+name(q)+' · '+fmt(s.scores10?.[q]||0)+'</p>').join('')+(s.hands10||[]).map((a,i)=>'<div class="sheet">Раздача '+(i+1)+' · '+a.winners.map(name).join(', ')+'<p>'+esc(a.why)+'</p>'+cards(a.board||[])+'</div>').join(''))

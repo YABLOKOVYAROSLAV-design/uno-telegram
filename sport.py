@@ -398,7 +398,7 @@ def command(db,c,u,n,cmd):
         line=[x for x in feed.line() if (x['s']=='Live')==(cmd=='live')]
         return header+('\n'.join((datetime.fromtimestamp(x['t'],MSK).strftime('%d.%m %H:%M') if cmd=='matches' else ':'.join(map(str,x['score'])))+f" · {x['h']} — {x['a']}" for x in line[:12]) or 'Сейчас в списке нет матчей. '+feed.status())
     r=next(x for x in board(db,c,w) if x['u']==u)
-    return header+f"{r['n']} · {r['rank']}\nРейтинг · {money(balance(db,c,u,w))} · в игре {money(r['held'])}\nКупонов {r['count']} · прибыль {money(r['profit'])}\nСвободный · {money(balance(db,c,u,bank.FREE))}\nРейтинг с понедельника · 100 000 ₽. Обмен /bank\n/live · /matches · /bets · /sporttop · /sportall"
+    return header+f"{r['n']} · {r['rank']}\nРейтинг · {money(balance(db,c,u,w))} · в игре {money(r['held'])}\nКупонов {r['count']} · прибыль {money(r['profit'])}\nСвободный · {money(balance(db,c,u,bank.FREE))}\nЛимит недели · {money(bank.base(db,c,u,w))}. Обмен /bank\n/live · /matches · /bets · /sporttop · /sportall"
 class Reject(Exception):pass
 def check(ok,msg='Проверь купон'):
     if not ok:raise Reject(msg)
@@ -495,10 +495,10 @@ def install(app,connect,auth):
             now=int(time.time());w=scope11(b,now)
             with closing(connect()) as db:
                 db.execute('BEGIN')
-                out=dict(u=u,t=now,w=week(now),pool='free' if w<0 else 'rank',balance=balance(db,c,u,w),receipt=receipt,status=feed.status())
+                out=dict(u=u,t=now,w=week(now),base=bank.base(db,c,u,week(now)),pool='free' if w<0 else 'rank',balance=balance(db,c,u,w),receipt=receipt,status=feed.status())
                 out['profit'],out['held']=db.execute('SELECT coalesce(sum(coalesce(pay-stake,0)),0),coalesce(sum(case when pay is null then stake else 0 end),0) FROM sp_slip WHERE c=? AND u=? AND w=?',(c,u,w)).fetchone()
                 if b.get('view')=='stats':
-                    graph=[0 if w<0 else SEED]
+                    graph=[0 if w<0 else bank.base(db,c,u,w)]
                     for delta, in db.execute('SELECT pay-stake FROM sp_slip WHERE c=? AND u=? AND w=? AND pay IS NOT NULL ORDER BY done,id',(c,u,w)):graph.append(graph[-1]+delta)
                     out.update(analytics=numbers9(db,c,u,w<0),rows=forecast10(db,c,w,board(db,c,w)),awards=awards10(db,c,w),all=board(db,c,w if w<0 else 0),graph=graph[-200:],**{k:slips(db,c,u,w,k) for k in ('mine','friends','archive')})
                 else:
