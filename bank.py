@@ -298,7 +298,15 @@ def accrue(db,c,u,t):
 def base(db,c,u,w):
     # The scheduled charge also applies to the first read after a restart,
     # even if the maintenance job hasn't run yet.
-    return SEED-first(db,'SELECT coalesce(sum(charge),0) FROM vault_loan WHERE c=? AND u=? AND bill=?',c,u,w)-first(db,'SELECT coalesce(sum(charge),0) FROM peer12 WHERE c=? AND borrower=? AND bill=?',c,u,w)
+    charges=db.execute("""SELECT bill,charge FROM vault_loan WHERE c=? AND u=? AND bill<=?
+        UNION ALL SELECT bill,CASE WHEN status='live' THEN owed ELSE charge END
+        FROM peer12 WHERE c=? AND borrower=? AND bill<=? ORDER BY bill""",(c,u,w,c,u,w))
+    debt=0
+    prev=w
+    for bill,amount in charges:
+        debt=max(0,debt-SEED*max(0,(bill-prev)//WEEK))+amount
+        prev=bill
+    return max(0,SEED-max(0,debt-SEED*((w-prev)//WEEK)))
 
 def collect(db,t):
     db.execute("UPDATE peer12 SET status='expired' WHERE status='offer' AND expires<=?",(t,))
@@ -328,7 +336,7 @@ def vault(db,c,u,t):
     date,bp=rate(db,t)
     fresh=bool(date and t-midnight(date)<15*DAY)
     existing=loan(db,c,u,t)
-    cap=SEED*DEN//(DEN+((bp or 0)+150)*WEEK) if fresh and not contract(db,c,u)[0] else 0
+    cap=SEED*DEN//(DEN+((bp or 0)+150)*WEEK) if fresh and not existing else 0
     return dict(weekBill=week(t+WEEK-1)+WEEK,asof=date,bp=bp,fresh=fresh,cap=cap,loan=existing,now=t,base=base(db,c,u,week(t)),
         savings=first(db,'SELECT amount FROM vault_save WHERE c=? AND u=?',c,u),
         income=first(db,"SELECT coalesce(sum(n),0) FROM b11_tx WHERE c=? AND u=? AND kind='yield'",c,u))
@@ -426,10 +434,13 @@ def schema12(db):
         for i,t0 in db.execute('SELECT id,t FROM sp_slip WHERE w=-1').fetchall():
             db.execute('UPDATE sp_slip SET w=? WHERE id=?',(week(t0),i))
 
+def peer_live(db,c,u):
+    return bool(first(db,"SELECT 1 FROM peer12 WHERE c=? AND borrower=? AND status='live'",c,u))
+
 def contract(db,c,u):
-    row=db.execute("""SELECT 'b'||id,principal FROM vault_loan WHERE c=? AND u=? AND active=1
-        UNION ALL SELECT 'p'||id,min(amount,owed) FROM peer12 WHERE c=? AND borrower=? AND status='live'""",(c,u,c,u)).fetchone()
-    return row or ('',0)
+    rows=db.execute("""SELECT 'b'||id,principal FROM vault_loan WHERE c=? AND u=? AND active=1
+        UNION ALL SELECT 'p'||id,min(amount,owed) FROM peer12 WHERE c=? AND borrower=? AND status='live'""",(c,u,c,u)).fetchall()
+    return ",".join(i for i,_ in rows),sum(x for _,x in rows)
 
 def rights(db,c,u):
     return db.execute('SELECT gain,credit FROM rights12 WHERE c=? AND u=?',(c,u)).fetchone() or (0,0)
@@ -480,7 +491,7 @@ def refund(db,sid,pay,t):
     log(db,c,u,t,'return',r,r,'Расчёт купона №'+str(sid))
     live,p=contract(db,c,u)
     a=min(r,g)+(max(0,pay-s) if legacy else 0)
-    b=min(r-a,k,max(0,p-rights(db,c,u)[1])) if live==key else 0
+    b=min(r-a,k,max(0,p-rights(db,c,u)[1])) if key and set(live.split(",")).intersection(key.split(",")) else 0
     db.execute('UPDATE rights12 SET gain=gain+?,credit=credit+? WHERE c=? AND u=?',(a,b,c,u))
 
 def peers(db,c,u,t):
@@ -488,7 +499,7 @@ def peers(db,c,u,t):
     deals=[dict(id=i,out=l==u,other=r if l==u else l,n=x,bp=bp,owed=z,status=status,expires=e,due=d,bill=b)
         for i,l,r,x,bp,z,status,e,d,b in db.execute("""SELECT id,lender,borrower,amount,bp,owed,status,expires,due,bill
         FROM peer12 WHERE c=? AND (borrower=? OR lender=?) AND status IN ('offer','live') ORDER BY id DESC""",(c,u,u))]
-    return dict(people=people,deals=deals,blocked=bool(contract(db,c,u)[0]),incoming=sum(not q['out'] and q['status']=='offer' for q in deals))
+    return dict(people=people,deals=deals,blocked=peer_live(db,c,u),incoming=sum(not q['out'] and q['status']=='offer' for q in deals))
 
 def pay_lender(db,c,l,i,z,x,t):
     g=first(db,'SELECT gain FROM peer12 WHERE id=?',i)
@@ -522,7 +533,7 @@ def peer_action(db,c,u,t,op,x,a):
     if op in ('cancel','decline'):
         db.execute('UPDATE peer12 SET status=? WHERE id=?',(op,i))
         return 0,'Предложение закрыто №'+str(i)
-    need(not contract(db,c,r)[0],'Сначала погаси текущий долг')
+    need(not peer_live(db,c,r),'Сначала погаси заём у игрока')
     due=t+WEEK;bill=week(due-1)+WEEK
     need(a.get('weekBill')==bill,'Обнови срок возврата')
     g=rights(db,c,l)[0]

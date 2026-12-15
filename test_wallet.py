@@ -68,3 +68,51 @@ class Wallet(TestCase):
                 bank.refund(db,sid,103000,t)
         self.assertEqual(self.request('2')['available'],5000)
         self.assertEqual(self.request('2')['balance'],105000)
+
+    def test_both_loans(self):
+        for uid,bank_first in [('2',True),('3',False)]:
+            v=self.request(uid)['vault']
+            bill=v['weekBill']
+            def borrow():
+                self.request(uid,'borrow',90000,bp=v['bp'],weekBill=bill)
+            if bank_first:
+                borrow()
+            offer=self.request('1','offer',15000,bp=500,recipient=uid)
+            self.request(uid,'accept',15000,deal=offer['peers']['deals'][0]['id'],weekBill=bill)
+            if not bank_first:
+                borrow()
+            b=self.request(uid)
+            self.assertEqual(b['available'],105000)
+            self.assertTrue(b['peers']['blocked'])
+            charge=b['vault']['loan']['charge']+15750
+        self.clock.return_value=bill
+        for uid in ('2','3'):
+            self.assertEqual(self.request(uid)['vault']['base'],0)
+            self.assertEqual(self.request(uid)['available'],0)
+        self.assertEqual(self.request('1')['safe'],31500)
+        self.clock.return_value+=bank.WEEK
+        self.assertEqual(self.request('2')['vault']['base'],200000-charge)
+
+    def test_arcade(self):
+        import casino
+        with closing(self.connect()) as db,db:
+            casino.schema(db)
+        def play(action='view',arg=None,rev=None):
+            return casino.transact(self.connect,lambda u: ('room',u,'Player',''),
+                                   dict(auth='1',action=action,arg=arg,rev=rev))
+        self.assertEqual(play()['balance'],5000)
+        with patch('casino.randbelow',return_value=0):
+            self.assertEqual(play('slots',100,0)['balance'],6100)
+            self.assertRaises(ValueError,play,'slots',100,0)
+            play('flight',100,1)
+            self.assertEqual(play('route',2,2)['round']['pay'],240)
+            self.assertEqual(play('take',None,3)['balance'],6240)
+            play('mine',100,4)
+        with patch('casino.randbelow',return_value=5):
+            play('dig',2,5)
+            self.assertRaises(ValueError,play,'dig',2,6)
+            self.assertEqual(play()['round']['path'],[2])
+        with patch('casino.randbelow',return_value=0):
+            self.assertIsNone(play('dig',0,6)['round'])
+        self.assertEqual(play()['balance'],6140)
+        self.assertEqual(self.request('1')['safe'],30000)

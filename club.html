@@ -457,6 +457,20 @@ body[data-back11=back4] .deck,body[data-back11=back4] .pc.back{background:linear
 body[data-back11=back5] .deck,body[data-back11=back5] .pc.back{background:radial-gradient(1px 1px at 40% 40%,#fff,transparent) 0 0/8px 11px,radial-gradient(ellipse at top right,#6231cf,#08142d 65%)!important}
 body[data-back11=back6] .deck,body[data-back11=back6] .pc.back{background:repeating-linear-gradient(45deg,transparent 0 4px,#e6a67477 4px 5px),repeating-linear-gradient(-45deg,#a23037 0 4px,#58273a 5px 8px)!important}
 body[data-back11=back7] .deck,body[data-back11=back7] .pc.back{background:repeating-linear-gradient(89deg,transparent 0 2px,#ffffff15 2px 3px),linear-gradient(105deg,#415264,#b4c8db,#34465b)!important}
+.lounge13,.arc13{background:radial-gradient(ellipse at 92% 10%,#73405e,transparent 58%),linear-gradient(130deg,#17132b,#322043);color:#fff3dc;border:1px solid #ffc98155;border-radius:22px;padding:16px;text-align:left}
+.lounge13 strong,.arc13 strong{color:#ffdc91;font-size:21px}
+.lounge13 span{float:right;font-size:30px;transform:rotate(-12deg);color:#ffcf80}
+.arc13{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:12px;min-width:0}
+.arc13 small,.lounge13 small{color:#e1cce3;display:block;line-height:1.45}
+.row13,.roll13{display:flex;gap:5px}
+.row13 button,.pits13 button{flex:1;min-width:0;font-size:13px;padding:9px 3px;min-height:44px}
+.gold13{background:#ffdb91;color:#27162c}
+.pits13{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.roll13 b,.pits13 b{background:#130f24;border:1px solid #fff2;border-radius:12px;display:grid;place-items:center;min-height:44px}
+.roll13 b{flex:1;font-size:32px;height:96px;background:#fff2dc}
+.sky13{position:relative;overflow:hidden;height:125px;background:radial-gradient(circle at 79% 34%,#ffeca4 0 16px,transparent 17px),linear-gradient(#303674,#b05d90 75%,#ffb789);border-radius:16px;padding:10px}
+.sky13 span{position:absolute;font-size:34px}
+@media(prefers-reduced-motion:no-preference){.sky13 span,.roll13 b{animation:land13 .36s ease-out backwards}@keyframes land13{from{transform:translateY(22px) rotate(-12deg);opacity:.2}}}
 </style></head>
 <body><header id="head"></header><main id="root"></main><div role="status" id="notice"></div><dialog id="dialog"></dialog>
 <script>
@@ -619,7 +633,7 @@ function vault12(v){
  <small>В сейф начислено за всё время · ${cash11(v.income)}</small>
  <div class="pair11">${v.fresh?act11('save','Внести'):''}${v.savings?act11('redeem','Снять'):''}</div>
  <div class="line11"><span>Кредит · 7 дней<small class="gold">${pct12(q?q.bp:v.bp+150)} годовых</small></span><b>${q?cash11(q.owed):'до '+cash11(v.cap)}</b></div>
- ${q?`<small>${v.now>=q.due?'Срок истёк':'Вернуть до'} · ${date12(q.due)}<br>Основной долг · ${cash11(q.principal)}<br>Начислено · ${cash11(q.owed-q.principal)}<br>Без платежей удержим ${cash11(q.charge)} из лимита ${date12(q.bill)}. Останется ${cash11(100000-q.charge)}.</small>${act11('repay','Погасить','primary wide')}`:v.cap?act11('borrow','Рассчитать кредит','soft wide'):''}
+ ${q?`<small>${v.now>=q.due?'Срок истёк':'Вернуть до'} · ${date12(q.due)}<br>Основной долг · ${cash11(q.principal)}<br>Начислено · ${cash11(q.owed-q.principal)}<br>Без платежей удержим ${cash11(q.charge)} из лимита ${date12(q.bill)}. При двух долгах остаток сверх лимита переносится на следующие недели.</small>${act11('repay','Погасить','primary wide')}`:v.cap?act11('borrow','Рассчитать кредит','soft wide'):''}
  ${v.base<100000?'<small>На этой неделе из лимита удержано '+cash11(100000-v.base)+' за кредит.</small>':''}</div>`
 }
 function vaultForm12(op,b){
@@ -640,7 +654,7 @@ function vaultForm12(op,b){
  let h=row('В сейфе после',b.safe+(['save','repay'].includes(op)?-x:x))
  if(op==='borrow'){
  const fee=Math.round(x*(v.bp+150)*7/3650000)
- h+=row('Проценты за 7 дней',fee)+row('К возврату',x+fee)+'<small>Срок до '+date12(v.now+604800)+'. Без погашения '+date12(v.weekBill)+' лимит уменьшится до '+cash11(100000-x-fee)+'.</small>'
+ h+=row('Проценты за 7 дней',fee)+row('К возврату',x+fee)+'<small>Срок до '+date12(v.now+604800)+'. Без погашения '+date12(v.weekBill)+' из лимита удержим до '+cash11(x+fee)+'. Остаток сверх лимита переносится.</small>'
  }else if(op==='repay')h+=row('Остаток долга сейчас',q.owed-x)
  else{
  const sum=v.savings+(op==='save'?x:-x)
@@ -657,7 +671,7 @@ function peers12(b){
  const {people,deals,blocked}=b.peers
  const name=i=>{const p=people.find(v=>v.id===i);return p?p.name+' · '+p.tag:'Игрок'}
  return '<div class="between"><b>Можно одолжить</b><strong class="gold">'+cash11(b.lendable)+'</strong></div>'+
- '<p>Только свои игровые ₽ из сейфа. Процент фиксируется за 7 дней, даже при досрочном возврате. Один долг одновременно. Остаток удержим из недельного лимита в первый понедельник после срока.</p>'+
+ '<p>Только свои игровые ₽ из сейфа. Процент фиксируется за 7 дней, даже при досрочном возврате. Можно одновременно взять кредит в банке и один заём у игрока. Сумма сверх лимита перейдёт на следующие недели. Остаток удержим из недельного лимита в первый понедельник после срока.</p>'+
  act11('open:peers','Обновить','soft wide')+
  deals.map(q=>{
  const live=q.status==='live'
@@ -665,7 +679,7 @@ function peers12(b){
  <h3>${esc(name(q.other))}</h3>
  <div class="line11"><span>${cash11(q.n)} · ${pct12(q.bp)}<small>${live?'Осталось вернуть':'К возврату'}</small></span><b class="gold">${cash11(q.owed)}</b></div>
  ${live?'<p>Срок · '+date12(q.due)+'<br>Удержание · '+date12(q.bill)+'</p>'+(q.out?'':act11('peerpay:'+q.id,'Погасить','primary wide')):
- '<p>Предложение до '+date12(q.expires)+'</p>'+(q.out?act11('cancel:'+q.id,'Отозвать'):((blocked?'<small>Сначала погаси текущий долг</small>':act11('accept:'+q.id,'Условия','primary'))+act11('decline:'+q.id,'Отклонить')))}
+ '<p>Предложение до '+date12(q.expires)+'</p>'+(q.out?act11('cancel:'+q.id,'Отозвать'):((blocked?'<small>Сначала погаси заём у игрока</small>':act11('accept:'+q.id,'Условия','primary'))+act11('decline:'+q.id,'Отклонить')))}
  </div>`
  }).join('')+'<h3>Дать взаймы</h3>'+(people.map(p=>act11('offer:'+p.id,name(p.id),'soft wide')).join('')||'<p>Попроси друга открыть /bank в этой группе.</p>')
 }
@@ -800,8 +814,60 @@ async function handle11(id){
 }
 
 
+let arcadeState,arcadeBusy=false,arcadeMode='flight',arcadeStake=100
+const games13={flight:'Полёт',mine:'Кирка',slots:'Слоты'}
+const icons13=['🍒','🔔','💎','🍋','⭐']
+const keys13=(a,t,c='soft')=>btn('arc:'+a,t,c)
+function paint13(){
+ const b=arcadeState,r=b.round,h=b.history[0],m=r?.mode||arcadeMode
+ const last=!r&&h?.mode===m?h:null,p=r?.path||last?.path||[]
+ const rules={
+ flight:'6 этапов. Выбери путь или забери фишки после удачного этапа. На кнопках указаны шанс пройти и множитель. При неудаче выплата нулевая. Округление вниз.',
+ mine:'В 16 клетках спрятаны 3 ловушки. После каждого кристалла можно забрать выигрыш. Ловушка обнуляет выплату. На 13-м кристалле выигрыш зачисляется автоматически.',
+ slots:'Пять равновероятных символов. Три одинаковых дают ×12, пара возвращает ставку, три разных — ноль.'}
+ let board=''
+ if(m==='slots')board='<div class="roll13">'+(last?p:[0,2,4]).map((v,i)=>'<b style="animation-delay:'+i*80+'ms">'+icons13[v]+'</b>').join('')+'</div>'
+ if(m==='mine'){
+ const k=r?p.length:0
+ board='<div class="pits13">'+Array.from({length:16},(_,i)=>{const j=p.indexOf(i);return r&&j<0?keys13('dig:'+i,String(i+1)):'<b>'+(j<0?'·':!last?.pay&&last&&j===p.length-1?'💥':'💎')+'</b>'}).join('')+'</div>'
+ if(r)board+='<small>Кристаллов '+k+' · риск ловушки 3 из '+(16-k)+'</small>'
+ }
+ if(m==='flight'){
+ board='<div class="sky13"><small>P28 AIR　 /　 '+p.length+' из 6</small><span style="left:'+(5+p.length*12)+'%;bottom:'+(7+p.length*7)+'%">'+(last&&!last.pay?'☁️':'✈️')+'</span></div>'
+ if(r)board+='<div class="row13">'+['Плавно · 80% · ×1,2','Быстро · 60% · ×1,6','Шторм · 40% · ×2,4'].map((t,i)=>keys13('route:'+i,t)).join('')+'</div>'
+ }
+ const result=last?'<div class="between"><b>Выплата '+fmt(last.pay)+'</b><strong>'+(last.pay>last.stake?'+':'')+fmt(last.pay-last.stake)+'</strong></div>':''
+ const controls=r?(p.length?keys13('take','Забрать '+fmt(r.pay),'primary'):'<small>Выбери '+(m==='mine'?'клетку':'маршрут')+'</small>'):
+ '<div class="row13">'+[50,100,250,500].map(v=>keys13('amount:'+v,v+'',arcadeStake===v?'gold13':'soft')).join('')+'</div>'+
+ (arcadeStake>b.balance?'<small>Недостаточно фишек</small>':keys13('start',(m==='slots'?'Крутить':m==='flight'?'Взлететь':'Начать')+' · '+arcadeStake,'primary'))
+ modal('P28 Casino',`<div class="arc13" data-static>
+ <div class="between"><small>ФИШКИ КАЗИНО</small><strong>◈ ${fmt(b.balance)}</strong></div>
+ ${r?'<div class="between"><b>'+games13[m]+'</b><small>Ставка '+r.stake+'</small></div>':'<div class="row13">'+Object.entries(games13).map(([v,t])=>keys13('mode:'+v,t,m===v?'gold13':'soft')).join('')+'</div>'}
+ ${board}${result}${controls}<small>${rules[m]}</small>
+ <details><summary>История · последние 10</summary>${b.history.map(x=>'<p>'+games13[x.mode]+' · '+fmt(x.stake)+' → '+fmt(x.pay)+'</p>').join('')||'<p>Пока пусто</p>'}</details>
+ <small>Без покупки, обмена и вывода. Каждый день в 00:00 МСК запас пополняется до 5 000 с учётом ставки в игре. Остаток выше 5 000 сохраняется.</small></div>`)
+}
+async function arcade13(id){
+ if(arcadeBusy)return
+ let [,action,v]=id.split(':')
+ if(action==='mode'){arcadeMode=v;return paint13()}
+ if(action==='amount'){arcadeStake=+v;return paint13()}
+ if(action==='start'){action=arcadeMode;v=arcadeStake}
+ arcadeBusy=true
+ if(action==='view')modal('P28 Casino','<div class="arc13" data-static>Загрузка…</div>')
+ const host=dialog.querySelector('.arc13')
+ try{
+ const b=await request11({op:'arcade',action,arg:+v,rev:arcadeState?.rev})
+ if(!dialog.open||dialog.querySelector('.arc13')!==host)return
+ arcadeState=b;arcadeMode=b.round?.mode||b.history[0]?.mode||arcadeMode
+ paint13()
+ }catch(e){if(dialog.open&&dialog.querySelector('.arc13')===host)modal('P28 Casino','<div data-static>'+esc(e.message)+'</div>'+keys13('view','Проверить раунд'))}
+ finally{arcadeBusy=false}
+}
+
 function route11(){
  let dst=arrival11;arrival11=null
+ if(dst==='casino')return arcade13('arc:view')
  if(dst==='profile')return loadBook('me')
  if(dst==='achievements')return loadBook('me').then(()=>{const list=dialog.querySelector('details');if(list)list.open=true})
  if(dst==='settings')return loadBook('style')
@@ -814,13 +880,14 @@ function home(){
  const current=key&&s.tables[key].phase==='game';
  root.innerHTML=`<div class="stack">
  <div class="hero11"><button data-a="b11:open:bank"><span class="chip11">${ico11('bank')}</span><span class="clip"><small>P28 BANK · сейф</small><b>${cash11(s.safe||0)}</b></span></button><button data-a="b11:open:shop"><small>Коллекция</small>Магазин ↗</button></div>
- ${key?`<button class="hero" data-a="go:${key}" style="--tone:${info[key][2]}">${art(key)}<div class="cap gold">${current?'Партия идёт':'Сбор открыт'}</div><h1>${info[key][0]}</h1><span class="primary">${current?(s.tables[key].mine?'Продолжить':'Смотреть'):'За стол'} →</span></button>`:`<div class="hero clubpic" style="--tone:#275a86">${art('club')}<div class="cap gold">REVOLUTION · 11.2</div><h1>Падонки<br>2028</h1></div>`}
+ ${key?`<button class="hero" data-a="go:${key}" style="--tone:${info[key][2]}">${art(key)}<div class="cap gold">${current?'Партия идёт':'Сбор открыт'}</div><h1>${info[key][0]}</h1><span class="primary">${current?(s.tables[key].mine?'Продолжить':'Смотреть'):'За стол'} →</span></button>`:`<div class="hero clubpic" style="--tone:#275a86">${art('club')}<div class="cap gold">REVOLUTION · 11.3</div><h1>Падонки<br>2028</h1></div>`}
  ${key&&s.tables[key].guests?.length?'<div class="guests">'+s.tables[key].guests.map(([n,photo])=>'<span class="tag">'+(photo?'<img loading="lazy" referrerpolicy="no-referrer" alt="" src="'+esc(photo)+'">':'')+esc(n)+'</span>').join('')+'</div>':''}
  <button data-a="go:sport" style="position:relative;overflow:hidden;text-align:left;border:1px solid #407755;border-radius:22px;background:linear-gradient(112deg,#12362d,#15523e);padding:17px;color:white"><svg viewBox="0 0 170 120" style="position:absolute;height:140%;right:-25px;top:-18%;transform:rotate(-18deg)" fill="none" stroke="#adfba282" stroke-width="2"><rect x="4" y="4" width="160" height="112"/><path d="M84 4V116M4 28H33V92H4"/><circle cx="84" cy="60" r="21"/><path d="M17 87Q42 47 88 60T145 24" stroke-dasharray="6 4" stroke="#ccff5e"/><circle cx="87" cy="60" r="8" fill="#ccff5e"/></svg><span class="cap" style="color:#c6ff6a">P28 SPORT · 11</span><div style="font-size:25px;font-weight:900">Футбол ↗</div><small>Прогнозы · до 100 000 ₽ в неделю</small></button>
+ <button class="lounge13" data-a="arc:view"><span>♠ ♦</span><strong>P28 Casino</strong><small>Полёт　·　Кирка　·　Слоты</small></button>
  <div class="between" id="tiles9"><h2>Выбери стол</h2><span class="muted">6 игр</span></div>
  <div class="grid">${list.map(k=>{const [t,n,b,i]=info[k],table=s.tables[k];return `<button data-a="go:${k}" class="tile" style="--tone:${b}">${art(k)}<span class="cap">${i}</span><b>${t}</b><small>${table?.n&&table.phase!=='done'?(table.phase==='game'?'Играют':'В лобби')+' · '+table.n:n+(k==='nard'?' игрока':' игроков')}</small></button>`}).join('')}</div>
  <div class="between"><b>Мои балансы</b><small>Только для игры</small></div>
- <div class="wallets">${['durak','poker','21'].map(k=>`<div><small>${titles[k]}</small><strong>${fmt(s.wallets[k])}</strong></div>`).join('')}</div>${bookButtons()}<div class="pair11">${act11('open:missions','Задания')}${act11('open:rich','P28 Forbes')}</div>${btn('news11','Что нового · 11.2','soft')}</div>${rail9()}`
+ <div class="wallets">${['durak','poker','21'].map(k=>`<div><small>${titles[k]}</small><strong>${fmt(s.wallets[k])}</strong></div>`).join('')}</div>${bookButtons()}<div class="pair11">${act11('open:missions','Задания')}${act11('open:rich','P28 Forbes')}</div>${btn('news11','Что нового · 11.3','soft')}</div>${rail9()}`
 }
 function config10(){
  const opts=(k,d,vals)=>'<div class="fmt10">'+vals.map(([v,n])=>btn(s.ops.config10?'cfg:'+k+':'+v:'readonly',n,(s[k]??d)===v?'picked':'soft')).join('')+'</div>'
@@ -1024,9 +1091,10 @@ function amount(id){
  $('slider').oninput=()=>$('n').value=$('slider').value;$('n').oninput=()=>$('slider').value=$('n').value
 }
 function click(id){
+ if(id.startsWith('arc:'))return arcade13(id)
  if(id.startsWith('b11:'))return handle11(id)
  const [k,v]=id.split(':');if(extras(id,k,v))return;
- if(k==='news11')return modal('P28 Bank · 11.2','<h3>Один баланс</h3><p>Все прогнозы участвуют в рейтинге. Сначала расходуется лимит недели, затем сейф. На фишки идут только заёмные деньги и прибыль со ставок.</p><h3>Займы друзьям</h3><p>Открой сейф, выбери игрока и назначь процент на семь дней. Деньги перейдут после согласия игрока.</p><h3>Вклад</h3><p>Переведи игровые ₽ из сейфа на вклад. Годовая ставка равна ключевой ставке ЦБ минус 1,5 п. п. Забрать деньги можно в любой момент.</p><h3>Кредит на неделю</h3><p>Годовая ставка на день выдачи равна ключевой ставке ЦБ плюс 1,5 п. п. Вернуть можно частями. В первый понедельник после семи суток остаток с процентами вычитается из недельного лимита прогнозов.</p>'+act11('open:bank','Открыть кошелёк','primary'))
+ if(k==='news11')return modal('P28 · 11.3','<p>Полёт, Кирка и Слоты доступны по команде /casino. Фишки казино отдельные.</p><p>Теперь банковский кредит и один заём у игрока могут действовать одновременно.</p>'+keys13('view','Открыть казино','primary'))
  if(k==='cfg')return send('config10',{field:v,n:+id.split(':')[2]})
  if(k==='readonly')return tell('Меняет ведущий')
  if(k==='series10')return modal('Турнир · сумма фишек',s.ps.map(q=>'<p>'+name(q)+' · '+fmt(s.scores10?.[q]||0)+'</p>').join('')+(s.hands10||[]).map((a,i)=>'<div class="sheet">Раздача '+(i+1)+' · '+a.winners.map(name).join(', ')+'<p>'+esc(a.why)+'</p>'+cards(a.board||[])+'</div>').join(''))
@@ -1491,10 +1559,10 @@ document.addEventListener('click',e=>{if(performance.now()<skipTap)return;const 
  if(!noise9)fx9();try{tg?.HapticFeedback?.selectionChanged?.()}catch{}click(b.dataset.a)});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){silence();drop();stopReplay();if(!busy){serial++;watch?.abort()}}else{listen();if(!busy){watch=null;poll()}}});
 tg?.BackButton?.onClick(()=>dialog.open?dialog.close():openTable('home'));
-const start=tg?.initDataUnsafe?.start_param||'',suffix=start.match(/_p28_(home|uno|durak|poker|nard|city|21|sport|sportlive|bank|missions|shop|rich|card|transactions|exchange|profile|settings|achievements)$/);
+const start=tg?.initDataUnsafe?.start_param||'',suffix=start.match(/_p28_(home|uno|durak|poker|nard|city|21|sport|sportlive|casino|bank|missions|shop|rich|card|transactions|exchange|profile|settings|achievements)$/);
 tg?.ready();tg?.expand();
 arrival11=new URLSearchParams(location.search).get('open')||(location.pathname!=='/club'?suffix?.[1]:null)
-openTable(location.pathname==='/club'||Object.hasOwn(menu11,arrival11)||['settings','profile','achievements'].includes(arrival11)?'home':suffix?suffix[1]:start?'uno':'home');
+openTable(location.pathname==='/club'||arrival11==='casino'||Object.hasOwn(menu11,arrival11)||['settings','profile','achievements'].includes(arrival11)?'home':suffix?suffix[1]:start?'uno':'home');
 </script><script>;(()=>{
 const api=window.Telegram?.WebApp,unsafe=api?.initDataUnsafe
 if(!api?.initData||!document.createElement)return
