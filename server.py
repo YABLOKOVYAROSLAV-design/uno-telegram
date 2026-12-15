@@ -1299,7 +1299,7 @@ def release_backup():
     if not Path(DB).is_file() or not Path(DB).stat().st_size:return
     dest=Path(DB).resolve().parent/'p28-backups'
     dest.mkdir(exist_ok=True)
-    name=dest/'before-club-11-1.sqlite'
+    name=dest/'before-club-11-2.sqlite'
     if name.exists():return
     temp=name.with_suffix('.tmp')
     with closing(connect()) as source,closing(sqlite3.connect(temp)) as copy:
@@ -1468,7 +1468,7 @@ if __name__=="__main__":
         except Exception as e:print("Backup failed",type(e).__name__,flush=True)
     release_backup()
     setup()
-    print("P28 CLUB 11.1 | SQLite",DB,"| Volume",os.getenv("RAILWAY_VOLUME_MOUNT_PATH","not detected"),flush=True)
+    print("P28 CLUB 11.2 | SQLite",DB,"| Volume",os.getenv("RAILWAY_VOLUME_MOUNT_PATH","not detected"),flush=True)
     threading.Thread(target=bank.rate_worker,args=(connect,),daemon=True).start()
     threading.Thread(target=backups,daemon=True).start()
     threading.Thread(target=poll,daemon=True).start()

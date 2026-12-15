@@ -67,11 +67,11 @@ nav button{font-size:clamp(10px,3.15vw,14px);padding-inline:1px}nav button.on{ba
 #pool11,#screen11:not([hidden]){display:flex;gap:6px;margin:6px auto 10px}
 #pool11 button,#screen11 button{font-size:clamp(11px,3.35vw,14px);padding:10px 6px;min-width:0;flex:auto;background:#182927;color:#a8c6ba;border:1px solid #ffffff0f}
 #pool11 button.on,#screen11 button.on{color:#162409;background:var(--acid)}#pool11 button:last-child{color:#f7d8a4;background:#302a22}
-.free11 .hero{background:radial-gradient(at right,#593088,#172043);border-color:#ad86ff77}.free11 #pool11 button.on{background:#bca2ff}
+
 .stad11{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0}
 .stad11 button{display:grid;gap:9px;justify-items:center;min-height:136px;padding:12px 4px;background:linear-gradient(145deg,#183a36,#132221);border:1px solid #9decbc2e}
 .stad11 button span{font-size:13px;overflow-wrap:anywhere}.stad11 button b{font-size:22px;color:var(--acid)}
-#screen11[hidden],.free11 .award10,.free11 .awardTitle11,.free11 [data-a="all"],.free11 [data-a="mode:archive"]{display:none!important}
+#screen11[hidden]{display:none}
 </style></head><body>
 <header><button data-a="back">‹ Клуб</button><b>P28 <em>SPORT</em></b><button data-a="rules">?</button></header>
 <div id="pool11"></div><section class="hero"><svg viewBox="0 0 200 160" fill="none" stroke="#96ff9466" stroke-width="1.5"><path d="M24 0V160M110 0V160M24 37H63V123H24M24 61H40V99H24"/><circle cx="110" cy="80" r="29"/><path stroke="#dbff78" stroke-dasharray="5 5" d="M34 79Q61 19 96 62T163 101"/><circle cx="96" cy="62" r="8" fill="#dbff78"/><path d="M62 88l12 12m0-12-12 12M125 32l12 12m0-12-12 12" stroke="#eefeee" stroke-width="3"/></svg>
@@ -165,7 +165,7 @@ function draw9(){
 async function load9(follow,dm){
  const id=++gen9
  try{
- const r=await fetch('/sport-api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:tg?.initData,pool:pool11,match:cur9,tab:section9,follow,dm}),signal:AbortSignal.timeout(24000)})
+ const r=await fetch('/sport-api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:tg?.initData,match:cur9,tab:section9,follow,dm}),signal:AbortSignal.timeout(24000)})
  const d=await r.json()
  if(id!==gen9||!sheet.open||!cur9)return
  if(d.error){if(!snapshot9)show('Матч',esc(d.error));return say(d.error)}
@@ -190,7 +190,7 @@ sheet.addEventListener('close',()=>{cur9=null;gen9++})
 setInterval(()=>{if(!document.hidden&&cur9&&sheet.open&&snapshot9?.match.s==='Live')load9()},16000)
 function sportProfile9(a){
  if(!a)return ''
- return `<article><div class="tag">Мои прогнозы · всё время</div><h2>${profit(a.net)} · ${Math.round(100*a.won/Math.max(1,a.total))}% побед</h2><p>Серия · ${a.streak} &nbsp; Рекорд · ${money(a.best)}</p><small>Лучшая выплата / ставка · ×${a.peak||"—"}<br>Чаще выбираю · ${esc(a.league)}<br>Лучшая команда по ординарам П1/П2 · ${esc(a.team)}</small><details ${pool11==="free"?"hidden":""}><summary>По неделям</summary>${a.weeks.map(([w,p])=>'<p>'+date(w,false)+' · '+profit(p)+'</p>').join('')}</details></article>`
+ return `<article><div class="tag">Мои прогнозы · всё время</div><h2>${profit(a.net)} · ${Math.round(100*a.won/Math.max(1,a.total))}% побед</h2><p>Серия · ${a.streak} &nbsp; Рекорд · ${money(a.best)}</p><small>Лучшая выплата / ставка · ×${a.peak||"—"}<br>Чаще выбираю · ${esc(a.league)}<br>Лучшая команда по ординарам П1/П2 · ${esc(a.team)}</small><details ><summary>По неделям</summary>${a.weeks.map(([w,p])=>'<p>'+date(w,false)+' · '+profit(p)+'</p>').join('')}</details></article>`
 }
 
 function match(x){
@@ -209,16 +209,18 @@ function more(x){
 }
 function ticket(){set('ticket',picks.length?btn('slip',`Купон · ${picks.length} &nbsp; → &nbsp; ${money(stake)}`,'primary'):'')}
 function choose(n,k){let r=1;for(let i=1;i<=k;i++)r=r*(n-i+1)/i;return r}
+let weekly12=0,fromSafe12=0
 function estimate(){
  const n=picks.length,count=choose(n,k);let sum=0,i=0
  function walk(start,left,m){if(!left){sum+=m*(Math.floor(stake/count)+(i++<stake%count));return}
  for(let j=start;j<n;j++)walk(j+1,left-1,m*picks[j].price)}
  walk(0,k,1)
- $('estimate').textContent='Если все пройдут ≈ '+money(Math.round(sum))
+ fromSafe12=Math.max(0,stake-weekly12)
+ $('estimate').textContent=(fromSafe12?'Из сейфа '+money(fromSafe12)+' · ':'')+'Если все пройдут ≈ '+money(Math.round(sum))
 }
 function slip(){
  const n=picks.length;if(!n){sheet.close();return}
- show((pool11==='free'?'Свободный':'Рейтинг')+' · '+n,picks.map(p=>`<article><div class="between"><b>${esc(p.title)}</b>${btn('del:'+p.id,'×')}</div><div class="between">${esc(p.label)} <em>× ${p.price}</em></div></article>`).join('')+
+ show('Купон'+' · '+n,picks.map(p=>`<article><div class="between"><b>${esc(p.title)}</b>${btn('del:'+p.id,'×')}</div><div class="between">${esc(p.label)} <em>× ${p.price}</em></div></article>`).join('')+
  `<select id="type">${Array.from({length:Math.max(1,n-1)},(_,i)=>n-i).map(v=>`<option value="${v}" ${k===v?'selected':''}>${v===n?n===1?'Ординар':'Экспресс':'Система '+v+' из '+n+' · '+choose(n,v)+' комбинаций'}</option>`).join('')}</select>
  <small>Общая сумма · от 100 игровых ₽</small><input type="number" inputmode="numeric" id="amount" value="${stake}">
  <div class="scroll">${[100,500,1000,5000,10000].map(v=>btn('sum:'+v,money(v))).join('')}</div><p id="estimate"></p><small>Проверим счёт и цены. Если они изменились, купон не пройдёт.</small><p>${btn('send','Подтвердить прогноз','primary',sending)}</p>`)
@@ -228,18 +230,18 @@ function slip(){
 
 function charts(){
  const a=stats.graph,lo=Math.min(...a),hi=Math.max(...a),points=a.map((v,i)=>[i*300/Math.max(1,a.length-1),60-54*(v-lo)/(hi-lo||1)].join(',')).join(' ')
- return `<article><small>${pool11==='free'?'Чистая прибыль свободного счёта':'Старт + результат купонов · без переводов'}</small><h2>${money(a.at(-1))}</h2>${a.length>1?`<svg width="100%" viewBox="0 0 300 65"><polyline points="${points}" stroke="#caff66" fill="none" stroke-width="2"/></svg>`:'<small>График появится после расчёта</small>'}</article>`
+ return `<article><small>${'Старт + результат купонов · без переводов'}</small><h2>${money(a.at(-1))}</h2>${a.length>1?`<svg width="100%" viewBox="0 0 300 65"><polyline points="${points}" stroke="#caff66" fill="none" stroke-width="2"/></svg>`:'<small>График появится после расчёта</small>'}</article>`
 }
 let forecast=false,query10='',pins10=[],dmWins10=false
 const room10=(tg?.initDataUnsafe?.user?.id||0)+'.'+(tg?.initDataUnsafe?.start_param||'').split('_p28_')[0].split('_film_')[0],pinKey='p28pins10.'+room10
 try{pins10=JSON.parse(localStorage.getItem(pinKey)||'[]').filter(Number.isInteger).slice(0,4);dmWins10=localStorage.getItem('wins10.'+room10)==='1'}catch{}
-let pool11='rank',quiet11='0',multi11=false,samples11=[],clock11=0,goal11={},odds11={}
-try{pool11=localStorage.getItem('pool.'+pinKey)==='free'?'free':'rank';quiet11=localStorage.getItem('quiet11.'+pinKey)||'0'}catch{}
+let quiet11='0',multi11=false,samples11=[],clock11=0,goal11={},odds11={}
+try{quiet11=localStorage.getItem('quiet11.'+pinKey)||'0'}catch{}
 function overlay11(){
- const limit=pool11==='free',pane=$('pool11')
- set('pool11',btn('pool11:rank','Рейтинг',limit?'':'on')+btn('pool11:free','Свободный',limit?'on':'')+btn('bank11','Сейф ↗'))
- $('label11').textContent=limit?'Свободный счёт · игровые ₽':'Рейтинговые ₽ · неделя'
- document.body.classList.toggle('free11',limit)
+
+ set('pool11',btn('bank11','Сейф и займы ↗'))
+ $('label11').textContent='На ставки · игровые ₽'
+
  set('screen11',btn('multi11',multi11?'‹ К списку':'Мой стадион · '+pins10.length+'/4',multi11?'on':'')+btn('quiet11',quiet11==='hide'?'Счёт скрыт':+quiet11?'Задержка '+quiet11+' с':'Без спойлеров'))
  $('screen11').hidden=tab>=2
 }
@@ -284,14 +286,14 @@ function oddsChart11(i){
 }
 function buttons11(op,v){
  if(op==='bank11'){if(!picks.length||confirm('Перейти в банк? Выбранные исходы сбросятся.'))location.replace('/club?open=bank'+launchHash);return true}
- if(op==='pool11'){
- if(v===pool11)return true
- if(picks.length&&!confirm('При смене счёта выбор исходов сбросится. Продолжить?'))return true
- pool11=v;picks=[];nonce='';k=1;mode='mine';stats=null;forecast=all=false
- try{localStorage.setItem('pool.'+pinKey,v)}catch{}
- $('cash').textContent='…';set('summary10','');$('week').textContent='Загружаем счёт'
- render();refresh(false,true);return true
- }
+
+
+
+
+
+
+
+
  if(op==='multi11'){multi11=!multi11;render();return true}
  if(op==='quiet11'){
  if(v===undefined){show('Без спойлеров','<p>Скрыть счёт в списке и на стадионе или показывать его с задержкой. Табло на игровых столах в этих режимах отключено до переоткрытия. При открытии матча, купонов и уведомлений увидишь актуальные данные.</p><div class="scroll">'+['0','15','30','60','hide'].map((t,i)=>btn('quiet11:'+t,['Сразу','15 с','30 с','60 с','Скрыть'][i],quiet11===t?'on':'')).join('')+'</div>');return true}
@@ -311,7 +313,7 @@ function controls10(d){
  ${d.seen&&['Live','NotStarted'].includes(x.s)?`<h3>Сообщения в личку</h3><div class="scroll">${Object.entries({start:'Старт',goal:'Голы и VAR',card:'Карточки',sub:'Замены',end:'Финал'}).map(([v,n])=>btn('dm10:'+v,n,dm.includes(v)?'on':'')).join('')}</div><small>Нажми на нужные события. Сначала отправь /start боту в личке.</small>`:''}</article>`
 }
 const req10=async payload=>{
- const r=await fetch('/sport-api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:tg?.initData,pool:pool11,...payload}),signal:AbortSignal.timeout(24000)})
+ const r=await fetch('/sport-api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:tg?.initData,...payload}),signal:AbortSignal.timeout(24000)})
  const d=await r.json();if(d.error)throw Error(d.error);return d
 }
 async function teamView10(side){
@@ -402,7 +404,7 @@ function render(){
  html=history()
  }else if(tab===4){html=my10()
  }else{
- filters=btn('week',pool11==='free'?'Свободный · все недели':'Неделя',all||forecast?'':'on')+btn('predict','Если свисток сейчас',forecast?'on':'')+btn('all','За всё время',all&&!forecast?'on':'')
+ filters=btn('week','Неделя',all||forecast?'':'on')+btn('predict','Если свисток сейчас',forecast?'on':'')+btn('all','За всё время',all&&!forecast?'on':'')
  html=ranking10()
  }
  }
@@ -419,11 +421,11 @@ async function refresh(submit=false,force=false){
  const seq=++version,view=tab>=2?'stats':'line'
  loading=true
  try{
- const r=await fetch('/sport-api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:tg?.initData,pool:pool11,view,...(submit?{nonce,picks,k,stake,dm10:dmWins10}:{})}),signal:AbortSignal.timeout(18000)})
+ const r=await fetch('/sport-api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:tg?.initData,view,...(submit?{nonce,picks,k,stake,fromSafe:fromSafe12,dm10:dmWins10}:{})}),signal:AbortSignal.timeout(18000)})
  const d=await r.json();if(seq!==version)return
  if(d.error){$('state').textContent=d.error;if(submit)say(d.error);return}
  if(d.receipt){picks=[];nonce='';k=1;say('Купон №'+d.receipt+' принят');tg?.HapticFeedback?.notificationOccurred('success')}
- $('cash').textContent=money(d.balance);set('summary10',`<span>В игре · ${money(d.held||0)}</span><span class="${d.profit<0?'loss':'win'}">Итог · ${profit(d.profit||0)}</span>`);$('week').textContent=pool11==='free'?'Постоянный счёт · вне недельного рейтинга':date(d.w,false)+' — '+date(d.w+604799,false)+' · МСК'+(d.base<100000?' · Старт '+money(d.base)+' после кредита':'')
+ weekly12=d.weekly; $('cash').textContent=money(d.balance);set('summary10',`<span>В игре · ${money(d.held||0)}</span><span class="${d.profit<0?'loss':'win'}">Итог · ${profit(d.profit||0)}</span>`);$('week').textContent=date(d.w,false)+' — '+date(d.w+604799,false)+' · МСК'+(d.base<100000?' · Старт '+money(d.base)+' после кредита':'')
  $('state').textContent=tab<2?d.status+' · МСК':'Последние 80 купонов · МСК'
  if(view==='stats')stats=d
  else{prev9=Object.fromEntries(line.map(o=>[o.id,o.o]));ended9=d.finished||[];line=d.line;markets=d.markets;leagues=d.leagues;ingest11(d.t||Math.floor(Date.now()/1000))}
@@ -438,7 +440,7 @@ document.addEventListener('click',e=>{
  if(op==='back')return back()
  if(op==='toLine'){sheet.close();tab=0;tab9='up';league=0;day9='';query10=$('search10').value='';refresh(false,true);render();window.scrollTo(0,0);return}
  if(op==='close')return sheet.close()
- if(op==='rules')return show('Правила',`<p>Только игровые рубли. Без реальных платежей и вывода. Каждый понедельник в 00:00 МСК рейтинговый счёт получает 100 000 ₽ за вычетом просроченного кредита и процентов. Свободный счёт сохраняется. Его можно пополнить из сейфа в пределах 100 000 ₽ в неделю. В общем рейтинге он не участвует.</p><p>До шести разных матчей текущей недели. Ординар — один прогноз. Экспресс — должны пройти все. В системе сумма делится между комбинациями, остаток по рублю идёт первым.</p><p>П1 и П2 — хозяева и гости. Х — ничья. ТБ и ТМ — больше и меньше. ИТ — голы одной команды. Ф — прибавка к счёту команды. Ровно по линии — возврат.</p><p>Основное время с добавленными минутами. Отмена, перенос или отсутствие результата 48 часов — коэффициент 1. Купон относится к неделе приёма. Итоги приходят после расчёта всех купонов недели.</p><p>Досрочный расчёт доступен по части купонов с live-исходами. Предложение учитывает изменение цен и скидку 8%. Итог после принятия фиксируется. Дополнительные рынки доступны при наличии коэффициентов и статистики. Жёлтые и угловые считаются по итоговой статистике поставщика.</p><p>Данные SStats могут запаздывать. Live проверяется повторно через 3 секунды. В группе видны купоны и прибыль.</p>`)
+ if(op==='rules')return show('Правила',`<p>Только игровые рубли. Без реальных платежей и вывода. Каждый понедельник в 00:00 МСК недельный лимит обновляется до 100 000 ₽ за вычетом просроченных долгов. На ставки сначала идёт этот лимит, затем деньги из сейфа. Все купоны участвуют в рейтинге. Остаток сейфа сохраняется.</p><p>До шести разных матчей текущей недели. Ординар — один прогноз. Экспресс — должны пройти все. В системе сумма делится между комбинациями, остаток по рублю идёт первым.</p><p>П1 и П2 — хозяева и гости. Х — ничья. ТБ и ТМ — больше и меньше. ИТ — голы одной команды. Ф — прибавка к счёту команды. Ровно по линии — возврат.</p><p>Основное время с добавленными минутами. Отмена, перенос или отсутствие результата 48 часов — коэффициент 1. Купон относится к неделе приёма. Итоги приходят после расчёта всех купонов недели.</p><p>Досрочный расчёт доступен по части купонов с live-исходами. Предложение учитывает изменение цен и скидку 8%. Итог после принятия фиксируется. Дополнительные рынки доступны при наличии коэффициентов и статистики. Жёлтые и угловые считаются по итоговой статистике поставщика.</p><p>Данные SStats могут запаздывать. Live проверяется повторно через 3 секунды. В группе видны купоны и прибыль.</p>`)
  if(op==='tab'){tab=+v;window.scrollTo(0,0);refresh(false,true)}
  if(op==='league')league=+v
  if(op==='mode')mode=v

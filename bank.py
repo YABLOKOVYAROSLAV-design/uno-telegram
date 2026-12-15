@@ -46,10 +46,8 @@ def schema(db):
     CREATE TABLE IF NOT EXISTS b11_award(c INTEGER,u TEXT,reason TEXT,PRIMARY KEY(c,u,reason));
     CREATE TABLE IF NOT EXISTS b11_settled(c INTEGER,u TEXT,w INTEGER,PRIMARY KEY(c,u,w));
     CREATE TABLE IF NOT EXISTS b11_mvp(c INTEGER,w INTEGER,PRIMARY KEY(c,w));
-    CREATE TRIGGER IF NOT EXISTS b11_loss AFTER UPDATE OF pay ON sp_slip
-        WHEN NEW.w=-1 AND OLD.pay IS NULL AND NEW.pay < NEW.stake
-        BEGIN UPDATE b11_user SET locked=max(0,locked+NEW.pay-NEW.stake) WHERE c=NEW.c AND u=NEW.u; END;
     """)
+    schema12(db)
     db.execute('INSERT INTO b11_epoch SELECT ? WHERE NOT EXISTS(SELECT 1 FROM b11_epoch)',(week(time.time()),))
 def ensure(db,c,u,n):
     db.execute('INSERT INTO b11_user(c,u,n,card) VALUES(?,?,?,?) ON CONFLICT(c,u) DO UPDATE SET n=excluded.n WHERE n<>excluded.n',(c,u,' '.join(n.split())[:40] or 'Игрок',secrets.token_hex(5).upper()))
@@ -59,12 +57,11 @@ def first(db,sql,*params):
 def total(db,c,u,w,kind):
     return first(db,'SELECT coalesce(sum(n),0) FROM b11_tx WHERE c=? AND u=? AND w=? AND kind=?',c,u,w,kind)
 def balance(db,c,u,w):
-    n=first(db,'SELECT coalesce(sum(coalesce(pay,0)-stake),0) FROM sp_slip WHERE c=? AND u=? AND w=?',c,u,w)
-    if w==FREE:return n+first(db,'SELECT flow FROM b11_user WHERE c=? AND u=?',c,u)
-    return base(db,c,u,w)+n-total(db,c,u,w,'earn')
+    return weekly(db,c,u,w)+first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,u)
 def log(db,c,u,t,kind,n,delta,label,nonce=None,w=None):
     if delta:
         need(db.execute('UPDATE b11_user SET safe=safe+? WHERE c=? AND u=? AND safe+?>=0',(delta,c,u,delta)).rowcount,'В сейфе недостаточно игровых ₽')
+    if delta or kind in ('offset','peer_offset'):provenance(db,c,u,kind,delta)
     db.execute('INSERT INTO b11_tx(c,u,t,w,kind,n,delta,label,nonce) VALUES(?,?,?,?,?,?,?,?,?)',(c,u,t,w or week(t),kind,n,delta,label,nonce))
 def assets(db,c,u,g,n):
     db.execute("""INSERT INTO b11_assets VALUES(?,?,?,max(0,?)) ON CONFLICT(c,u,g) DO UPDATE SET n=max(0,n+?)""",(c,u,g,n,n))
@@ -99,7 +96,7 @@ def settle(db,t):
         AND NOT EXISTS(SELECT 1 FROM b11_settled a WHERE a.c=b.c AND a.u=b.u AND a.w=b.w)
         GROUP BY b.c,b.u,b.w HAVING count(b.pay)=count(*)""",(w,)).fetchall():
         if db.execute('INSERT OR IGNORE INTO b11_settled VALUES(?,?,?)',(c,u,old)).rowcount:
-            left=profit-total(db,c,u,old,'earn')
+            left=weekly(db,c,u,old)-base(db,c,u,old)
             if left>0:
                 ensure(db,c,u,first(db,'SELECT n FROM sp_people WHERE c=? AND u=?',c,u) or u)
                 log(db,c,u,t,'earn',left,left,'Итоги недели · '+day(old),w=old)
@@ -118,32 +115,35 @@ def wealth(db,c):
          SELECT a.u,8*sum(min(a.n,b.balance)) value
          FROM b11_assets a JOIN club_players b ON a.c=b.chat AND a.u=b.uid AND a.g=b.game
          WHERE a.c=? GROUP BY a.u
-       ), free AS (
-         SELECT u,sum(coalesce(pay,0)-stake) value FROM sp_slip WHERE c=? AND w=-1 GROUP BY u
+       ), net AS (
+         SELECT u,sum(x) value FROM (
+           SELECT lender u,min(owed,amount) x FROM peer12 WHERE c=? AND status='live'
+           UNION ALL SELECT borrower,-min(owed,amount) FROM peer12 WHERE c=? AND status='live'
+         ) GROUP BY u
        )
-       SELECT p.u,p.n,p.safe+coalesce(v.amount,0)-coalesce(l.principal,0)+coalesce(chips.value,0)+max(0,p.flow+coalesce(free.value,0)-p.locked) AS capital
-       FROM b11_user p LEFT JOIN vault_save v ON v.c=p.c AND v.u=p.u LEFT JOIN vault_loan l ON l.c=p.c AND l.u=p.u AND l.active=1 AND l.bill>strftime('%s','now') LEFT JOIN chips ON chips.u=p.u LEFT JOIN free ON free.u=p.u
+       SELECT p.u,p.n,p.safe+coalesce(v.amount,0)-coalesce(l.principal,0)+coalesce(chips.value,0)+coalesce(net.value,0) AS capital
+       FROM b11_user p LEFT JOIN vault_save v ON v.c=p.c AND v.u=p.u LEFT JOIN vault_loan l ON l.c=p.c AND l.u=p.u AND l.active=1 LEFT JOIN chips ON chips.u=p.u LEFT JOIN net ON net.u=p.u
        WHERE p.c=? ORDER BY capital DESC,p.u"""
-    return [dict(id=u,n=n,value=value) for u,n,value in db.execute(sql,(c,c,c))]
+    return [dict(id=u,n=n,value=value) for u,n,value in db.execute(sql,(c,c,c,c))]
 def journal(db,c,u,before=0):
     return [dict(id=i,t=t,kind=k,n=n,delta=z,label=l) for i,t,k,n,z,l in db.execute('SELECT id,t,kind,n,delta,label FROM b11_tx WHERE c=? AND u=? AND id<? ORDER BY id DESC LIMIT 40',(c,u,before or 2**62))]
 def state(db,c,u,t):
     w=week(t)
     n,card,safe,lock,equip,owned=db.execute('SELECT n,card,safe,locked,equip,owned FROM b11_user WHERE c=? AND u=?',(c,u)).fetchone()
-    ranked=balance(db,c,u,w);free=balance(db,c,u,FREE)
+    p=peers(db,c,u,t);gain,credit=rights(db,c,u)
     wallets={}
     for g in UNITS:
         r=db.execute('SELECT balance FROM club_players WHERE chat=? AND uid=? AND game=?',(c,u,g)).fetchone()
         x=r[0] if r else 10000
         wallets[g]=dict(amount=x,can=min(x,first(db,'SELECT n FROM b11_assets WHERE c=? AND u=? AND g=?',c,u,g)))
     v=vault(db,c,u,t)
-    capital=max(0,safe+v['savings']-(v['loan'] or {}).get('principal',0))
+    net=sum((1 if q['out'] else -1)*min(q['n'],q['owed']) for q in p['deals'] if q['status']=='live')
+    capital=max(0,safe+net+v['savings']-(v['loan'] or {}).get('principal',0))
     tier=sum(capital>=cut for cut,_ in TIERS)-1
     d=day(t)
     games=first(db,"SELECT count(distinct g) FROM b11_games WHERE c=? AND u=? AND d=? AND rivals<>''",c,u,d)
     progress=dict(db.execute("SELECT g,count(distinct d) FROM b11_games WHERE c=? AND u=? AND win=1 AND rivals<>'' GROUP BY g",(c,u)))
-    return dict(vault=v,capital=capital,name=n,card=card,safe=safe,free=free,ranked=ranked,available=max(0,ranked-v['base']),canFree=max(0,free-lock),
-      deposit=SEED-total(db,c,u,w,'deposit'),reserve=not total(db,c,u,w,'reserve') and free<100 and not first(db,'SELECT 1 FROM sp_slip WHERE c=? AND u=? AND w=-1 AND pay IS NULL',c,u),
+    return dict(vault=v,capital=capital,name=n,card=card,safe=safe,balance=balance(db,c,u,w),available=gain+credit,lendable=safe-credit,peers=p,
       level=TIERS[tier][1],next=TIERS[tier+1] if tier+1<len(TIERS) else None,idx=tier,items=ITEMS,owned=json.loads(owned),equip=json.loads(equip),wallets=wallets,history=journal(db,c,u),
       rich=wealth(db,c)[:40],games=games,progress=progress,claimed=[k[len(d):] for k, in db.execute('SELECT reason FROM b11_award WHERE c=? AND u=? AND reason LIKE ?',(c,u,d+'%'))],week=w)
 
@@ -160,6 +160,7 @@ def transact(connect,auth,a):
         ensure(db,c,u,n)
         collect(db,t)
         accrue(db,c,u,t)
+        sweep(db,c,u,t)
         if op=='journal':
             before=a.get('before');need(type(before)==int and 0<before<2**62)
             return dict(history=journal(db,c,u,before))
@@ -173,25 +174,11 @@ def transact(connect,auth,a):
         need(a.get('week')==w,'Началась новая неделя. Обнови кошелёк')
         x=a.get('n',0);g=a.get('game');diff=0
         need(type(x)==int and 0<=x<=10**12)
-        if op not in ('reserve','shop','equip'):need(x>0)
+        if op not in ('shop','equip'):need(x>0)
         if op in ('save','redeem','borrow','repay'):
             diff,title=change(db,c,u,t,op,x,a)
-        elif op=='earn':
-            need(x<=balance(db,c,u,w)-base(db,c,u,w),'Свободной прибыли уже недостаточно')
-            diff=x;title='Прибыль · рейтинговый спорт'
-        elif op=='deposit':
-            need(x+total(db,c,u,w,op)<=SEED,'Лимит пополнения за неделю — 100 000 ₽')
-            db.execute('UPDATE b11_user SET flow=flow+? WHERE c=? AND u=?',(x,c,u))
-            diff=-x;title='Пополнение · свободный спорт'
-        elif op=='withdraw':
-            need(x<=balance(db,c,u,FREE)-first(db,'SELECT locked FROM b11_user WHERE c=? AND u=?',c,u),'Сумма недоступна. Резерв нельзя переносить в сейф')
-            db.execute('UPDATE b11_user SET flow=flow-? WHERE c=? AND u=?',(x,c,u))
-            diff=x;title='Из свободного спорта'
-        elif op=='reserve':
-            need(not total(db,c,u,w,op) and balance(db,c,u,FREE)<100 and not first(db,'SELECT 1 FROM sp_slip WHERE c=? AND u=? AND w=-1 AND pay IS NULL',c,u),'Резерв недоступен')
-            x=5000
-            db.execute('UPDATE b11_user SET flow=flow+?,locked=locked+? WHERE c=? AND u=?',(x,x,c,u))
-            title='Резерв · +5 000 ₽ на свободный счёт'
+        elif op in ('offer','cancel','decline','accept','peerpay'):
+            diff,title=peer_action(db,c,u,t,op,x,a)
         elif op in ('buy','sell'):
             need(isinstance(g,str) and g in UNITS)
             raw=first(db,'SELECT body FROM club_tables WHERE chat=? AND game=?',c,g)
@@ -311,9 +298,15 @@ def accrue(db,c,u,t):
 def base(db,c,u,w):
     # The scheduled charge also applies to the first read after a restart,
     # even if the maintenance job hasn't run yet.
-    return SEED-first(db,'SELECT coalesce(sum(charge),0) FROM vault_loan WHERE c=? AND u=? AND bill=?',c,u,w)
+    return SEED-first(db,'SELECT coalesce(sum(charge),0) FROM vault_loan WHERE c=? AND u=? AND bill=?',c,u,w)-first(db,'SELECT coalesce(sum(charge),0) FROM peer12 WHERE c=? AND borrower=? AND bill=?',c,u,w)
 
 def collect(db,t):
+    db.execute("UPDATE peer12 SET status='expired' WHERE status='offer' AND expires<=?",(t,))
+    for i,c,l,r,z,bill in db.execute("SELECT id,c,lender,borrower,owed,bill FROM peer12 WHERE status='live' AND bill<=?",(t,)).fetchall():
+        if db.execute("UPDATE peer12 SET status='settled',charge=owed WHERE id=? AND status='live'",(i,)).rowcount:
+            pay_lender(db,c,l,i,z,z,bill)
+            log(db,c,r,bill,'peer_offset',z,0,'Удержано из лимита · заём №'+str(i)+' · '+str(z)+' ₽',w=bill)
+
     for i,c,u,bill,n in db.execute('SELECT id,c,u,bill,charge FROM vault_loan WHERE active=1 AND bill<=?',(t,)).fetchall():
         if db.execute('UPDATE vault_loan SET active=0 WHERE id=? AND active=1',(i,)).rowcount:
             log(db,c,u,bill,'offset',n,0,'Кредит и проценты · из лимита '+day(bill)+' удержано '+str(n)+' ₽',w=bill)
@@ -335,7 +328,7 @@ def vault(db,c,u,t):
     date,bp=rate(db,t)
     fresh=bool(date and t-midnight(date)<15*DAY)
     existing=loan(db,c,u,t)
-    cap=SEED*DEN//(DEN+((bp or 0)+150)*WEEK) if fresh and not existing else 0
+    cap=SEED*DEN//(DEN+((bp or 0)+150)*WEEK) if fresh and not contract(db,c,u)[0] else 0
     return dict(weekBill=week(t+WEEK-1)+WEEK,asof=date,bp=bp,fresh=fresh,cap=cap,loan=existing,now=t,base=base(db,c,u,week(t)),
         savings=first(db,'SELECT amount FROM vault_save WHERE c=? AND u=?',c,u),
         income=first(db,"SELECT coalesce(sum(n),0) FROM b11_tx WHERE c=? AND u=? AND kind='yield'",c,u))
@@ -377,3 +370,163 @@ def change(db,c,u,t,op,x,a):
     db.execute('UPDATE vault_loan SET principal=?,carry=?,stamp=?,charge=?,active=? WHERE id=?',
                (p,accrued,t,charge,int(charge>0),q['id']))
     return -x,'Кредит погашен' if not charge else 'Частичное погашение кредита'
+
+def schema12(db):
+    db.executescript("""
+    DROP TRIGGER IF EXISTS b11_loss;
+    CREATE TABLE IF NOT EXISTS migrated12(version INTEGER PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS rights12(c INTEGER,u TEXT,gain INTEGER DEFAULT 0,credit INTEGER DEFAULT 0,
+        saved INTEGER DEFAULT 0,PRIMARY KEY(c,u),CHECK(min(gain,credit,saved)>=0));
+    CREATE TABLE IF NOT EXISTS fund12(id INTEGER PRIMARY KEY,own INTEGER,gain INTEGER,credit INTEGER,
+        contract TEXT,returned INTEGER DEFAULT 0,legacy INTEGER DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS peer12(id INTEGER PRIMARY KEY,c INTEGER,lender TEXT,borrower TEXT,
+        amount INTEGER,bp INTEGER,owed INTEGER,status TEXT,expires INTEGER,due INTEGER,bill INTEGER,
+        gain INTEGER DEFAULT 0,charge INTEGER DEFAULT 0,CHECK(lender<>borrower AND owed BETWEEN 0 AND 100000));
+    CREATE UNIQUE INDEX IF NOT EXISTS one12 ON peer12(c,borrower) WHERE status='live';
+    CREATE UNIQUE INDEX IF NOT EXISTS offer12 ON peer12(c,lender,borrower) WHERE status='offer';
+    CREATE INDEX IF NOT EXISTS peerbill12 ON peer12(c,borrower,bill);
+    CREATE INDEX IF NOT EXISTS peerdue12 ON peer12(status,bill);
+    """)
+    db.execute('BEGIN IMMEDIATE')
+    if db.execute('INSERT OR IGNORE INTO migrated12 VALUES(1)').rowcount:
+        t=int(time.time())
+        db.execute("INSERT INTO fund12(id,own,gain,credit,legacy) SELECT id,stake,0,0,1 FROM sp_slip WHERE w=-1")
+        for c,u,safe,flow in db.execute('SELECT c,u,safe,flow FROM b11_user').fetchall():
+            net=first(db,'SELECT coalesce(sum(coalesce(pay,0)-stake),0) FROM sp_slip WHERE c=? AND u=? AND w=-1',c,u)
+            old=flow+net
+            need(old>=0,'Проверь остаток старого счёта')
+            gain=credit=saved=moved=bal=0
+            for kind,d in db.execute('SELECT kind,delta FROM b11_tx WHERE c=? AND u=? ORDER BY id',(c,u)):
+                bal+=d
+                if kind=='earn':gain+=d
+                if kind=='borrow':credit+=d
+                if kind=='offset':credit=0
+                if kind=='repay':credit=max(0,credit+d)
+                if kind=='withdraw':
+                    back=min(moved,d);moved-=back;gain+=back
+                if kind=='redeem':
+                    back=min(saved,d);saved-=back;gain+=back
+                if d<0:
+                    spent=min(-d,gain);gain-=spent
+                    if kind=='deposit':moved+=spent
+                    if kind=='save':saved+=spent
+                    credit=min(credit,max(0,bal-gain))
+            if old:log(db,c,u,t,'merge',old,old,'Перенос остатка в единый баланс')
+            pending=db.execute('SELECT id,stake FROM sp_slip WHERE c=? AND u=? AND w=-1 AND pay IS NULL ORDER BY id',(c,u)).fetchall()
+            pool=max(0,moved+net+sum(x for _,x in pending))
+            gain=min(safe,gain)+min(old,pool)
+            pool=max(0,pool-old)
+            for sid,stake in pending:
+                db.execute('UPDATE fund12 SET gain=? WHERE id=?',(min(stake,pool),sid))
+                pool=max(0,pool-stake)
+            credit=min(credit,contract(db,c,u)[1],safe+old-gain)
+            db.execute('INSERT OR REPLACE INTO rights12 VALUES(?,?,?,?,?)',(c,u,gain,credit,saved))
+        db.execute('UPDATE b11_user SET flow=0,locked=0')
+        db.execute("INSERT OR IGNORE INTO sp_sent SELECT DISTINCT c,((t+270000)/604800)*604800-270000 FROM sp_slip b WHERE w=-1 AND t<? AND NOT EXISTS(SELECT 1 FROM sp_slip p WHERE p.c=b.c AND p.w=((b.t+270000)/604800)*604800-270000)",(week(t),))
+        for i,t0 in db.execute('SELECT id,t FROM sp_slip WHERE w=-1').fetchall():
+            db.execute('UPDATE sp_slip SET w=? WHERE id=?',(week(t0),i))
+
+def contract(db,c,u):
+    row=db.execute("""SELECT 'b'||id,principal FROM vault_loan WHERE c=? AND u=? AND active=1
+        UNION ALL SELECT 'p'||id,min(amount,owed) FROM peer12 WHERE c=? AND borrower=? AND status='live'""",(c,u,c,u)).fetchone()
+    return row or ('',0)
+
+def rights(db,c,u):
+    return db.execute('SELECT gain,credit FROM rights12 WHERE c=? AND u=?',(c,u)).fetchone() or (0,0)
+
+def provenance(db,c,u,kind,d):
+    db.execute('INSERT OR IGNORE INTO rights12(c,u) VALUES(?,?)',(c,u))
+    gain,credit=rights(db,c,u)
+    saved=first(db,'SELECT saved FROM rights12 WHERE c=? AND u=?',c,u)
+    safe=first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,u)
+    if kind=='earn':gain+=d
+    if kind in ('borrow','peer_in'):credit+=d
+    if kind=='redeem':
+        x=min(saved,d);saved-=x;gain+=x
+    if kind=='buy':need(-d<=gain+credit,'Для фишек доступны только займы и прибыль со ставок')
+    if kind in ('save','lend'):need(safe>=credit,'Заёмные деньги нельзя вложить или передать в долг')
+    if kind in ('repay','peerpay','offset','peer_offset'):
+        credit=min(credit,contract(db,c,u)[1])
+    cost=-d if kind=='buy' else max(0,gain+credit-safe)
+    used=min(gain,cost) if kind in ('save','lend') else max(0,cost-credit)
+    if kind=='save':saved+=used
+    db.execute('UPDATE rights12 SET gain=?,credit=?,saved=? WHERE c=? AND u=?',(gain-used,credit-cost+used,saved,c,u))
+
+def weekly(db,c,u,w):
+    n=first(db,"""SELECT coalesce(sum(coalesce(b.pay,0)-b.stake+coalesce(f.own-f.returned,0)),0)
+        FROM sp_slip b LEFT JOIN fund12 f ON f.id=b.id WHERE b.c=? AND b.u=? AND b.w=? AND coalesce(f.legacy,0)=0""",c,u,w)
+    return base(db,c,u,w)+n-total(db,c,u,w,'earn')
+
+def sweep(db,c,u,t):
+    w=week(t)
+    surplus=weekly(db,c,u,w)-base(db,c,u,w)
+    if surplus>0:log(db,c,u,t,'earn',surplus,surplus,'Прибыль со ставок')
+
+def fund(db,c,u,w,t,sid):
+    own=max(0,-weekly(db,c,u,w))
+    if not own:return
+    g,k=rights(db,c,u)
+    log(db,c,u,t,'stake',own,-own,'Ставка из сейфа №'+str(sid))
+    a,b=rights(db,c,u)
+    db.execute('INSERT INTO fund12(id,own,gain,credit,contract) VALUES(?,?,?,?,?)',(sid,own,g-a,k-b,contract(db,c,u)[0]))
+
+def refund(db,sid,pay,t):
+    row=db.execute("""SELECT c,u,stake,own,gain,credit,contract,legacy FROM fund12 JOIN sp_slip USING(id)
+        WHERE id=? AND returned=0""",(sid,)).fetchone()
+    if not row or not pay:return
+    c,u,s,own,g,k,key,legacy=row
+    r=pay if legacy else min(own,pay)
+    db.execute('UPDATE fund12 SET returned=? WHERE id=?',(r,sid))
+    log(db,c,u,t,'return',r,r,'Расчёт купона №'+str(sid))
+    live,p=contract(db,c,u)
+    a=min(r,g)+(max(0,pay-s) if legacy else 0)
+    b=min(r-a,k,max(0,p-rights(db,c,u)[1])) if live==key else 0
+    db.execute('UPDATE rights12 SET gain=gain+?,credit=credit+? WHERE c=? AND u=?',(a,b,c,u))
+
+def peers(db,c,u,t):
+    people=[dict(id=i,name=n,tag=card[-4:]) for i,n,card in db.execute('SELECT u,n,card FROM b11_user WHERE c=? AND u<>? ORDER BY n,u',(c,u))]
+    deals=[dict(id=i,out=l==u,other=r if l==u else l,n=x,bp=bp,owed=z,status=status,expires=e,due=d,bill=b)
+        for i,l,r,x,bp,z,status,e,d,b in db.execute("""SELECT id,lender,borrower,amount,bp,owed,status,expires,due,bill
+        FROM peer12 WHERE c=? AND (borrower=? OR lender=?) AND status IN ('offer','live') ORDER BY id DESC""",(c,u,u))]
+    return dict(people=people,deals=deals,blocked=bool(contract(db,c,u)[0]),incoming=sum(not q['out'] and q['status']=='offer' for q in deals))
+
+def pay_lender(db,c,l,i,z,x,t):
+    g=first(db,'SELECT gain FROM peer12 WHERE id=?',i)
+    back=max(0,g-(z-x))
+    log(db,c,l,t,'received',x,x,'Возврат займа №'+str(i))
+    db.execute('UPDATE rights12 SET gain=gain+? WHERE c=? AND u=?',(back,c,l))
+    db.execute('UPDATE peer12 SET gain=gain-?,owed=owed-? WHERE id=?',(back,x,i))
+
+def peer_action(db,c,u,t,op,x,a):
+    if op=='offer':
+        r=a.get('recipient');bp=a.get('bp')
+        need(isinstance(r,str) and r!=u and first(db,'SELECT 1 FROM b11_user WHERE c=? AND u=?',c,r),'Выбери игрока группы')
+        need(type(bp)==int and bp>=0 and bp<=10**9)
+        z=x+(x*bp+5000)//10000
+        need(z<=SEED,'К возврату максимум 100 000 ₽')
+        need(x<=first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,u)-rights(db,c,u)[1],'Не хватает собственных средств в сейфе')
+        need(not first(db,"SELECT 1 FROM peer12 WHERE c=? AND lender=? AND borrower=? AND status='offer'",c,u,r),'Сначала отмени прошлое предложение')
+        i=db.execute("INSERT INTO peer12(c,lender,borrower,amount,bp,owed,status,expires) VALUES(?,?,?,?,?,?,'offer',?)",(c,u,r,x,bp,z,t+DAY)).lastrowid
+        return 0,'Предложение №'+str(i)+' · к возврату '+str(z)+' ₽'
+    i=a.get('deal')
+    need(type(i)==int and 0<i<2**62)
+    row=db.execute('SELECT lender,borrower,amount,owed,status FROM peer12 WHERE c=? AND id=?',(c,i)).fetchone()
+    need(row and u==(row[0] if op=='cancel' else row[1]),'Предложение недоступно')
+    l,r,n,z,status=row
+    if op=='peerpay':
+        need(status=='live' and x<=z,'Проверь остаток долга')
+        pay_lender(db,c,l,i,z,x,t)
+        if x==z:db.execute("UPDATE peer12 SET status='paid' WHERE id=?",(i,))
+        return -x,'Погашение займа №'+str(i)
+    need(status=='offer' and n==x,'Предложение истекло или уже закрыто')
+    if op in ('cancel','decline'):
+        db.execute('UPDATE peer12 SET status=? WHERE id=?',(op,i))
+        return 0,'Предложение закрыто №'+str(i)
+    need(not contract(db,c,r)[0],'Сначала погаси текущий долг')
+    due=t+WEEK;bill=week(due-1)+WEEK
+    need(a.get('weekBill')==bill,'Обнови срок возврата')
+    g=rights(db,c,l)[0]
+    log(db,c,l,t,'lend',n,-n,'Выдан заём №'+str(i))
+    db.execute("UPDATE peer12 SET status='live',due=?,bill=?,gain=? WHERE id=?",(due,bill,g-rights(db,c,l)[0],i))
+    log(db,c,r,t,'peer_in',n,n,'Получен заём №'+str(i))
+    return 0,'Вернуть '+str(z)+' ₽ до '+day(due)

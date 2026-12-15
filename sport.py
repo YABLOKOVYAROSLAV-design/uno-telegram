@@ -349,7 +349,9 @@ def settle(db,t):
         new=json.dumps(legs,ensure_ascii=False)
         if all('r' in l for l in legs):
             pay=payout(s,k,legs)
-            if db.execute('UPDATE sp_slip SET legs=?,pay=?,done=? WHERE id=? AND pay IS NULL',(new,pay,t,id)).rowcount and pay>s:
+            changed=db.execute('UPDATE sp_slip SET legs=?,pay=?,done=? WHERE id=? AND pay IS NULL',(new,pay,t,id)).rowcount
+            if changed:bank.refund(db,id,pay,t)
+            if changed and pay>s:
                 name=db.execute('SELECT n FROM sp_people WHERE c=? AND u=?',(c,u)).fetchone()[0]
                 if any(l.get('dm10') for l in legs):db.execute('INSERT INTO sp_dm10(u,body) VALUES(?,?)',(u,'Купон №'+str(id)+' выиграл · '+money(pay)))
                 game_type='Свободный · ' if w<0 else ''
@@ -398,14 +400,14 @@ def command(db,c,u,n,cmd):
         line=[x for x in feed.line() if (x['s']=='Live')==(cmd=='live')]
         return header+('\n'.join((datetime.fromtimestamp(x['t'],MSK).strftime('%d.%m %H:%M') if cmd=='matches' else ':'.join(map(str,x['score'])))+f" · {x['h']} — {x['a']}" for x in line[:12]) or 'Сейчас в списке нет матчей. '+feed.status())
     r=next(x for x in board(db,c,w) if x['u']==u)
-    return header+f"{r['n']} · {r['rank']}\nРейтинг · {money(balance(db,c,u,w))} · в игре {money(r['held'])}\nКупонов {r['count']} · прибыль {money(r['profit'])}\nСвободный · {money(balance(db,c,u,bank.FREE))}\nЛимит недели · {money(bank.base(db,c,u,w))}. Обмен /bank\n/live · /matches · /bets · /sporttop · /sportall"
+    return header+f"{r['n']} · {r['rank']}\nБаланс · {money(balance(db,c,u,w))} · в игре {money(r['held'])}\nКупонов {r['count']} · прибыль {money(r['profit'])}\nЛимит недели · {money(bank.base(db,c,u,w))}. Обмен /bank\n/live · /matches · /bets · /sporttop · /sportall"
 class Reject(Exception):pass
 def check(ok,msg='Проверь купон'):
     if not ok:raise Reject(msg)
 def existing(db,c,u,b):
     return db.execute('SELECT id FROM sp_slip WHERE c=? AND u=? AND nonce=?',(c,u,b['nonce'])).fetchone()
 def scope11(b,t):
-    return bank.FREE if b.get('pool')=='free' else week(t)
+    return week(t)
 async def place(connect,c,u,b):
     picks=b['picks'];k=b['k'];s=b['stake']
     check(re.fullmatch('[a-zA-Z0-9-]{12,64}',b['nonce']))
@@ -441,7 +443,12 @@ async def place(connect,c,u,b):
             return old[0]
         check(s<=balance(db,c,u,w),'Недостаточно виртуальных ₽')
         check(not db.execute('SELECT 1 FROM sp_slip WHERE c=? AND u=? AND t>?',(c,u,t-3)).fetchone(),'Подожди 3 секунды')
-        return db.execute('INSERT INTO sp_slip(c,u,w,t,nonce,k,stake,legs) VALUES(?,?,?,?,?,?,?,?)',(c,u,w,t,b['nonce'],k,s,json.dumps(legs,ensure_ascii=False))).lastrowid
+        own=max(0,s-bank.weekly(db,c,u,w))
+        check(b.get('fromSafe',0)==own,'Проверь сумму из сейфа и открой купон заново')
+        bank.collect(db,t)
+        sid=db.execute('INSERT INTO sp_slip(c,u,w,t,nonce,k,stake,legs) VALUES(?,?,?,?,?,?,?,?)',(c,u,w,t,b['nonce'],k,s,json.dumps(legs,ensure_ascii=False))).lastrowid
+        bank.fund(db,c,u,w,t,sid)
+        return sid
 def install(app,connect,auth):
     busy=set()
     async def api(request):
@@ -495,7 +502,8 @@ def install(app,connect,auth):
             now=int(time.time());w=scope11(b,now)
             with closing(connect()) as db:
                 db.execute('BEGIN')
-                out=dict(u=u,t=now,w=week(now),base=bank.base(db,c,u,week(now)),pool='free' if w<0 else 'rank',balance=balance(db,c,u,w),receipt=receipt,status=feed.status())
+                out=dict(u=u,t=now,w=week(now),base=bank.base(db,c,u,week(now)),balance=balance(db,c,u,w),receipt=receipt,status=feed.status())
+                out['weekly']=out['balance']-bank.first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,u)
                 out['profit'],out['held']=db.execute('SELECT coalesce(sum(coalesce(pay-stake,0)),0),coalesce(sum(case when pay is null then stake else 0 end),0) FROM sp_slip WHERE c=? AND u=? AND w=?',(c,u,w)).fetchone()
                 if b.get('view')=='stats':
                     graph=[0 if w<0 else bank.base(db,c,u,w)]
@@ -716,6 +724,7 @@ async def cashout10(connect,c,u,b):
         db.execute('BEGIN IMMEDIATE')
         check(scope11(b,now)==args[-1] and row==db.execute(sql,args).fetchone() and quote10(row[0],row[1],legs,now)==amt,'Предложение изменилось. Проверь купон')
         check(db.execute('UPDATE sp_slip SET pay=?,done=? WHERE c=? AND u=? AND id=? AND w=? AND pay IS NULL',(amt,now,*args)).rowcount==1,'Уже рассчитан')
+        bank.refund(db,sid,amt,now)
         db.execute('INSERT INTO sp_closed10 VALUES(?,?)',(sid,amt))
 
 def forecast10(db,c,w,rows):
