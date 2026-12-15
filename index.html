@@ -440,6 +440,24 @@ body:not(.low) .seat.stop9 .avatar:after{content:'⊘';display:grid;place-items:
 @media(prefers-reduced-motion:reduce){.blast9:after{display:none}}
 body[data-back=emerald] :is(.deck,.back){background:repeating-linear-gradient(45deg,#12664d55 0 2px,transparent 2px 6px),linear-gradient(145deg,#134133,#0f1721 58%,#22886b)!important;border-color:#96ebcd}
 body[data-back=aurora] :is(.deck,.back){background:linear-gradient(148deg,#120e31 30%,#7c65dc 43%,#83edcb 47%,#104684 49%,#101630 66%)!important;border-color:#cdd0ff}
+body.wear11back .deck,body.wear11back .back,body.wear11back .pc.back{background:repeating-linear-gradient(45deg,#fff1 0 1px,transparent 1px 5px),linear-gradient(130deg,var(--backA),var(--backB) 73%)!important}
+body[data-back11=back8] .deck svg,body[data-back11=back8] .pc.back i{visibility:hidden}
+body[data-back11=back8] .deck:after,body[data-back11=back8] .pc.back:after{content:var(--sig11)!important;position:absolute;inset:0;display:grid;place-items:center;color:#fff4d8;font:bold 10px sans-serif;overflow:hidden}
+body.wear11frame .mySeat .ava,body.wear11frame .hero11 .chip11,body.wear11frame #mySeat .avatar{box-shadow:0 0 0 2px var(--frameA),0 0 15px var(--frameB)!important}
+body.wear11nick .hero11 b,body.wear11nick .passport9 h1,body.wear11nick #mySeat strong,body.wear11nick .mySeat b{color:var(--nickA)!important}
+body.wear11banner .hero11,body.wear11banner .passport9{background:linear-gradient(122deg,var(--bannerA),var(--bannerB) 80%)!important}
+body.wear11felt .felt,body.wear11felt #table,body.wear11felt .disc9{background:radial-gradient(ellipse at 50% 30%,var(--feltA),var(--feltB))!important}
+body.wear11chip .pot i,body.wear11chip .die b{background:linear-gradient(150deg,var(--chipA),var(--chipB))!important}
+body.wear11chip .pot i{border-color:white!important}
+body.wear11chip .die b{color:#fffce6!important;text-shadow:0 1px 3px #0009;border:1px solid #fff4}
+body[data-back11=back8] .deck:after,body[data-back11=back8] .pc.back:after{font-size:clamp(7px,2.1vw,10px);overflow-wrap:anywhere;line-height:1.04;text-align:center;padding:2px}
+body[data-back11=back1] .deck,body[data-back11=back1] .pc.back{background:repeating-radial-gradient(ellipse at 70% 22%,transparent 0 3px,#edbb6159 3px 4px),linear-gradient(135deg,#3b2f24,#12101b)!important}
+body[data-back11=back2] .deck,body[data-back11=back2] .pc.back{background:radial-gradient(ellipse at left,#66ffe7,transparent 58%),linear-gradient(150deg,#1d2748,#127695,#573781,#0c1028)!important}
+body[data-back11=back3] .deck,body[data-back11=back3] .pc.back{background:repeating-linear-gradient(119deg,#ff3675 0 5px,#3c1a8b 6px 12px,#01ccc8 13px 15px,#142039 16px 21px)!important}
+body[data-back11=back4] .deck,body[data-back11=back4] .pc.back{background:linear-gradient(120deg,#7d9ff0,#8ef7ed,#eabcfc,#6c6bd7,#fcb6d2)!important}
+body[data-back11=back5] .deck,body[data-back11=back5] .pc.back{background:radial-gradient(1px 1px at 40% 40%,#fff,transparent) 0 0/8px 11px,radial-gradient(ellipse at top right,#6231cf,#08142d 65%)!important}
+body[data-back11=back6] .deck,body[data-back11=back6] .pc.back{background:repeating-linear-gradient(45deg,transparent 0 4px,#e6a67477 4px 5px),repeating-linear-gradient(-45deg,#a23037 0 4px,#58273a 5px 8px)!important}
+body[data-back11=back7] .deck,body[data-back11=back7] .pc.back{background:repeating-linear-gradient(89deg,transparent 0 2px,#ffffff15 2px 3px),linear-gradient(105deg,#415264,#b4c8db,#34465b)!important}
 </style><main><header><button id="brand" aria-label="Вернуться в клуб">‹ P28 <small>КЛУБ</small></button><button id="menuBtn" aria-label="Меню стола">Стол ···</button><span id="phase">Стол группы</span></header><p id="err" role="status"></p><section><div id="modes"></div><div id="partner"></div><div id="scene"><canvas id="arena" aria-hidden="true"></canvas><div id="players"></div><div id="table"></div></div><p id="msg"></p><div id="mySeat"></div><div id="hand"></div><div id="preview"></div><div id="controls"><div id="options" hidden><button type="button" id="shout" aria-pressed="false">Уно!</button> <select id="color" aria-label="Следующий цвет" hidden><option value="r">Красный</option><option value="b">Синий</option><option value="g">Зелёный</option><option value="y">Жёлтый</option></select></div><div id="playControl"></div><div id="catchZone"></div></div><div id="podium" hidden aria-label="Финиш"></div><details id="clubHistory" hidden><summary>Что произошло?</summary><p id="recap" hidden></p><ol id="moves"></ol></details><div id="actions"></div></section><details><summary>Таблица группы</summary><div id="scores"></div></details></main>
 <dialog id="tools" aria-label="Панель стола"></dialog><dialog id="palette" aria-labelledby="colorHeading"><h2 id="colorHeading">Какой цвет дальше?</h2><div id="choices"></div><button id="undoWild">Отменить</button></dialog>
 <dialog id="seatInfo" aria-label="Карточка участника"></dialog>
@@ -813,7 +831,43 @@ function award(){
  tile.append(el('small',a.losses),face,el('strong',a.title),el('span',s.names[a.player]),el('small',a.losses));$('table').append(tile);
 }
 let lastHandKey,lastScoresKey;
+const palette11={"back0": {"group": "back", "name": "Карбон", "price": 800, "a": "#273542", "b": "#060c16"}, "back1": {"group": "back", "name": "Чёрное золото", "price": 8000, "a": "#d6ae60", "b": "#120f1b"}, "back2": {"group": "back", "name": "Северное сияние", "price": 3200, "a": "#1be2be", "b": "#402481"}, "back3": {"group": "back", "name": "Граффити", "price": 4000, "a": "#f74077", "b": "#381996"}, "back4": {"group": "back", "name": "Голография", "price": 9000, "a": "#78defa", "b": "#e989cf"}, "back5": {"group": "back", "name": "Космос", "price": 6000, "a": "#7661ef", "b": "#08082a"}, "back6": {"group": "back", "name": "Иваново 2028", "price": 2400, "a": "#cb5950", "b": "#401627"}, "back7": {"group": "back", "name": "Титан", "price": 7200, "a": "#adbed1", "b": "#293444"}, "back8": {"group": "back", "name": "Монограмма", "price": 5000, "a": "#eedfb2", "b": "#172946"}, "felt0": {"group": "felt", "name": "Ночной город", "price": 3000, "a": "#173860", "b": "#081329"}, "felt1": {"group": "felt", "name": "VIP-зал", "price": 9500, "a": "#673043", "b": "#1a081a"}, "felt2": {"group": "felt", "name": "Станция", "price": 4600, "a": "#30316d", "b": "#100d2b"}, "felt3": {"group": "felt", "name": "Пентхаус", "price": 7900, "a": "#30525b", "b": "#061c28"}, "felt4": {"group": "felt", "name": "Яхта", "price": 8700, "a": "#0b647a", "b": "#032231"}, "felt5": {"group": "felt", "name": "Подземный клуб", "price": 6500, "a": "#442360", "b": "#130f21"}, "felt6": {"group": "felt", "name": "Минимализм", "price": 1500, "a": "#263540", "b": "#151b20"}, "frame0": {"group": "frame", "name": "Медь", "price": 1800, "a": "#e7a57f", "b": "#833e26"}, "frame1": {"group": "frame", "name": "Полярная звезда", "price": 5000, "a": "#67d9ff", "b": "#725cff"}, "frame2": {"group": "frame", "name": "Корона", "price": 10000, "a": "#ffdc7f", "b": "#b3731f"}, "chip0": {"group": "chip", "name": "Сапфир", "price": 2000, "a": "#39adff", "b": "#143869"}, "chip1": {"group": "chip", "name": "Рубин", "price": 3300, "a": "#ff5864", "b": "#79082d"}, "chip2": {"group": "chip", "name": "Янтарь", "price": 4000, "a": "#ffd062", "b": "#ab5617"}, "piece0": {"group": "piece", "name": "Дирижабль", "price": 5200, "a": "#b7f4ff", "b": "#16638c"}, "piece1": {"group": "piece", "name": "Спутник", "price": 6600, "a": "#d8bbff", "b": "#562d81"}, "piece2": {"group": "piece", "name": "Дракон", "price": 8500, "a": "#c3f998", "b": "#247351"}, "fx0": {"group": "fx", "name": "Звездопад", "price": 3400, "a": "#fff5cf", "b": "#c28827"}, "fx1": {"group": "fx", "name": "Салют", "price": 5400, "a": "#ec88ff", "b": "#4862ee"}, "nick0": {"group": "nick", "name": "Мята", "price": 900, "a": "#7ffdd3", "b": "#084839"}, "nick1": {"group": "nick", "name": "Сирень", "price": 1500, "a": "#dbadff", "b": "#4f3157"}, "banner0": {"group": "banner", "name": "Закат", "price": 1900, "a": "#e97859", "b": "#582645"}, "banner1": {"group": "banner", "name": "Лагуна", "price": 2200, "a": "#339ea1", "b": "#193357"}}
+let appearance11=''
+function fit11(){
+ const equip=s.equip||{}
+ const check=JSON.stringify(equip)
+ if(appearance11===check)return
+ appearance11=check
+ for(const k of ['felt','back','nick','banner','frame','chip','fx']){
+ const item=palette11[equip[k]]
+ document.body.classList.toggle('wear11'+k,!!item)
+ if(item){
+ document.body.style.setProperty('--'+k+'A',item.a)
+ document.body.style.setProperty('--'+k+'B',item.b)
+ }
+ }
+ document.body.dataset.back11=equip.back||''
+ document.body.style.setProperty('--sig11',JSON.stringify((s.name||s.names?.[s.me]||'P28').slice(0,8)))
+}
+function celebrate11(){
+ if(!s?.equip?.fx||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches||document.body.matches('.low,.lite'))return
+ const star=s.equip.fx==='fx0'
+ for(let i=0;i<24;i++){
+ const dot=document.createElement('i')
+ dot.style.cssText='position:fixed;z-index:90;pointer-events:none;color:var(--fxA);left:'+(star?Math.random()*100:50)+'%;top:'+(star?-5:45)+'%;font-size:'+(10+Math.random()*13)+'px'
+ dot.textContent=star?'✦':'◆'
+ document.body.append(dot)
+ const x=(Math.random()-.5)*95
+ const anim=dot.animate([{transform:'translate(0,0)',opacity:1},{transform:'translate('+x+'vw,'+(star?95:Math.random()*90-40)+'vh) rotate(200deg)',opacity:0}],{duration:900+Math.random()*550,delay:i*21,fill:'both',easing:'ease-out'})
+ anim.onfinish=()=>dot.remove()
+ }
+}
+
+let oldEnd11=false
 function render(){
+ fit11()
+ if(!oldEnd11&&s.phase==='done'&&(s.winners||s.places.slice(0,1)).includes(s.me))celebrate11()
+ oldEnd11=s.phase==='done'
  const game=s.phase==='game', mine=s.turn===s.me, joined=s.players.includes(s.me);
  $('phase').textContent={lobby:'Сбор игроков',game:'Партия',done:'Итоги партии'}[s.phase];
  const handLeft=fan.scrollLeft, playersLeft=$('players').scrollLeft;
@@ -1567,7 +1621,8 @@ const api=window.Telegram?.WebApp,unsafe=api?.initDataUnsafe
 if(!api?.initData||!document.createElement)return
 const key='p28pins10.'+(unsafe?.user?.id||0)+'.'+(unsafe?.start_param||'').split('_p28_')[0].split('_film_')[0]
 let pins=[],items=[],n=0,expanded=0,active=false,version=0,old={},err=false
-try{pins=JSON.parse(localStorage.getItem(key)||'[]').filter(Number.isInteger).slice(0,3)}catch{}
+try{pins=JSON.parse(localStorage.getItem(key)||'[]').filter(Number.isInteger).slice(0,4)}catch{}
+try{if((localStorage.getItem('quiet11.'+key)||'0')!=='0')return}catch{}
 if(!pins.length)return
 const css=document.createElement('style');css.textContent=`
 #pin10{color:#d5ff96;border-radius:20px;display:block;padding:4px 7px;min-width:0;max-width:38vw;min-height:31px;height:31px;flex:0 1 36vw;font:700 11px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:1px solid #bbf77547;background:#142522;position:relative;z-index:4;cursor:pointer}

@@ -1,5 +1,5 @@
 from datetime import date, timedelta
-import club,sport
+import club,sport,bank
 import hashlib
 import gzip
 from functools import lru_cache
@@ -190,6 +190,7 @@ def setup():
     with closing(connect()) as db, db:
         club.schema(db)
         sport.schema(db)
+        bank.schema(db)
         db.executescript("""
         CREATE TABLE IF NOT EXISTS frames(chat INTEGER,match INTEGER,rev INTEGER,data BLOB,PRIMARY KEY(chat,match,rev));
         CREATE TABLE IF NOT EXISTS details(chat INTEGER,uid TEXT,data TEXT,PRIMARY KEY(chat,uid));
@@ -237,7 +238,7 @@ def auth(raw):
     photo = user.get("photo_url", "")
     if not isinstance(photo, str) or not photo.startswith("https://") or len(photo) > 4000:
         photo = ""
-    return re.sub(r"(?:_film_[0-9]+|_p28_(?:home|city|durak|poker|nard|21|uno|sport|sportlive))$","",pairs["start_param"]), str(user["id"]), user["first_name"], photo
+    return re.sub(r"(?:_film_[0-9]+|_p28_(?:home|city|durak|poker|nard|21|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements|uno|sport|sportlive))$","",pairs["start_param"]), str(user["id"]), user["first_name"], photo
 
 
 def metrics(s,p,a,penalty,before,victim):
@@ -311,6 +312,7 @@ def profile(db,chat,q):
 
 
 def record(db, chat, s):
+    bank.finish(db,chat,s['names'],s['players'],s.get('winners') or s['places'][:1],'uno',s['rev']+1)
     entry = dict(award=s.get("award"),duration=s.get("duration"),moves=s.get("moves"),names=s["names"], places=s["places"], winners=s.get("winners", []),
                  moments=list(s.get("nominees",{}).values()), best=s.get("roundBest",{}), mode=s.get("mode","solo"))
     db.execute("INSERT INTO album VALUES(?,?,?,?)",(chat,s["rev"]+1,s["day"],json.dumps(entry)))
@@ -850,7 +852,7 @@ def api(a):
             db.execute("INSERT OR REPLACE INTO avatars VALUES(?,?,?)", (chat,p,photo))
             avatars[p] = photo
         view["avatars"] = {uid: avatars[uid] for uid in s["players"] if avatars.get(uid)}
-        view.update(me=p,hand=s["hands"].get(p,[]),counts={q:len(h) for q,h in s["hands"].items()},
+        view.update(equip=bank.persona(db,chat,p),me=p,hand=s["hands"].get(p,[]),counts={q:len(h) for q,h in s["hands"].items()},
                     top=s.get("pile",[None])[-1],forced=s.get("forced") if p==s.get("turn") else None,
                     scores=scores(db,chat))
         view.update(watching=p in s.get("viewers",{}),queued=p in s.get("waiting",{}),
@@ -971,7 +973,7 @@ async def portal(request):
         return send_page(request,SPORT)
     # Direct group and replay links can skip loading the club UI.
     query=request.query.get("tgWebAppStartParam","")
-    direct=request.path=="/" and re.fullmatch(r"[a-zA-Z0-9_-]+",query) and not re.search(r"_p28_(home|city|durak|poker|nard|21)$",query)
+    direct=request.path=="/" and re.fullmatch(r"[a-zA-Z0-9_-]+",query) and not re.search(r"_p28_(home|city|durak|poker|nard|21|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements)$",query)
     return send_page(request,HTML if direct else CLUB)
 
 notices={}
@@ -1046,7 +1048,7 @@ def paper10(db,now):
             try:club.book(db,c,str(q[0]),dict(op='evening',key=key))
             except ValueError:pass
             else:msg=db.execute('SELECT last_insert_rowid()').fetchone()[0]
-        top=db.execute('SELECT p.n,sum(pay-stake) FROM sp_slip s JOIN sp_people p ON p.c=s.c AND p.u=s.u WHERE s.c=? AND s.done>=? AND s.done<=? GROUP BY s.u ORDER BY 2 DESC LIMIT 3',(c,start,int(now.timestamp()))).fetchall()
+        top=db.execute('SELECT p.n,sum(pay-stake) FROM sp_slip s JOIN sp_people p ON p.c=s.c AND p.u=s.u WHERE s.c=? AND s.w>0 AND s.done>=? AND s.done<=? GROUP BY s.u ORDER BY 2 DESC LIMIT 3',(c,start,int(now.timestamp()))).fetchall()
         if top:
             add='⚽ Футбол · расчёты за день\n'+'\n'.join(n+' · '+sport.money(v) for n,v in top)
             if msg:db.execute("UPDATE club_messages SET text=substr(text||char(10)||char(10)||?,1,4050) WHERE id=?",(add,msg))
@@ -1272,7 +1274,7 @@ async def table_stream(request):
                         out={'base':prev['rev'],'patch':{f:v for f,v in data.items() if f not in prev or v!=prev[f]},'remove':list(prev.keys()-data.keys())}
                     await ws.send_json(out,dumps=lambda v:json.dumps(v,ensure_ascii=False,separators=(',',':')))
                     prev=data
-                    args.update(online=data.get('online',[]),rev=data['rev'],day=data['day'],rx=(data.get('reaction') or [0,0,None])[2],expired=bool(data['ops'].get('expire') or data['ops'].get('clear')))
+                    args.update(balance11=data.get('balance',0),online=data.get('online',[]),rev=data['rev'],day=data['day'],rx=(data.get('reaction') or [0,0,None])[2],expired=bool(data['ops'].get('expire') or data['ops'].get('clear')))
                 try:await asyncio.wait_for(ev.wait(),20)
                 except asyncio.TimeoutError:await ws.send_json({'ping':True})
         async def closing_watch():
@@ -1297,7 +1299,7 @@ def release_backup():
     if not Path(DB).is_file() or not Path(DB).stat().st_size:return
     dest=Path(DB).resolve().parent/'p28-backups'
     dest.mkdir(exist_ok=True)
-    name=dest/'before-club-10.sqlite'
+    name=dest/'before-club-11.sqlite'
     if name.exists():return
     temp=name.with_suffix('.tmp')
     with closing(connect()) as source,closing(sqlite3.connect(temp)) as copy:
@@ -1317,6 +1319,7 @@ def app():
     service.router.add_get("/club",portal)
     service.router.add_get("/sport",portal)
     sport.install(service,connect,auth)
+    service.router.add_post("/bank-api",bankpost)
     service.router.add_post("/table",clubpost)
     return service
 
@@ -1332,12 +1335,68 @@ def telegram(method, data):
         raise
 
 
+ROUTES11={'wallet':'bank','bank':'bank','exchange':'exchange','missions':'missions','card':'card','transactions':'transactions','shop':'shop','rich':'rich','profile':'profile','settings':'settings','achievements':'achievements'}
+COMMANDS11={
+'club':'Открыть клуб','help':'Все команды','bank':'Личный банк','wallet':'Все счета','exchange':'Обмен игровых валют',
+'card':'Карта клуба','missions':'Задания и награды','transactions':'История операций','shop':'Магазин и коллекция','rich':'Рейтинг капитала',
+'uno':'Уно','durak':'Дурак','poker':'Покер','21':'21 очко','nard':'Нарды','city':'Кварталы',
+'games':'Столы группы','online':'Участники за столами','profile':'Мой профиль','achievements':'Достижения','settings':'Внешний вид и графика',
+'top':'Победы в клубе','week':'Итоги за 7 дней','month':'Итоги за 30 дней','eveningcard':'Карточка вечера','cityranks':'Звания в Кварталах',
+'score':'Таблица Уно','today':'Уно сегодня','yesterday':'Уно вчера','ranks':'Звания в Уно','me':'Рекорды Уно','versus':'Ответь на сообщение соперника',
+'sport':'Футбол','live':'Матчи в эфире','matches':'Расписание','balance':'Счета спорта','bets':'Мои купоны рейтинга','sportme':'Мой спортивный профиль',
+'sporttop':'Прибыль за неделю','sportall':'Прибыль за всё время','sporthistory':'Архив рейтинга','sportstatus':'Состояние SStats',
+'start':'Меню группы','monopoly':'Кварталы','nardy':'Нарды'}
+def register11():
+    try:telegram('setMyCommands',dict(commands=[dict(command=k,description=v) for k,v in COMMANDS11.items()],scope=dict(type='all_group_chats')))
+    except Exception:print('P28: group menu not updated',flush=True)
+
+def extra11(db,chat,key,cmd,username):
+    route=ROUTES11.get(cmd,'home')
+    text='P28 · '+COMMANDS11[cmd]
+    if cmd=='help':text+='\n'+'\n'.join('/'+k+'  '+v for k,v in COMMANDS11.items())
+    if cmd=='rich':
+        text+='\n'+'\n'.join(str(i)+'. '+r['n']+' · '+sport.money(r['value']) for i,r in enumerate(bank.wealth(db,chat)[:25],1))
+    if cmd in ('week','month','top'):
+        leaders=bank.leaders(db,chat,{'week':7,'month':30}.get(cmd,0))
+        text+='\n'+'\n'.join(f'{i}. {n} · побед {wins} из {total}' for i,(n,wins,total) in enumerate(leaders,1)) if leaders else '\nПока нет партий'
+    if cmd in ('games','online'):
+        tables={g:json.loads(b) for g,b in db.execute('SELECT game,body FROM club_tables WHERE chat=?',(chat,))}
+        tables['uno']=json.loads(db.execute('SELECT state FROM rooms WHERE chat=?',(chat,)).fetchone()[0])
+        lines=[]
+        for g,v in tables.items():
+            ps=v.get('ps',v.get('players',[]))
+            if not ps or v['phase']=='done':continue
+            if cmd=='online':
+                active=online(key) if g=='uno' else {u for u in ps if time.time()-club.presence9.get((chat,g,u),0)<43}
+                ps=[q for q in ps if q in active]
+            if ps:lines.append(bank.LABELS[g]+' · '+('Лобби' if v['phase']=='lobby' else 'Идёт игра')+' · '+', '.join(v['names'][q][:30] for q in ps))
+        text+='\n'+('\n'.join(lines) or 'За столами пока никого')
+    result=club_link(username,key,route,text)
+    if route!='home':result['reply_markup']['inline_keyboard'][0][0]['text']=COMMANDS11[cmd]
+    return result
+
+async def bankpost(request):
+    try:
+        a=await request.json()
+        require(type(a)==dict and isinstance(a.get('auth'),str),'Открой /bank в группе')
+        d=await asyncio.to_thread(bank.transact,connect,auth,a)
+        if a.get('op') in ('buy','sell','equip','shop'):
+            for g in club.GAMES:
+                for ev in notices.get((auth(a['auth'])[0],g),()):ev.set()
+        resp=web.json_response(d,headers={'Cache-Control':'no-store'})
+        resp.enable_compression()
+        return resp
+    except (ValueError,TypeError,KeyError,AttributeError,OverflowError) as e:
+        return web.json_response({'error':str(e) if isinstance(e,ValueError) else 'Проверь данные'},status=400)
+
+
 def poll():
     offset=0
     while True:
         try:
             username=telegram("getMe",{})["username"]
             print(f"Telegram connected: @{username}",flush=True)
+            threading.Thread(target=register11,daemon=True).start()
             threading.Thread(target=posts6,args=(username,),daemon=True).start()
             threading.Thread(target=extras10,daemon=True).start()
             threading.Thread(target=publish_results,args=(username,),daemon=True).start()
@@ -1354,7 +1413,7 @@ def poll():
                     telegram("answerCallbackQuery", {"callback_query_id":cb["id"],"text":answer,"show_alert":True})
                     continue
                 m=u.get("message",{})
-                match=re.match(r"^/(uno|score|club|durak|21|poker|nard|nardy|city|cityranks|monopoly|start|today|yesterday|me|versus|eveningcard|ranks|sport|live|matches|balance|bets|sporttop|sportme|sporthistory|sportall|sportstatus)(?:@(\w+))?(?:\s|$)",m.get("text",""),re.I)
+                match=re.match(r"^/(bank|card|shop|rich|transactions|missions|exchange|wallet|achievements|settings|profile|help|week|month|online|games|top|uno|score|club|durak|21|poker|nard|nardy|city|cityranks|monopoly|start|today|yesterday|me|versus|eveningcard|ranks|sport|live|matches|balance|bets|sporttop|sportme|sporthistory|sportall|sportstatus)(?:@(\w+))?(?:\s|$)",m.get("text",""),re.I)
                 if match and (not match[2] or match[2].lower()==username.lower()):
                     chat=m["chat"]["id"]
                     msg={"chat_id":chat}
@@ -1366,7 +1425,9 @@ def poll():
                             key=db.execute("SELECT key FROM rooms WHERE chat=?",(chat,)).fetchone()[0]
                             cmd=match[1].lower()
                             k={"club":"home","start":"home","monopoly":"city","nardy":"nard"}.get(cmd,cmd)
-                            if cmd in sport.COMMANDS:
+                            if cmd in ROUTES11 or cmd in ('week','month','top','games','online','help'):
+                                msg.update(extra11(db,chat,key,cmd,username))
+                            elif cmd in sport.COMMANDS:
                                 msg.update(club_link(username,key,"sportlive" if cmd=="live" else "sport",sport.command(db,chat,str(m["from"]["id"]),m["from"]["first_name"],cmd)))
                             elif k in club.GAMES or k=="home":
                                 msg.update(club_link(username,key,k,"ПАДОНКИ 2028 · "+("Игровой клуб" if k=="home" else club.GAMES[k][0])))
@@ -1407,7 +1468,7 @@ if __name__=="__main__":
         except Exception as e:print("Backup failed",type(e).__name__,flush=True)
     release_backup()
     setup()
-    print("P28 CLUB 10 | SQLite",DB,"| Volume",os.getenv("RAILWAY_VOLUME_MOUNT_PATH","not detected"),flush=True)
+    print("P28 CLUB 11 | SQLite",DB,"| Volume",os.getenv("RAILWAY_VOLUME_MOUNT_PATH","not detected"),flush=True)
     threading.Thread(target=backups,daemon=True).start()
     threading.Thread(target=poll,daemon=True).start()
     web.run_app(app(),host="0.0.0.0",port=int(os.environ.get("PORT","8080")),access_log=None)

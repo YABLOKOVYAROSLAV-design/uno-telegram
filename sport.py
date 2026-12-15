@@ -1,4 +1,5 @@
-"""P28 Sport. Group-scoped play money only, no transfers."""
+"""P28 Sport. Separate ranked and open play balances."""
+import bank
 import os,time,json,asyncio,re,math,itertools
 from datetime import datetime,timedelta,timezone
 from collections import deque
@@ -243,13 +244,16 @@ class Feed:
         if not KEY:return 'SSTATS_API_KEY не задан'
         return 'SStats · '+self.account+' · '+('данные '+str(max(0,int(time.time()-self.last)))+' с назад' if self.last else 'загрузка')+('\n'+self.error if self.error else '')+('\nПауза API' if time.time()<self.until else '')
     async def run(self,connect):
-        due={};live=account=0;checks={}
+        due={};live=account=sweep11=0;checks={}
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=9)) as self.session:
             while True:
                 try:
                     now=time.time()
                     with closing(connect()) as db,db:
                         pending=settle(db,int(now))
+                        if now>=sweep11:
+                            bank.settle(db,int(now))
+                            sweep11=now+45
                         need_stats={l['id'] for raw, in db.execute('SELECT legs FROM sp_slip WHERE pay IS NULL') for l in json.loads(raw) if 'r' not in l and MARKETS[l['mid']][0] in ('Corners','Yellow')}
                         for i in list(details10):
                             if i not in need_stats:details10.pop(i,None)
@@ -312,10 +316,10 @@ def payout(stake,k,legs):
     return int(total.quantize(Decimal(1),rounding=ROUND_HALF_UP))
 def money(n):return f'{n:,}'.replace(',',' ')+' ₽'
 def balance(db,c,u,w):
-    return SEED+db.execute('SELECT COALESCE(SUM(COALESCE(pay,0)-stake),0) FROM sp_slip WHERE c=? AND u=? AND w=?',(c,u,w)).fetchone()[0]
+    return bank.balance(db,c,u,w)
 def board(db,c,w):
     sql='''SELECT p.u,p.n,count(b.id),coalesce(sum(b.pay>b.stake),0),coalesce(sum(case when b.pay is not null then b.pay-b.stake else 0 end),0),coalesce(sum(case when b.pay is null then b.stake else 0 end),0)
-    FROM sp_people p LEFT JOIN sp_slip b ON b.c=p.c AND b.u=p.u AND (?=0 OR b.w=?) WHERE p.c=? GROUP BY p.u ORDER BY 5 DESC,4 DESC,p.n'''
+    FROM sp_people p LEFT JOIN sp_slip b ON b.c=p.c AND b.u=p.u AND ((?=0 AND b.w>0) OR b.w=?) WHERE p.c=? GROUP BY p.u ORDER BY 5 DESC,4 DESC,p.n'''
     rows=[]
     for u,n,count,wins,profit,held in db.execute(sql,(w,w,c)):
         rank='Легенда' if profit>=100000 else 'Стратег' if profit>=25000 else 'Аналитик' if profit>0 else 'Дебютант' if not count else 'В игре' if profit==0 else 'На камбэке'
@@ -348,9 +352,10 @@ def settle(db,t):
             if db.execute('UPDATE sp_slip SET legs=?,pay=?,done=? WHERE id=? AND pay IS NULL',(new,pay,t,id)).rowcount and pay>s:
                 name=db.execute('SELECT n FROM sp_people WHERE c=? AND u=?',(c,u)).fetchone()[0]
                 if any(l.get('dm10') for l in legs):db.execute('INSERT INTO sp_dm10(u,body) VALUES(?,?)',(u,'Купон №'+str(id)+' выиграл · '+money(pay)))
-                notify(db,c,f'⚽ {name} · купон №{id}\nВыплата {money(pay)} · прибыль +{money(pay-s)}')
+                game_type='Свободный · ' if w<0 else ''
+                notify(db,c,f'⚽ {game_type}{name} · купон №{id}\nВыплата {money(pay)} · прибыль +{money(pay-s)}')
         elif new!=raw:db.execute('UPDATE sp_slip SET legs=? WHERE id=?',(new,id))
-    for c,w in db.execute('SELECT DISTINCT c,w FROM sp_slip WHERE w<? AND NOT EXISTS (SELECT 1 FROM sp_sent z WHERE z.c=sp_slip.c AND z.w=sp_slip.w)',(week(t),)).fetchall():
+    for c,w in db.execute('SELECT DISTINCT c,w FROM sp_slip WHERE w>0 AND w<? AND NOT EXISTS (SELECT 1 FROM sp_sent z WHERE z.c=sp_slip.c AND z.w=sp_slip.w)',(week(t),)).fetchall():
         if not db.execute('SELECT 1 FROM sp_slip WHERE c=? AND w=? AND pay IS NULL',(c,w)).fetchone():
             if db.execute('INSERT OR IGNORE INTO sp_sent VALUES(?,?)',(c,w)).rowcount:
                 notify(db,c,'🏆 P28 Sport · неделя с '+datetime.fromtimestamp(w,MSK).strftime('%d.%m')+'\nЧистый результат\n'+table(db,c,w)+'\n'+'\n'.join(awards10(db,c,w)))
@@ -361,6 +366,7 @@ def member(db,c,u,n):
 def slips(db,c,u,w,mode):
     clause={'mine':'AND u=?','friends':'AND u<>?','archive':'AND u=? AND w<?'}[mode]
     if mode!='archive':clause+=' AND w=?'
+    else:clause+=' AND w>0'
     rows=db.execute('SELECT id,u,t,k,stake,legs,pay,done FROM sp_slip WHERE c=? '+clause+' ORDER BY id DESC LIMIT 80',(c,u,w))
     result=[]
     for i,v,t,k,s,raw,p,d in rows:
@@ -392,12 +398,14 @@ def command(db,c,u,n,cmd):
         line=[x for x in feed.line() if (x['s']=='Live')==(cmd=='live')]
         return header+('\n'.join((datetime.fromtimestamp(x['t'],MSK).strftime('%d.%m %H:%M') if cmd=='matches' else ':'.join(map(str,x['score'])))+f" · {x['h']} — {x['a']}" for x in line[:12]) or 'Сейчас в списке нет матчей. '+feed.status())
     r=next(x for x in board(db,c,w) if x['u']==u)
-    return header+f"{r['n']} · {r['rank']}\nДоступно {money(balance(db,c,u,w))} · в игре {money(r['held'])}\nКупонов {r['count']} · прибыль {money(r['profit'])}\nКаждый понедельник в 00:00 МСК новый баланс 100 000 ₽.\n/live · /matches · /bets · /sporttop · /sportall"
+    return header+f"{r['n']} · {r['rank']}\nРейтинг · {money(balance(db,c,u,w))} · в игре {money(r['held'])}\nКупонов {r['count']} · прибыль {money(r['profit'])}\nСвободный · {money(balance(db,c,u,bank.FREE))}\nРейтинг с понедельника · 100 000 ₽. Обмен /bank\n/live · /matches · /bets · /sporttop · /sportall"
 class Reject(Exception):pass
 def check(ok,msg='Проверь купон'):
     if not ok:raise Reject(msg)
 def existing(db,c,u,b):
     return db.execute('SELECT id FROM sp_slip WHERE c=? AND u=? AND nonce=?',(c,u,b['nonce'])).fetchone()
+def scope11(b,t):
+    return bank.FREE if b.get('pool')=='free' else week(t)
 async def place(connect,c,u,b):
     picks=b['picks'];k=b['k'];s=b['stake']
     check(re.fullmatch('[a-zA-Z0-9-]{12,64}',b['nonce']))
@@ -405,17 +413,19 @@ async def place(connect,c,u,b):
     check(k>=2 or len(picks)==1)
     ids=[p['id'] for p in picks]
     check(all(type(i)==int and i in feed.events for i in ids) and len(ids)==len(set(ids)))
-    now=time.time();w=week(now)
+    now=time.time();w=scope11(b,now)
     with closing(connect()) as db:
         old=existing(db,c,u,b)
-        if old:return old[0]
+        if old:
+            check(db.execute('SELECT w FROM sp_slip WHERE id=?',(old[0],)).fetchone()[0]==w,'Купон уже принят с другого счёта')
+            return old[0]
         check(s<=balance(db,c,u,w),'Недостаточно виртуальных ₽')
         check(not db.execute('SELECT 1 FROM sp_slip WHERE c=? AND u=? AND t>?',(c,u,now-3)).fetchone(),'Подожди 3 секунды')
     check(all(playable(feed.events[i],now) for i in ids),'Приём приостановлен. Обнови линию')
     if any(feed.events[i]['s']=='Live' for i in ids):await asyncio.sleep(3)
     fresh=await asyncio.gather(*(feed.one(i) for i in ids))
     t=int(time.time())
-    check(week(t)==w,'Началась новая неделя')
+    check(scope11(b,t)==w and week(t)==week(now),'Началась новая неделя')
     legs=[]
     for p,x in zip(picks,fresh):
         check(x and playable(x,t) and feed.events.get(p['id'],{}).get('o',{}).get(p['mid'])==p['price'] and feed.events[p['id']]['score']==x['score'] and feed.events[p['id']]['s']==x['s'],'Нет свежего подтверждения от SStats')
@@ -426,7 +436,9 @@ async def place(connect,c,u,b):
     with closing(connect()) as db,db:
         db.execute('BEGIN IMMEDIATE')
         old=existing(db,c,u,b)
-        if old:return old[0]
+        if old:
+            check(db.execute('SELECT w FROM sp_slip WHERE id=?',(old[0],)).fetchone()[0]==w,'Купон уже принят с другого счёта')
+            return old[0]
         check(s<=balance(db,c,u,w),'Недостаточно виртуальных ₽')
         check(not db.execute('SELECT 1 FROM sp_slip WHERE c=? AND u=? AND t>?',(c,u,t-3)).fetchone(),'Подожди 3 секунды')
         return db.execute('INSERT INTO sp_slip(c,u,w,t,nonce,k,stake,legs) VALUES(?,?,?,?,?,?,?,?)',(c,u,w,t,b['nonce'],k,s,json.dumps(legs,ensure_ascii=False))).lastrowid
@@ -441,12 +453,12 @@ def install(app,connect,auth):
                 if b.get('view')!='ticker' and db.execute('SELECT n FROM sp_people WHERE c=? AND u=?',(c,u)).fetchone()!=(n,):member(db,c,u,n)
             feed.touch()
             if b.get('view')=='ticker':
-                ids=b.get('ids',[])[:3]
+                ids=b.get('ids',[])[:4]
                 return web.json_response({'list':ticker10(connect,c,u,ids)},headers={'Cache-Control':'no-store'})
             if 'match' in b:
                 i=b['match'];x=feed.events.get(i)
                 check(x and abs(time.time()-x['t'])<8*86400,'Матч пока не загружен')
-                if 'team10' in b:return web.json_response(await team10(x,b['team10'],connect,c,u))
+                if 'team10' in b:return web.json_response(await team10(x,b['team10'],connect,c,u,scope11(b,time.time())<0))
                 info=await detail9(x,b.get('tab'))
                 with closing(connect()) as db,db:
                     if 'dm' in b:
@@ -459,7 +471,7 @@ def install(app,connect,auth):
                             db.execute('INSERT INTO sp_person10 VALUES(?,?,?,?,?,?,?)',(c,u,i,x['gid'],x['t']+14400,json.dumps(seen),json.dumps(kinds)))
                     dm=db.execute('SELECT kinds FROM sp_person10 WHERE c=? AND u=? AND i=?',(c,u,i)).fetchone()
                     info['dm']=json.loads(dm[0]) if dm else []
-                    info['mine']=[l for row in slips(db,c,u,week(time.time()),'mine') if row['pay'] is None for l in row['legs'] if l['id']==i]
+                    info['mine']=[l for row in slips(db,c,u,scope11(b,time.time()),'mine') if row['pay'] is None for l in row['legs'] if l['id']==i]
                     if b.get('follow') is False:db.execute('DELETE FROM sp_watch WHERE c=? AND i=?',(c,i))
                     if b.get('follow') is True:
                         check(x['s']=='Live' and info.get('seen') and x.get('gid'),'Подписка доступна во время матча с событиями')
@@ -480,14 +492,15 @@ def install(app,connect,auth):
                 busy.add(u)
                 try:receipt=await place(connect,c,u,b)
                 finally:busy.discard(u)
-            now=int(time.time());w=week(now)
+            now=int(time.time());w=scope11(b,now)
             with closing(connect()) as db:
-                out=dict(u=u,t=now,w=w,balance=balance(db,c,u,w),receipt=receipt,status=feed.status())
+                db.execute('BEGIN')
+                out=dict(u=u,t=now,w=week(now),pool='free' if w<0 else 'rank',balance=balance(db,c,u,w),receipt=receipt,status=feed.status())
                 out['profit'],out['held']=db.execute('SELECT coalesce(sum(coalesce(pay-stake,0)),0),coalesce(sum(case when pay is null then stake else 0 end),0) FROM sp_slip WHERE c=? AND u=? AND w=?',(c,u,w)).fetchone()
                 if b.get('view')=='stats':
-                    graph=[SEED]
+                    graph=[0 if w<0 else SEED]
                     for delta, in db.execute('SELECT pay-stake FROM sp_slip WHERE c=? AND u=? AND w=? AND pay IS NOT NULL ORDER BY done,id',(c,u,w)):graph.append(graph[-1]+delta)
-                    out.update(analytics=numbers9(db,c,u),rows=forecast10(db,c,w,board(db,c,w)),awards=awards10(db,c,w),all=board(db,c,0),graph=graph[-200:],**{k:slips(db,c,u,w,k) for k in ('mine','friends','archive')})
+                    out.update(analytics=numbers9(db,c,u,w<0),rows=forecast10(db,c,w,board(db,c,w)),awards=awards10(db,c,w),all=board(db,c,w if w<0 else 0),graph=graph[-200:],**{k:slips(db,c,u,w,k) for k in ('mine','friends','archive')})
                 else:
                     line=feed.line()
                     out.update(finished=sorted([dict(x,o={}) for x in feed.events.copy().values() if x["s"]=="Finished"],key=lambda x:-x["t"])[:60],line=line,leagues=L,markets={i:[MARKETS[i][0],MARKETS[i][3]] for i in {v for x in line for v in x['o']}})
@@ -591,13 +604,13 @@ def event9(e):
     player=(e.get('player') or {}).get('name','')
     other=(e.get('assistPlayer') or {}).get('name','')
     return ('🔄 '+player+' → '+other if e.get('type')==3 else label+' '+player+(' · '+other if other else ''))
-def numbers9(db,c,u):
+def numbers9(db,c,u,free=False):
     peak=best=won=run=streak=net=total=0
     leagues={};teams={};weeks={}
-    for w,s,p,raw in db.execute('SELECT w,stake,pay,legs FROM sp_slip WHERE c=? AND u=? AND pay IS NOT NULL ORDER BY done,id',(c,u)):
+    for w,s,p,raw in db.execute('SELECT w,stake,pay,legs FROM sp_slip WHERE c=? AND u=? AND (w<0)=? AND pay IS NOT NULL ORDER BY done,id',(c,u,int(free))):
         if p>s:peak=max(peak,round(p/s,2))
         total+=1;net+=p-s;won+=p>s;best=max(best,p-s);run=run+1 if p>s else 0;streak=max(run,streak)
-        weeks[w]=weeks.get(w,0)+p-s
+        if w>0:weeks[w]=weeks.get(w,0)+p-s
         legs=json.loads(raw)
         for l in legs:
             if l.get('league'):leagues[l['league']]=leagues.get(l['league'],0)+1
@@ -688,7 +701,7 @@ def quote10(stake,k,legs,now):
 async def cashout10(connect,c,u,b):
     sid=b.get('cashout');amt=b.get('amount')
     check(type(sid)==type(amt)==int and amt>0)
-    args=(c,u,sid,week(time.time()))
+    args=(c,u,sid,scope11(b,time.time()))
     sql='SELECT stake,k,legs FROM sp_slip WHERE c=? AND u=? AND id=? AND w=? AND pay IS NULL'
     with closing(connect()) as db:row=db.execute(sql,args).fetchone()
     check(row,'Купон закрыт или недоступен')
@@ -701,7 +714,7 @@ async def cashout10(connect,c,u,b):
     now=int(time.time())
     with closing(connect()) as db,db:
         db.execute('BEGIN IMMEDIATE')
-        check(week(now)==args[-1] and row==db.execute(sql,args).fetchone() and quote10(row[0],row[1],legs,now)==amt,'Предложение изменилось. Проверь купон')
+        check(scope11(b,now)==args[-1] and row==db.execute(sql,args).fetchone() and quote10(row[0],row[1],legs,now)==amt,'Предложение изменилось. Проверь купон')
         check(db.execute('UPDATE sp_slip SET pay=?,done=? WHERE c=? AND u=? AND id=? AND w=? AND pay IS NULL',(amt,now,*args)).rowcount==1,'Уже рассчитан')
         db.execute('INSERT INTO sp_closed10 VALUES(?,?)',(sid,amt))
 
@@ -735,7 +748,7 @@ def awards10(db,c,w):
         out.append(f'{title} · {winners} · {show}')
     return out
 
-async def team10(x,side,dbfn,c,u):
+async def team10(x,side,dbfn,c,u,free=False):
     check(x.get('gid') and side in (0,1),'Команда пока не привязана')
     data,_=await fetch9('games/'+str(x['gid']),30)
     check(data,'Нет данных команды')
@@ -754,7 +767,7 @@ async def team10(x,side,dbfn,c,u):
     future=[[v['t'],v['h'],v['a']] for v in feed.line() if v['s']=='NotStarted' and x['h' if not side else 'a'] in (v['h'],v['a'])]
     net=count=0
     with closing(dbfn()) as db:
-        for stake,pay,raw in db.execute('SELECT stake,pay,legs FROM sp_slip WHERE c=? AND u=? AND pay IS NOT NULL AND json_array_length(legs)=1',(c,u)):
+        for stake,pay,raw in db.execute('SELECT stake,pay,legs FROM sp_slip WHERE c=? AND u=? AND pay IS NOT NULL AND json_array_length(legs)=1 AND (w<0)=?',(c,u,int(free))):
             if x['h' if not side else 'a'] in json.loads(raw)[0]['title'].split(' — '):net+=pay-stake;count+=1
     return dict(name=team['name'],games=games[:10],form=form[:10],split=split,upcoming=future,net=net,count=count)
 

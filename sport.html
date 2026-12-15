@@ -63,11 +63,20 @@ nav button{font-size:clamp(10px,3.15vw,14px);padding-inline:1px}nav button.on{ba
 [hidden]{display:none!important}.scroll button{min-height:40px}.scroll{touch-action:pan-x pan-y}.club9{min-height:38px}.odds button{min-width:0}.wide label{overflow-wrap:anywhere}
 #main article{content-visibility:auto;contain-intrinsic-size:auto 194px}
 @media(max-width:355px){body{padding-inline:9px}.club9{font-size:11px}.club9+.club9{padding-inline:2px}.between{gap:4px}.split10 strong{font-size:16px}}
+
+#pool11,#screen11:not([hidden]){display:flex;gap:6px;margin:6px auto 10px}
+#pool11 button,#screen11 button{font-size:clamp(11px,3.35vw,14px);padding:10px 6px;min-width:0;flex:auto;background:#182927;color:#a8c6ba;border:1px solid #ffffff0f}
+#pool11 button.on,#screen11 button.on{color:#162409;background:var(--acid)}#pool11 button:last-child{color:#f7d8a4;background:#302a22}
+.free11 .hero{background:radial-gradient(at right,#593088,#172043);border-color:#ad86ff77}.free11 #pool11 button.on{background:#bca2ff}
+.stad11{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0}
+.stad11 button{display:grid;gap:9px;justify-items:center;min-height:136px;padding:12px 4px;background:linear-gradient(145deg,#183a36,#132221);border:1px solid #9decbc2e}
+.stad11 button span{font-size:13px;overflow-wrap:anywhere}.stad11 button b{font-size:22px;color:var(--acid)}
+#screen11[hidden],.free11 .award10,.free11 .awardTitle11,.free11 [data-a="all"],.free11 [data-a="mode:archive"]{display:none!important}
 </style></head><body>
 <header><button data-a="back">‹ Клуб</button><b>P28 <em>SPORT</em></b><button data-a="rules">?</button></header>
-<section class="hero"><svg viewBox="0 0 200 160" fill="none" stroke="#96ff9466" stroke-width="1.5"><path d="M24 0V160M110 0V160M24 37H63V123H24M24 61H40V99H24"/><circle cx="110" cy="80" r="29"/><path stroke="#dbff78" stroke-dasharray="5 5" d="M34 79Q61 19 96 62T163 101"/><circle cx="96" cy="62" r="8" fill="#dbff78"/><path d="M62 88l12 12m0-12-12 12M125 32l12 12m0-12-12 12" stroke="#eefeee" stroke-width="3"/></svg>
-<span class="tag">Игровой баланс · неделя</span><h1 id="cash">— ₽</h1><span id="week">Понедельник · 00:00 МСК</span><div id="summary10"></div></section><input type="search" autocapitalize="off" placeholder="Поиск команды или лиги" id="search10" aria-label="Поиск команды или лиги">
-<div id="filter"></div><small id="state"></small><main id="main"></main>
+<div id="pool11"></div><section class="hero"><svg viewBox="0 0 200 160" fill="none" stroke="#96ff9466" stroke-width="1.5"><path d="M24 0V160M110 0V160M24 37H63V123H24M24 61H40V99H24"/><circle cx="110" cy="80" r="29"/><path stroke="#dbff78" stroke-dasharray="5 5" d="M34 79Q61 19 96 62T163 101"/><circle cx="96" cy="62" r="8" fill="#dbff78"/><path d="M62 88l12 12m0-12-12 12M125 32l12 12m0-12-12 12" stroke="#eefeee" stroke-width="3"/></svg>
+<span id="label11" class="tag">Игровой баланс · неделя</span><h1 id="cash">— ₽</h1><span id="week">Понедельник · 00:00 МСК</span><div id="summary10"></div></section><input type="search" autocapitalize="off" placeholder="Поиск команды или лиги" id="search10" aria-label="Поиск команды или лиги">
+<div id="screen11"></div><div id="filter"></div><small id="state"></small><main id="main"></main>
 <div id="ticket"></div><nav id="nav"></nav><dialog id="sheet"></dialog><div id="note" popover="manual" hidden></div>
 <script>
 const tg=window.Telegram?.WebApp,$=id=>document.getElementById(id),sheet=$('sheet'),note=$('note')
@@ -150,12 +159,13 @@ function main9(d){
 function draw9(){
  const d=snapshot9,x=d.match,scroll=sheet.scrollTop,left=$('sections9')?.scrollLeft||0
  sheet.innerHTML=`<div class="score9"><div class="between"><small>${esc(leagues[x.l])} · ${x.s==='Live'?Math.floor(x.sec/60)+'′ LIVE':x.s==='Finished'?'Завершён':date(x.t)}</small>${btn('close','✕')}</div><div class="teams"><span>${esc(x.h)}</span><b>${x.score[0]==null?'VS':x.score.join(' : ')}</b><span>${esc(x.a)}</span></div><div class="scroll" id="sections9">${Object.entries(labels9).map(([i,n])=>btn('section:'+i,n,i===section9?'on':'')).join('')}</div></div><small>${d.seen?'Данные матча · '+date(d.seen):'Детали пока недоступны'}</small>${main9(d)}`
+ if(section9==='odds')sheet.insertAdjacentHTML('beforeend',oddsChart11(x.id))
  $('sections9').scrollLeft=left;sheet.scrollTop=scroll
 }
 async function load9(follow,dm){
  const id=++gen9
  try{
- const r=await fetch('/sport-api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:tg?.initData,match:cur9,tab:section9,follow,dm}),signal:AbortSignal.timeout(24000)})
+ const r=await fetch('/sport-api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:tg?.initData,pool:pool11,match:cur9,tab:section9,follow,dm}),signal:AbortSignal.timeout(24000)})
  const d=await r.json()
  if(id!==gen9||!sheet.open||!cur9)return
  if(d.error){if(!snapshot9)show('Матч',esc(d.error));return say(d.error)}
@@ -180,13 +190,13 @@ sheet.addEventListener('close',()=>{cur9=null;gen9++})
 setInterval(()=>{if(!document.hidden&&cur9&&sheet.open&&snapshot9?.match.s==='Live')load9()},16000)
 function sportProfile9(a){
  if(!a)return ''
- return `<article><div class="tag">Мои прогнозы · всё время</div><h2>${profit(a.net)} · ${Math.round(100*a.won/Math.max(1,a.total))}% побед</h2><p>Серия · ${a.streak} &nbsp; Рекорд · ${money(a.best)}</p><small>Лучшая выплата / ставка · ×${a.peak||"—"}<br>Чаще выбираю · ${esc(a.league)}<br>Лучшая команда по ординарам П1/П2 · ${esc(a.team)}</small><details><summary>По неделям</summary>${a.weeks.map(([w,p])=>'<p>'+date(w,false)+' · '+profit(p)+'</p>').join('')}</details></article>`
+ return `<article><div class="tag">Мои прогнозы · всё время</div><h2>${profit(a.net)} · ${Math.round(100*a.won/Math.max(1,a.total))}% побед</h2><p>Серия · ${a.streak} &nbsp; Рекорд · ${money(a.best)}</p><small>Лучшая выплата / ставка · ×${a.peak||"—"}<br>Чаще выбираю · ${esc(a.league)}<br>Лучшая команда по ординарам П1/П2 · ${esc(a.team)}</small><details ${pool11==="free"?"hidden":""}><summary>По неделям</summary>${a.weeks.map(([w,p])=>'<p>'+date(w,false)+' · '+profit(p)+'</p>').join('')}</details></article>`
 }
 
 function match(x){
- const live=x.s==='Live',extra=Object.keys(x.o).filter(m=>markets[m]?.[0]!=='1X2').length
- return `<article><div class="between"><small>${esc(leagues[x.l])}</small>${pin10(x)}${live?`<b class="live">● LIVE · ${Math.floor(x.sec/60)}′</b>`:`<small>${date(x.t)}</small>`}</div>
- <div class="teams" data-a="detail:${x.id}"><span>${esc(x.h)}</span><b>${live||x.s==='Finished'?x.score.join(' : '):'<small>VS</small>'}</b><span>${esc(x.a)}</span></div>
+ const [minute11,score11]=status11(x),live=x.s==='Live',extra=Object.keys(x.o).filter(m=>markets[m]?.[0]!=='1X2').length
+ return `<article><div class="between"><small>${esc(leagues[x.l])}</small>${pin10(x)}${live?`<b class="live">● LIVE · ${esc(minute11)}</b>`:`<small>${date(x.t)}</small>`}</div>
+ <div class="teams" data-a="detail:${x.id}"><span>${esc(x.h)}</span><b>${live||x.s==='Finished'?esc(score11):'<small>VS</small>'}</b><span>${esc(x.a)}</span></div>
  <div class="between">${btn('fav:'+encodeURIComponent(x.h),favorites9.includes(x.h)?'★':'☆','club9')}${btn('detail:'+x.id,'Матч-центр ↗','club9')}${btn('fav:'+encodeURIComponent('#'+x.id),favorites9.includes('#'+x.id)?'★ Матч':'☆ Матч','club9')}${btn('fav:'+encodeURIComponent(x.a),favorites9.includes(x.a)?'★':'☆','club9')}</div>
  ${x.s==='Finished'?'<small>Завершён</small>':Object.keys(x.o).length?`<div class="odds">${[8250,8256,8253].map(m=>odd(x,m)).join('')}</div>${extra?btn('more:'+x.id,'Ещё исходы · '+extra+' ↗','more'):''}`:'<small>Приём закрыт · нет свежей линии или другая неделя</small>'}</article>`
 }
@@ -208,7 +218,7 @@ function estimate(){
 }
 function slip(){
  const n=picks.length;if(!n){sheet.close();return}
- show('Купон · '+n,picks.map(p=>`<article><div class="between"><b>${esc(p.title)}</b>${btn('del:'+p.id,'×')}</div><div class="between">${esc(p.label)} <em>× ${p.price}</em></div></article>`).join('')+
+ show((pool11==='free'?'Свободный':'Рейтинг')+' · '+n,picks.map(p=>`<article><div class="between"><b>${esc(p.title)}</b>${btn('del:'+p.id,'×')}</div><div class="between">${esc(p.label)} <em>× ${p.price}</em></div></article>`).join('')+
  `<select id="type">${Array.from({length:Math.max(1,n-1)},(_,i)=>n-i).map(v=>`<option value="${v}" ${k===v?'selected':''}>${v===n?n===1?'Ординар':'Экспресс':'Система '+v+' из '+n+' · '+choose(n,v)+' комбинаций'}</option>`).join('')}</select>
  <small>Общая сумма · от 100 игровых ₽</small><input type="number" inputmode="numeric" id="amount" value="${stake}">
  <div class="scroll">${[100,500,1000,5000,10000].map(v=>btn('sum:'+v,money(v))).join('')}</div><p id="estimate"></p><small>Проверим счёт и цены. Если они изменились, купон не пройдёт.</small><p>${btn('send','Подтвердить прогноз','primary',sending)}</p>`)
@@ -218,11 +228,79 @@ function slip(){
 
 function charts(){
  const a=stats.graph,lo=Math.min(...a),hi=Math.max(...a),points=a.map((v,i)=>[i*300/Math.max(1,a.length-1),60-54*(v-lo)/(hi-lo||1)].join(',')).join(' ')
- return `<article><small>После расчёта · без открытых купонов</small><h2>${money(a.at(-1))}</h2>${a.length>1?`<svg width="100%" viewBox="0 0 300 65"><polyline points="${points}" stroke="#caff66" fill="none" stroke-width="2"/></svg>`:'<small>График появится после расчёта</small>'}</article>`
+ return `<article><small>${pool11==='free'?'Чистая прибыль свободного счёта':'Старт + результат купонов · без переводов'}</small><h2>${money(a.at(-1))}</h2>${a.length>1?`<svg width="100%" viewBox="0 0 300 65"><polyline points="${points}" stroke="#caff66" fill="none" stroke-width="2"/></svg>`:'<small>График появится после расчёта</small>'}</article>`
 }
 let forecast=false,query10='',pins10=[],dmWins10=false
 const room10=(tg?.initDataUnsafe?.user?.id||0)+'.'+(tg?.initDataUnsafe?.start_param||'').split('_p28_')[0].split('_film_')[0],pinKey='p28pins10.'+room10
-try{pins10=JSON.parse(localStorage.getItem(pinKey)||'[]').filter(Number.isInteger).slice(0,3);dmWins10=localStorage.getItem('wins10.'+room10)==='1'}catch{}
+try{pins10=JSON.parse(localStorage.getItem(pinKey)||'[]').filter(Number.isInteger).slice(0,4);dmWins10=localStorage.getItem('wins10.'+room10)==='1'}catch{}
+let pool11='rank',quiet11='0',multi11=false,samples11=[],clock11=0,goal11={},odds11={}
+try{pool11=localStorage.getItem('pool.'+pinKey)==='free'?'free':'rank';quiet11=localStorage.getItem('quiet11.'+pinKey)||'0'}catch{}
+function overlay11(){
+ const limit=pool11==='free',pane=$('pool11')
+ set('pool11',btn('pool11:rank','Рейтинг',limit?'':'on')+btn('pool11:free','Свободный',limit?'on':'')+btn('bank11','Сейф ↗'))
+ $('label11').textContent=limit?'Свободный счёт · игровые ₽':'Рейтинговые ₽ · неделя'
+ document.body.classList.toggle('free11',limit)
+ set('screen11',btn('multi11',multi11?'‹ К списку':'Мой стадион · '+pins10.length+'/4',multi11?'on':'')+btn('quiet11',quiet11==='hide'?'Счёт скрыт':+quiet11?'Задержка '+quiet11+' с':'Без спойлеров'))
+ $('screen11').hidden=tab>=2
+}
+function ingest11(t){
+ const snap={}
+ for(const m of [...line,...ended9]){
+ const i=m.id,now=m.score?.join(' : ')
+ if(quiet11==='0'&&pins10.includes(i)&&goal11[i]&&goal11[i]!==now&&m.s==='Live'){
+ say('Счёт изменился · '+m.h+' '+now+' '+m.a)
+ try{tg.HapticFeedback?.impactOccurred('light')}catch{}
+ }
+ goal11[i]=now
+ snap[i]=[now,m.sec||0,m.s]
+ if(m.s!=='Finished'&&Object.keys(m.o).length){
+ const points=odds11[i]??=[]
+ const v=[8250,8256,8253].map(k=>+m.o[k]||0)
+ if(v.some(Boolean)&&points.at(-1)?.[0]!==t){points.push([t,...v]);if(points.length>72)points.shift()}
+ }
+ }
+ samples11.push([t,snap]);samples11=samples11.slice(-36)
+ clock11=t
+}
+function status11(m){
+ if(m.s==='NotStarted')return [date(m.t),'VS']
+ if(quiet11==='hide')return ['Нажми для счёта','•••']
+ const x=+quiet11?samples11.slice().reverse().find(([t])=>t<=clock11-Number(quiet11))?.[1][m.id]:[m.score.join(' : '),m.sec,m.s]
+ if(!x)return ['Копим данные','···']
+ return [x[2]==='Live'?Math.floor(x[1]/60)+'′':x[2]==='Finished'?'Итог':'Скоро',x[0]]
+}
+function stadium11(){
+ const tracked=[...line,...ended9].filter(x=>pins10.includes(x.id))
+ return '<div class="stad11">'+tracked.map(x=>{
+ const [m,score]=status11(x)
+ return '<button data-a="detail:'+x.id+'"><small>'+esc(m)+'</small><span>'+esc(x.h)+'</span><b>'+esc(score)+'</b><span>'+esc(x.a)+'</span></button>'
+ }).join('')+'</div><small>Нажми на матч, чтобы открыть актуальный протокол. Закрепи до четырёх матчей кнопкой «На стол». '+(tracked.length<pins10.length?'Часть матчей уже вне линии.':'')+'</small><div class="scroll">'+pins10.map(i=>btn('pin10:'+i,'Убрать · '+esc([...line,...ended9].find(x=>x.id===i)?.h||i))).join('')+'</div>'
+}
+function oddsChart11(i){
+ const a=odds11[i]||[]
+ if(a.length<2)return '<p><small>Динамика 1X2 появится после двух обновлений линии в этой сессии.</small></p>'
+ const vals=a.flatMap(row=>row.slice(1)).filter(Boolean),lo=Math.min(...vals),hi=Math.max(...vals)
+ return '<article><small>Динамика 1X2 за сессию · '+a.length+' наблюдений</small><svg viewBox="0 0 300 90" width="100%">'+['#caff66','#fbd079','#82baff'].map((col,j)=>'<path fill="none" stroke="'+col+'" stroke-width="2.5" d="'+a.map((row,k)=>row[j+1]?((!k||!a[k-1][j+1])?'M':'L')+(k*294/(a.length-1)+3)+','+(83-76*(row[j+1]-lo)/(hi-lo||1)):'').join(' ')+'"/><text x="'+(j*100+4)+'" y="12" font-size="10" fill="'+col+'">'+['П1','Х','П2'][j]+' '+(a.at(-1)[j+1]||'—')+'</text>').join('')+'</svg></article>'
+}
+function buttons11(op,v){
+ if(op==='bank11'){if(!picks.length||confirm('Перейти в банк? Выбранные исходы сбросятся.'))location.replace('/club?open=bank'+launchHash);return true}
+ if(op==='pool11'){
+ if(v===pool11)return true
+ if(picks.length&&!confirm('При смене счёта выбор исходов сбросится. Продолжить?'))return true
+ pool11=v;picks=[];nonce='';k=1;mode='mine';stats=null;forecast=all=false
+ try{localStorage.setItem('pool.'+pinKey,v)}catch{}
+ $('cash').textContent='…';set('summary10','');$('week').textContent='Загружаем счёт'
+ render();refresh(false,true);return true
+ }
+ if(op==='multi11'){multi11=!multi11;render();return true}
+ if(op==='quiet11'){
+ if(v===undefined){show('Без спойлеров','<p>Скрыть счёт в списке и на стадионе или показывать его с задержкой. Табло на игровых столах в этих режимах отключено до переоткрытия. При открытии матча, купонов и уведомлений увидишь актуальные данные.</p><div class="scroll">'+['0','15','30','60','hide'].map((t,i)=>btn('quiet11:'+t,['Сразу','15 с','30 с','60 с','Скрыть'][i],quiet11===t?'on':'')).join('')+'</div>');return true}
+ quiet11=v;try{localStorage.setItem('quiet11.'+pinKey,v)}catch{}
+ sheet.close();render();return true
+ }
+ return false
+}
+
 const extra10={First1X2:'Исход · 1-й тайм',Second1X2:'Исход · 2-й тайм',FirstTotal:'Голы · 1-й тайм',SecondTotal:'Голы · 2-й тайм',HTFT:'Тайм / матч',Corners:'Угловые',Yellow:'Жёлтые карточки'}
 const pin10=x=>btn('pin10:'+x.id,pins10.includes(x.id)?'✓ На столе':'＋ На стол',pins10.includes(x.id)?'on club9':'club9')
 function controls10(d){
@@ -233,7 +311,7 @@ function controls10(d){
  ${d.seen&&['Live','NotStarted'].includes(x.s)?`<h3>Сообщения в личку</h3><div class="scroll">${Object.entries({start:'Старт',goal:'Голы и VAR',card:'Карточки',sub:'Замены',end:'Финал'}).map(([v,n])=>btn('dm10:'+v,n,dm.includes(v)?'on':'')).join('')}</div><small>Нажми на нужные события. Сначала отправь /start боту в личке.</small>`:''}</article>`
 }
 const req10=async payload=>{
- const r=await fetch('/sport-api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:tg?.initData,...payload}),signal:AbortSignal.timeout(24000)})
+ const r=await fetch('/sport-api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:tg?.initData,pool:pool11,...payload}),signal:AbortSignal.timeout(24000)})
  const d=await r.json();if(d.error)throw Error(d.error);return d
 }
 async function teamView10(side){
@@ -254,7 +332,7 @@ function forecastRows10(){
 function outlook10(){
  const rows=forecastRows10(),idx=rows.findIndex(x=>x.u===stats.u),r=rows[idx]
  if(!r)return ''
- return btn('predict',`<span class="tag">Если свисток сейчас ↗</span><strong>${idx+1}-е место · ${profit(r.predicted??r.profit)}</strong><small>${r.unpriced?'Без свежей оценки · '+r.unpriced:'Прогноз недели · баланс не меняется'}</small>`,'outlook10')
+ return btn('predict',`<span class="tag">Если свисток сейчас ↗</span><strong>${idx+1}-е место · ${profit(r.predicted??r.profit)}</strong><small>${r.unpriced?'Без свежей оценки · '+r.unpriced:'Прогноз · баланс не меняется'}</small>`,'outlook10')
 }
 function history(){
  const names=Object.fromEntries(stats.rows.map(x=>[x.u,x.n]))
@@ -279,7 +357,7 @@ function ranking10(){
  }).join('')
 }
 function my10(){
- return sportProfile9(stats.analytics)+charts()+`<article><h3>Личные уведомления</h3>${btn('dmwins','Выигрыш новых купонов · '+(dmWins10?'вкл':'выкл'),dmWins10?'on':'')}<p><small>Сначала открой бота в личке и отправь /start. Настройка действует для новых купонов с этого устройства.</small></p></article><h2>Звания недели</h2>${(stats.awards||[]).map((text,i)=>'<article class="award10"><em>0'+(i+1)+'</em> '+esc(text)+'</article>').join('')||blank9}`
+ return sportProfile9(stats.analytics)+charts()+`<article><h3>Личные уведомления</h3>${btn('dmwins','Выигрыш новых купонов · '+(dmWins10?'вкл':'выкл'),dmWins10?'on':'')}<p><small>Сначала открой бота в личке и отправь /start. Настройка действует для новых купонов с этого устройства.</small></p></article><h2 class="awardTitle11">Звания недели</h2>${(stats.awards||[]).map((text,i)=>'<article class="award10"><em>0'+(i+1)+'</em> '+esc(text)+'</article>').join('')||blank9}`
 }
 async function close10(id,amount){
  if(!confirm('Закрыть купон №'+id+' за '+money(amount)+'? После подтверждения его результат не изменится.'))return
@@ -293,7 +371,7 @@ function action10(op,v,m){
  else if(op==='predict'){forecast=true;all=false;tab=3;window.scrollTo(0,0);render()}
  else if(op==='pin10'){
  const i=+v
- if(!pins10.includes(i)&&pins10.length>=3)say('Можно закрепить три матча. Сначала убери один.')
+ if(!pins10.includes(i)&&pins10.length>=4)say('Можно закрепить четыре матча. Сначала убери один.')
  else{
  const next=pins10.includes(i)?pins10.filter(p=>p!==i):[...pins10,i]
  try{localStorage.setItem(pinKey,JSON.stringify(next));pins10=next;render();if(cur9&&snapshot9)draw9();say(pins10.includes(i)?'Закреплён в играх клуба':'Матч откреплён')}catch{say('Не удалось сохранить выбор')}
@@ -307,6 +385,7 @@ function action10(op,v,m){
 $('search10').oninput=e=>{query10=e.target.value.toLowerCase().trim();render()}
 
 function render(){
+ overlay11()
  $('search10').hidden=tab>=2;
  set('nav',['Матчи','Live','Купоны','Рейтинг','Профиль'].map((n,i)=>btn('tab:'+i,n,i===tab?'on':'')).join(''))
  ticket()
@@ -323,10 +402,11 @@ function render(){
  html=history()
  }else if(tab===4){html=my10()
  }else{
- filters=btn('week','Неделя',all||forecast?'':'on')+btn('predict','Если свисток сейчас',forecast?'on':'')+btn('all','За всё время',all&&!forecast?'on':'')
+ filters=btn('week',pool11==='free'?'Свободный · все недели':'Неделя',all||forecast?'':'on')+btn('predict','Если свисток сейчас',forecast?'on':'')+btn('all','За всё время',all&&!forecast?'on':'')
  html=ranking10()
  }
  }
+ if(tab<2&&multi11){html=stadium11();filters=''}
  set('filter','<div class="scroll">'+filters+'</div>');set('main',html)
 }
 async function refresh(submit=false,force=false){
@@ -339,14 +419,14 @@ async function refresh(submit=false,force=false){
  const seq=++version,view=tab>=2?'stats':'line'
  loading=true
  try{
- const r=await fetch('/sport-api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:tg?.initData,view,...(submit?{nonce,picks,k,stake,dm10:dmWins10}:{})}),signal:AbortSignal.timeout(18000)})
+ const r=await fetch('/sport-api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:tg?.initData,pool:pool11,view,...(submit?{nonce,picks,k,stake,dm10:dmWins10}:{})}),signal:AbortSignal.timeout(18000)})
  const d=await r.json();if(seq!==version)return
  if(d.error){$('state').textContent=d.error;if(submit)say(d.error);return}
  if(d.receipt){picks=[];nonce='';k=1;say('Купон №'+d.receipt+' принят');tg?.HapticFeedback?.notificationOccurred('success')}
- $('cash').textContent=money(d.balance);set('summary10',`<span>В игре · ${money(d.held||0)}</span><span class="${d.profit<0?'loss':'win'}">Итог · ${profit(d.profit||0)}</span>`);$('week').textContent=date(d.w,false)+' — '+date(d.w+604799,false)+' · МСК'
+ $('cash').textContent=money(d.balance);set('summary10',`<span>В игре · ${money(d.held||0)}</span><span class="${d.profit<0?'loss':'win'}">Итог · ${profit(d.profit||0)}</span>`);$('week').textContent=pool11==='free'?'Постоянный счёт · вне недельного рейтинга':date(d.w,false)+' — '+date(d.w+604799,false)+' · МСК'
  $('state').textContent=tab<2?d.status+' · МСК':'Последние 80 купонов · МСК'
  if(view==='stats')stats=d
- else{prev9=Object.fromEntries(line.map(o=>[o.id,o.o]));ended9=d.finished||[];line=d.line;markets=d.markets;leagues=d.leagues}
+ else{prev9=Object.fromEntries(line.map(o=>[o.id,o.o]));ended9=d.finished||[];line=d.line;markets=d.markets;leagues=d.leagues;ingest11(d.t||Math.floor(Date.now()/1000))}
  render()
  }catch(e){$('state').textContent='Нет связи. Повторяем…';if(submit)say('Проверь «Купоны» перед повтором')}
  finally{if(seq===version)loading=false;if(submit)sending=false}
@@ -354,11 +434,11 @@ async function refresh(submit=false,force=false){
 function back(){if(sheet.open)sheet.close();else location.replace('/club'+launchHash)}
 document.addEventListener('click',e=>{
  const a=e.target.closest('[data-a]')?.dataset.a;if(!a||sending)return
- const [op,v,m]=a.split(':'),x=line.find(o=>o.id==v);if(action10(op,v,m)||centerClick9(op,v))return
+ const [op,v,m]=a.split(':'),x=line.find(o=>o.id==v);if(buttons11(op,v)||action10(op,v,m)||centerClick9(op,v))return
  if(op==='back')return back()
  if(op==='toLine'){sheet.close();tab=0;tab9='up';league=0;day9='';query10=$('search10').value='';refresh(false,true);render();window.scrollTo(0,0);return}
  if(op==='close')return sheet.close()
- if(op==='rules')return show('Правила',`<p>Только игровые рубли. Покупки, переводы и вывод недоступны. Каждую неделю с понедельника 00:00 МСК у всех 100 000 ₽.</p><p>До шести разных матчей текущей недели. Ординар — один прогноз. Экспресс — должны пройти все. В системе сумма делится между комбинациями, остаток по рублю идёт первым.</p><p>П1 и П2 — хозяева и гости. Х — ничья. ТБ и ТМ — больше и меньше. ИТ — голы одной команды. Ф — прибавка к счёту команды. Ровно по линии — возврат.</p><p>Основное время с добавленными минутами. Отмена, перенос или отсутствие результата 48 часов — коэффициент 1. Купон относится к неделе приёма. Итоги приходят после расчёта всех купонов недели.</p><p>Досрочный расчёт доступен по части купонов с live-исходами. Предложение учитывает изменение цен и скидку 8%. Итог после принятия фиксируется. Дополнительные рынки доступны при наличии коэффициентов и статистики. Жёлтые и угловые считаются по итоговой статистике поставщика.</p><p>Данные SStats могут запаздывать. Live проверяется повторно через 3 секунды. В группе видны купоны и прибыль.</p>`)
+ if(op==='rules')return show('Правила',`<p>Только игровые рубли. Без реальных платежей и вывода. Каждый понедельник в 00:00 МСК рейтинговый счёт обновляется до 100 000 ₽. Свободный счёт сохраняется. Его можно пополнить из сейфа в пределах 100 000 ₽ в неделю. В общем рейтинге он не участвует.</p><p>До шести разных матчей текущей недели. Ординар — один прогноз. Экспресс — должны пройти все. В системе сумма делится между комбинациями, остаток по рублю идёт первым.</p><p>П1 и П2 — хозяева и гости. Х — ничья. ТБ и ТМ — больше и меньше. ИТ — голы одной команды. Ф — прибавка к счёту команды. Ровно по линии — возврат.</p><p>Основное время с добавленными минутами. Отмена, перенос или отсутствие результата 48 часов — коэффициент 1. Купон относится к неделе приёма. Итоги приходят после расчёта всех купонов недели.</p><p>Досрочный расчёт доступен по части купонов с live-исходами. Предложение учитывает изменение цен и скидку 8%. Итог после принятия фиксируется. Дополнительные рынки доступны при наличии коэффициентов и статистики. Жёлтые и угловые считаются по итоговой статистике поставщика.</p><p>Данные SStats могут запаздывать. Live проверяется повторно через 3 секунды. В группе видны купоны и прибыль.</p>`)
  if(op==='tab'){tab=+v;window.scrollTo(0,0);refresh(false,true)}
  if(op==='league')league=+v
  if(op==='mode')mode=v
@@ -380,6 +460,6 @@ document.addEventListener('click',e=>{
  render()
 })
 tg?.BackButton?.show();tg?.BackButton?.onClick(back)
-render();refresh();setInterval(()=>{if(!document.hidden)refresh()},5000)
+render();refresh();let cycles11=0;setInterval(()=>{if(!document.hidden&&(tab<3||++cycles11%3===0))refresh()},5000)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
 </script></body></html>

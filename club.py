@@ -1,3 +1,4 @@
+import bank
 """P28 club. Server-authoritative tables. No client-supplied scores or cards."""
 from collections import Counter
 from contextlib import closing
@@ -68,6 +69,7 @@ def start21(s):
 def advance21(s):
     ps=s['ps']
     while s['turn'] and (score21(s,s['_hands'][s['turn']])>=21 or not s['_deck']):
+        if next_split11(s,s['turn']):continue
         i=ps.index(s['turn'])+1
         s['turn']=ps[i] if i<len(ps) else None
     if s['turn']:return
@@ -76,19 +78,38 @@ def advance21(s):
     b=power21(s,bank)
     pay=by(s)
     for q,h in s['_hands'].items():
-        v=power21(s,h)
-        pay[q]=s['stake']*(0 if v<0 or v<b else 1 if v==b else 2)
-        if s.get('black10') and v==22 and b<22:pay[q]=s['stake']*5//2
+        side=s.get('_split11',{}).get(q)
+        stake=s['stake'] if side else s.get('_fees11',{}).get(q,s['stake'])
+        for hand in ([side,h] if side else [h]):
+            v=power21(s,hand)
+            if side and v==22:v=21
+            pay[q]+=stake*(0 if v<0 or v<b else 1 if v==b else 2)
+            if s.get('black10') and v==22 and b<22:pay[q]+=stake//2
     say(s,'Банк · '+str(score21(s,bank)))
-    finish(s,[q for q in ps if pay[q]>s['stake']],pay)
+    finish(s,[q for q in ps if pay[q]>s.get('_fees11',{}).get(q,s['stake'])],pay)
+
+def next_split11(s,p):
+    second=s.get('_pending11',{}).pop(p,None)
+    if second is None:return False
+    s.setdefault('_split11',{})[p]=s['_hands'][p]
+    s['_hands'][p]=second
+    return True
 
 def go21(s,p,op,a):
     h=s['_hands'][p]
-    if op=='hit':
+    if op=='split':
+        s.setdefault('_pending11',{})[p]=[h.pop(),s['_deck'].pop()]
+        h.append(s['_deck'].pop())
+        say(s,s['names'][p]+' · две руки')
+    elif op=='hit':
         h.append(s['_deck'].pop())
         say(s,s['names'][p]+' берёт карту')
     else:
-        say(s,s['names'][p]+' · хватит')
+        if op=='double':
+            h.append(s['_deck'].pop())
+            say(s,s['names'][p]+' · удвоение')
+        else:say(s,s['names'][p]+' · хватит')
+        if next_split11(s,p):return advance21(s)
         i=s['ps'].index(p)+1
         s['turn']=s['ps'][i] if i<len(s['ps']) else None
     advance21(s)
@@ -793,7 +814,12 @@ def legal(s,p):
         return ops
     if p not in ps:return {}
     if p==actor(s):
-        if k=='21':ops={'hit':'Ещё карту','stand':'Хватит'}
+        if k=='21':
+            ops={'hit':'Ещё карту','stand':'Хватит'}
+            h=s['_hands'][p]
+            if s.get('black10') and len(h)==2 and p not in s.get('_fees11',{}):
+                ops['double']='Удвоить'
+                if h[0][0]==h[1][0] and len(s['_deck'])>=2:ops['split']='Разделить'
         else:ops={'poker':poker_ops,'durak':durak_ops,'nard':nard_ops,'city':city_ops}[k](s,p)
     elif s.get('offer') and p==s['turn']:ops={'reject':'Отозвать'}
     if k=='durak' and s.get('cheat') and p in s['active'] and p!=s['defender'] and not partners(s,p,s['defender']) and not s['taking'] and any(y for x,y in s['pairs']):
@@ -840,13 +866,15 @@ def standings(db,chat,k):
         'SELECT uid,name,games,wins,day,losses FROM club_players WHERE chat=? AND game=? ORDER BY wins DESC,games,name',(chat,k))]
 
 def settle_club(db,chat,key,s):
+    changes={q:s['paid'][q]-s.get('_fees11',{}).get(q,s['stake']) for q in s['ps']} if s['k'] in MONEY else None
+    bank.finish(db,chat,s['names'],s['ps'],s['winners'],s['k'],s['rev']+1,changes)
     k=s['k'];lines=['P28  /  '+GAMES[k][0]+' · итоги']
     for q in s['ps']:
         lost=int(s['loser']==q)
         db.execute("""UPDATE club_players SET games=games+1,wins=wins+?,losses=(CASE WHEN day=? THEN losses ELSE 0 END)+?,day=?
          WHERE chat=? AND game=? AND uid=?""",(int(q in s['winners']),today(),lost,today(),chat,k,q))
         transfer(db,chat,k,q,s['paid'][q])
-        lines.append(('★ ' if q in s['winners'] else '')+s['names'][q]+(f"  {s['paid'][q]-s['stake']:+} {MONEY[k]}" if k in MONEY else ''))
+        lines.append(('★ ' if q in s['winners'] else '')+s['names'][q]+(f"  {changes[q]:+} {MONEY[k]}" if k in MONEY else ''))
     if k=='poker':
         lines=['P28  /  Покер · '+('Делёж' if len(s['winners'])>1 else 'Победа')+' · '+', '.join(s['names'][q] for q in s['winners']),s['why']]
         if s.get('hands10'):
@@ -880,7 +908,7 @@ def transition(db,chat,key,s,p,name,a,photo=""):
     if op=='clear':
         return table(k,s['rev'],s['button'])
     if op=='expire':
-        for q in ps:transfer(db,chat,k,q,cost)
+        for q in ps:transfer(db,chat,k,q,s.get('_fees11',{}).get(q,cost))
         return table(k,s['rev'],s['button'])
     if op=='rematch':
         nxt=table(k,s['rev'],s['button']+1)
@@ -940,12 +968,15 @@ def transition(db,chat,key,s,p,name,a,photo=""):
         if p in s['abort']:s['abort'].remove(p)
         else:s['abort'].append(p)
         if set(ps)==set(s['abort']):
-            for q in ps:transfer(db,chat,k,q,cost)
+            for q in ps:transfer(db,chat,k,q,s.get('_fees11',{}).get(q,cost))
             return table(k,s['rev'],s['button'])
     else:
         if k=='city' and s['votes']:
             s['votes']=[]
             say(s,'Поле изменилось. Для итогов нужно новое голосование')
+        if k=='21' and op in ('double','split'):
+            transfer(db,chat,k,p,-cost)
+            s.setdefault('_fees11',{})[p]=2*cost
         GO[k](s,p,op,a)
     if k=='city' and s['phase'] in ('game','done'):check_festival(s)
     if s['phase']=='done' and k=='poker' and s.get('series10',1)>1:
@@ -974,7 +1005,7 @@ def stakes(k):return [500,1000,2000,5000] if k=='poker' else [50,100,250,500]
 def view(db,chat,s,p):
     k=s['k'];done=s['phase']=='done'
     v={key:val for key,val in s.items() if not key.startswith('_')}
-    v.update(me=p,actor=actor(s),ops=legal(s,p),day=today(),online=[q for q in s['ps'] if time.time()-presence9.get((chat,k,q),0)<43])
+    v.update(equip=bank.persona(db,chat,p),me=p,actor=actor(s),ops=legal(s,p),day=today(),online=[q for q in s['ps'] if time.time()-presence9.get((chat,k,q),0)<43])
     if done and k=='durak':v['fair9']=s.get('_fair9',{})
     if k=='city':v['curve9']=s.get('_curve9',[])
     if k in MONEY:
@@ -982,6 +1013,7 @@ def view(db,chat,s,p):
         v.update(balance=n,unitName=MONEY[k],stakes=stakes(k),skins=[it for it, in db.execute('SELECT item FROM club_skins WHERE chat=? AND uid=? AND game=?',(chat,p,k))])
         if n<min(stakes(k)) and last!=today() and s['phase']=='lobby':v['ops']['bonus']='Резерв +1 000'
     if k=='city':
+        v['custom11']={q:bank.persona(db,chat,q).get('piece') for q in s['ps']}
         v.update(selectedMap=chosen(s),edition=mapdata(s))
         if s['phase']=='lobby':v['atlas']={key:{l:r[l] for l in ('name','rule','desc')} for key,r in CITIES.items()}
         else:
@@ -1002,6 +1034,14 @@ def view(db,chat,s,p):
         if k=='21':
             v['bank']=s['_bank'] if done else s['_bank'][:1]
             v['points']=score21(s,v['hand'])
+            v['fees11']=s.get('_fees11',{})
+            if n<s['stake']:
+                v['ops'].pop('double',None);v['ops'].pop('split',None)
+            if done:
+                v['splits11']=s.get('_split11',{})
+                v['sideTotals11']={q:score21(s,h) for q,h in v['splits11'].items()}
+            elif p in s.get('_split11',{}):v['other11']=s['_split11'][p];v['second11']=True
+            elif p in s.get('_pending11',{}):v['other11']=s['_pending11'][p]
             if done:v.update(show=s['_hands'],totals={q:score21(s,h) for q,h in s['_hands'].items()},bankValue=score21(s,s['_bank']))
     return v
 
@@ -1023,6 +1063,7 @@ def transact(connect,auth,a):
             require(not db.execute('SELECT 1 FROM club_skins WHERE chat=? AND uid=? AND game=? AND item=?',(chat,p,game,item)).fetchone(),'Уже в коллекции')
             account(db,chat,game,p,name)
             transfer(db,chat,game,p,-500)
+            bank.assets(db,chat,p,game,-500)
             db.execute('INSERT INTO club_skins VALUES (?,?,?,?)',(chat,p,game,item))
             return dict(ok=True)
         if k=='home':
@@ -1030,7 +1071,7 @@ def transact(connect,auth,a):
             tables=dict((x,json.loads(y)) for x,y in db.execute('SELECT game,body FROM club_tables WHERE chat=?',(chat,)))
             u=json.loads(row[1]);tables['uno']=dict(ps=u['players'],phase=u['phase'],photos=u.get('avatars',{}),names=u['names'])
             return dict(tables={x:dict(n=len(y['ps']),phase=y['phase'],mine=p in y['ps'],guests=[[y['names'].get(q,''),y.get('photos',{}).get(q,'')] for q in y['ps'][:5]]) for x,y in tables.items()},
-                        wallets={x:wallet(db,chat,x,p)[0] for x in MONEY},me=p,name=name,photo=photo)
+                        wallets={x:wallet(db,chat,x,p)[0] for x in MONEY},safe=bank.first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',chat,p),equip=bank.persona(db,chat,p),me=p,name=name,photo=photo)
         row=db.execute('SELECT body FROM club_tables WHERE chat=? AND game=?',(chat,k)).fetchone()
         s=json.loads(row[0]) if row else table(k)
         now=time.time()
@@ -1039,7 +1080,7 @@ def transact(connect,auth,a):
                 if now-t>60:presence9.pop(i,None)
         presence9[chat,k,p]=now
         users=[q for q in s['ps'] if now-presence9.get((chat,k,q),0)<43]
-        if op=='view' and a.get('online',users)==users and a.get('rev')==s['rev'] and a.get('day')==today() and a.get('rx')==(s.get('reaction') or [0,0,None])[2]:
+        if op=='view' and (k not in MONEY or 'balance11' not in a or a.get('balance11')==wallet(db,chat,k,p)[0]) and a.get('online',users)==users and a.get('rev')==s['rev'] and a.get('day')==today() and a.get('rx')==(s.get('reaction') or [0,0,None])[2]:
             idle=time.time()-s.get('touched',time.time())
             can_clear=s['phase']=='lobby' and s['ps'] and idle>=1800
             can_close=s['phase']=='game' and p in s['ps'] and idle>=86400
@@ -1097,6 +1138,7 @@ def remember(db,chat,s):
     body.update(match=s.get('match',mid),id=mid,k=k,day=today(),time=int(time.time()))
     for field in ('hands10','scores10','rounds10','pack10','teams10','long10','target10','black10','series10','trumpSeen'):
         if field in s:body[field]=s[field]
+    if k=='21':body.update(fees11=s.get('_fees11',{}),splits11=s.get('_split11',{}))
     if k=='21':body['totals']={q:score21(s,h) for q,h in s['_hands'].items()}
     if k=='durak':body['fair9']=s.get('_fair9',{})
     if k=='city':
