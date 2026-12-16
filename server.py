@@ -1,5 +1,5 @@
 from datetime import date, timedelta
-import club,sport,bank
+import club,sport,bank,admin
 import hashlib
 import gzip
 from functools import lru_cache
@@ -1417,11 +1417,18 @@ def poll():
                     telegram("answerCallbackQuery", {"callback_query_id":cb["id"],"text":answer,"show_alert":True})
                     continue
                 m=u.get("message",{})
-                match=re.match(r"^/(casino|bank|card|shop|rich|transactions|missions|exchange|wallet|achievements|settings|profile|help|week|month|online|games|top|uno|score|club|durak|21|poker|nard|nardy|city|cityranks|monopoly|start|today|yesterday|me|versus|eveningcard|ranks|sport|live|matches|balance|bets|sporttop|sportme|sporthistory|sportall|sportstatus)(?:@(\w+))?(?:\s|$)",m.get("text",""),re.I)
+                match=re.match(r"^/(admin|casino|bank|card|shop|rich|transactions|missions|exchange|wallet|achievements|settings|profile|help|week|month|online|games|top|uno|score|club|durak|21|poker|nard|nardy|city|cityranks|monopoly|start|today|yesterday|me|versus|eveningcard|ranks|sport|live|matches|balance|bets|sporttop|sportme|sporthistory|sportall|sportstatus)(?:@(\w+))?(?:\s|$)",m.get("text",""),re.I)
                 if match and (not match[2] or match[2].lower()==username.lower()):
                     chat=m["chat"]["id"]
                     msg={"chat_id":chat}
-                    if m["chat"]["type"] not in ("group","supergroup"):
+                    if match[1].lower()=="admin":
+                        reply=m.get("reply_to_message",{}).get("from",{})
+                        target=(str(reply["id"]),reply.get("first_name","Игрок")) if reply.get("id") and not reply.get("is_bot") else None
+                        if m["chat"]["type"] in ("group","supergroup"):
+                            msg["text"]=admin.run(connect,chat,str(m["from"]["id"]),m.get("text",""),target,lambda c=chat:wake_views(key_for_chat(c)),f'{chat}:{m.get("message_id")}')
+                        else:
+                            msg["text"]=f'Ваш Telegram id: {m["from"]["id"]}. Админ-команды работают в группе.'
+                    elif m["chat"]["type"] not in ("group","supergroup"):
                         msg["text"]="Добавьте меня в группу и отправьте /club. Таблица группы — /score."
                     else:
                         with closing(connect()) as db, db:
