@@ -393,7 +393,7 @@ function render(){
  ticket()
  let filters='',html=''
  if(tab<2){
- filters=Object.entries({0:'Все',...leagues}).map(([i,n])=>btn('league:'+i,esc(n),league==i?'on':'')).join('')
+ filters=Object.entries({0:'Все',...leagues}).filter(([i])=>i==0||league==i||line.some(x=>x.l==i)).map(([i,n])=>btn('league:'+i,esc(n),league==i?'on':'')).join('')
  if(tab===0)filters=['up','fav','end'].map((t,i)=>btn('list9:'+t,['Сейчас и далее','★ Избранное','Завершены'][i],tab9===t?'on':'')).join('')+filters
  if(tab===0&&tab9==='up')filters+=[...new Set(line.map(x=>date(x.t,false)))].slice(0,10).map(d=>btn('day9:'+(day9===d?'':d),d,day9===d?'on':'')).join('')
  let day='' 
