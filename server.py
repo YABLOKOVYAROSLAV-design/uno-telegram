@@ -353,8 +353,9 @@ def queue_result(db, chat, key, s):
     if s.get("award"):
         db.execute("UPDATE album SET body=json_set(body,'$.award',json(?)) WHERE chat=? AND rev=?",(json.dumps(s["award"]),chat,s["rev"]+1))
     lines.extend(["", "Звания группы · "+s["day"], *rank_lines(db,chat)])
-    db.execute("INSERT INTO results(chat,room,rev,body) VALUES(?,?,?,?)",
-               (chat, key, s["rev"]+1, "\n".join(lines)))
+    if not club.quiet(db, chat, "uno"):
+        db.execute("INSERT INTO results(chat,room,rev,body) VALUES(?,?,?,?)",
+                   (chat, key, s["rev"]+1, "\n".join(lines)))
 
 
 def publish_results(username):

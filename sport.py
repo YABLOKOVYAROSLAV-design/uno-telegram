@@ -327,7 +327,9 @@ def board(db,c,w):
     return rows
 def table(db,c,w):
     return '\n'.join(f"{i}. {r['n']} · {money(r['profit'])} · {r['rank']}" for i,r in enumerate(board(db,c,w),1))[:3400]
-def notify(db,c,text):
+def notify(db,c,text,result=False):
+    # Payouts and weekly results respect the group's switch; live match updates were asked for explicitly.
+    if result and db.execute("SELECT 1 FROM club_quiet WHERE chat=? AND game='sport'",(c,)).fetchone():return
     db.execute("INSERT INTO club_messages(chat,game,room,text) SELECT chat,'sport',key,? FROM rooms WHERE chat=?",(text,c))
 def settle(db,t):
     pending={}
@@ -355,12 +357,12 @@ def settle(db,t):
                 name=db.execute('SELECT n FROM sp_people WHERE c=? AND u=?',(c,u)).fetchone()[0]
                 if any(l.get('dm10') for l in legs):db.execute('INSERT INTO sp_dm10(u,body) VALUES(?,?)',(u,'Купон №'+str(id)+' выиграл · '+money(pay)))
                 game_type='Свободный · ' if w<0 else ''
-                notify(db,c,f'⚽ {game_type}{name} · купон №{id}\nВыплата {money(pay)} · прибыль +{money(pay-s)}')
+                notify(db,c,f'⚽ {game_type}{name} · купон №{id}\nВыплата {money(pay)} · прибыль +{money(pay-s)}',True)
         elif new!=raw:db.execute('UPDATE sp_slip SET legs=? WHERE id=?',(new,id))
     for c,w in db.execute('SELECT DISTINCT c,w FROM sp_slip WHERE w>0 AND w<? AND NOT EXISTS (SELECT 1 FROM sp_sent z WHERE z.c=sp_slip.c AND z.w=sp_slip.w)',(week(t),)).fetchall():
         if not db.execute('SELECT 1 FROM sp_slip WHERE c=? AND w=? AND pay IS NULL',(c,w)).fetchone():
             if db.execute('INSERT OR IGNORE INTO sp_sent VALUES(?,?)',(c,w)).rowcount:
-                notify(db,c,'🏆 P28 Sport · неделя с '+datetime.fromtimestamp(w,MSK).strftime('%d.%m')+'\nЧистый результат\n'+table(db,c,w)+'\n'+'\n'.join(awards10(db,c,w)))
+                notify(db,c,'🏆 P28 Sport · неделя с '+datetime.fromtimestamp(w,MSK).strftime('%d.%m')+'\nЧистый результат\n'+table(db,c,w)+'\n'+'\n'.join(awards10(db,c,w)),True)
     return pending
 
 def member(db,c,u,n):
