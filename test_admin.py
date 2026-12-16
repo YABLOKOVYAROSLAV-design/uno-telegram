@@ -1,0 +1,89 @@
+"""Admin commands. Run with python -m unittest test_admin."""
+from contextlib import closing
+from pathlib import Path
+from unittest import TestCase
+from unittest.mock import patch
+import json
+import sqlite3
+import tempfile
+
+import admin
+import bank
+import club
+import sport
+from game import lobby
+
+CHAT = -1
+
+
+class Admin(TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.connect = lambda: sqlite3.connect(Path(tmp.name) / "admin.sqlite")
+        env = patch.dict('os.environ', {'ADMIN_IDS': '7, 8'})
+        env.start()
+        self.addCleanup(env.stop)
+        with closing(self.connect()) as db, db:
+            club.schema(db)
+            sport.schema(db)
+            bank.schema(db)
+            db.execute("CREATE TABLE rooms(key TEXT PRIMARY KEY,chat INTEGER UNIQUE,state TEXT NOT NULL)")
+            state = dict(lobby(), phase='play', players=['1', '2'], rev=5)
+            db.execute("INSERT INTO rooms VALUES('room',?,?)", (CHAT, json.dumps(state)))
+        self.msg = 0
+
+    def cmd(self, text, actor='7', target=('1', 'Вася'), message_id=None):
+        self.msg += 1
+        return admin.run(self.connect, CHAT, actor, text, target, None, message_id or self.msg)
+
+    def safe(self, u='1'):
+        with closing(self.connect()) as db:
+            return bank.first(db, 'SELECT safe FROM b11_user WHERE c=? AND u=?', CHAT, u)
+
+    def test_only_admins(self):
+        self.assertIn('только для админов', self.cmd('/admin give 100', actor='9'))
+        self.assertEqual(self.safe(), 0)
+        self.assertIn('9', self.cmd('/admin id', actor='9'))
+
+    def test_give_take_once(self):
+        self.cmd('/admin give 5000 приз', message_id=42)
+        self.assertEqual(self.cmd('/admin give 5000 приз', message_id=42), 'Эта команда уже выполнена')
+        self.assertEqual(self.safe(), 5000)
+        self.cmd('/admin take 2000')
+        self.assertEqual(self.safe(), 3000)
+        self.assertIn('недостаточно', self.cmd('/admin take 9000'))
+        self.assertEqual(self.safe(), 3000)
+        self.assertIn('Ответьте', self.cmd('/admin give 10', target=None))
+        self.assertIn('сумму', self.cmd('/admin give -10'))
+
+    def test_chips(self):
+        self.cmd('/admin chips poker 500')
+        with closing(self.connect()) as db:
+            self.assertEqual(club.wallet(db, CHAT, 'poker', '1')[0], 10500)
+        self.assertIn('Недостаточно', self.cmd('/admin chips poker -20000'))
+        self.assertIn('Укажите игру', self.cmd('/admin chips nard 5'))
+
+    def test_reset_refunds(self):
+        with closing(self.connect()) as db, db:
+            for q in ('1', '2'):
+                club.account(db, CHAT, 'durak', q, q)
+                club.transfer(db, CHAT, 'durak', q, -100)
+            s = dict(club.table('durak', 9), phase='game', ps=['1', '2'], names={'1': 'A', '2': 'B'}, stake=100)
+            db.execute('INSERT INTO club_tables VALUES(?,?,?)', (CHAT, 'durak', json.dumps(s)))
+        self.assertIn('A, B', self.cmd('/admin reset durak'))
+        with closing(self.connect()) as db:
+            self.assertEqual(club.wallet(db, CHAT, 'durak', '1')[0], 10000)
+            s = json.loads(db.execute("SELECT body FROM club_tables WHERE game='durak'").fetchone()[0])
+            self.assertEqual((s['phase'], s['ps'], s['rev']), ('lobby', [], 10))
+        self.assertIn('Уно сброшен', self.cmd('/admin reset uno'))
+        with closing(self.connect()) as db:
+            s = json.loads(db.execute('SELECT state FROM rooms').fetchone()[0])
+            self.assertEqual((s['phase'], s['players'], s['rev']), ('lobby', [], 6))
+
+    def test_notify(self):
+        self.assertIn('выключены', self.cmd('/admin notify poker off'))
+        self.assertIn('Покер · выкл', self.cmd('/admin notify'))
+        self.cmd('/admin notify poker on')
+        with closing(self.connect()) as db:
+            self.assertEqual(club.muted(db, CHAT), [])
