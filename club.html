@@ -457,20 +457,95 @@ body[data-back11=back4] .deck,body[data-back11=back4] .pc.back{background:linear
 body[data-back11=back5] .deck,body[data-back11=back5] .pc.back{background:radial-gradient(1px 1px at 40% 40%,#fff,transparent) 0 0/8px 11px,radial-gradient(ellipse at top right,#6231cf,#08142d 65%)!important}
 body[data-back11=back6] .deck,body[data-back11=back6] .pc.back{background:repeating-linear-gradient(45deg,transparent 0 4px,#e6a67477 4px 5px),repeating-linear-gradient(-45deg,#a23037 0 4px,#58273a 5px 8px)!important}
 body[data-back11=back7] .deck,body[data-back11=back7] .pc.back{background:repeating-linear-gradient(89deg,transparent 0 2px,#ffffff15 2px 3px),linear-gradient(105deg,#415264,#b4c8db,#34465b)!important}
-.lounge13,.arc13{background:radial-gradient(ellipse at 92% 10%,#73405e,transparent 58%),linear-gradient(130deg,#17132b,#322043);color:#fff3dc;border:1px solid #ffc98155;border-radius:22px;padding:16px;text-align:left}
-.lounge13 strong,.arc13 strong{color:#ffdc91;font-size:21px}
+.lounge13{background:radial-gradient(ellipse at 92% 10%,#8a2f45,transparent 58%),radial-gradient(ellipse at 0 100%,#0e5a3c,transparent 60%),linear-gradient(130deg,#17132b,#2b1830);color:#fff3dc;border:1px solid #ffc98166;border-radius:22px;padding:16px;text-align:left;box-shadow:inset 0 0 0 3px #0003,0 8px 26px #0006}
+.lounge13 strong{color:#ffdc91;font-size:21px;font-family:Georgia,"DejaVu Serif",serif;letter-spacing:.06em}
 .lounge13 span{float:right;font-size:30px;transform:rotate(-12deg);color:#ffcf80}
-.arc13{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:12px;min-width:0}
-.arc13 small,.lounge13 small{color:#e1cce3;display:block;line-height:1.45}
-.row13,.roll13{display:flex;gap:5px}
-.row13 button,.pits13 button{flex:1;min-width:0;font-size:13px;padding:9px 3px;min-height:44px}
-.gold13{background:#ffdb91;color:#27162c}
-.pits13{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
-.roll13 b,.pits13 b{background:#130f24;border:1px solid #fff2;border-radius:12px;display:grid;place-items:center;min-height:44px}
-.roll13 b{flex:1;font-size:32px;height:96px;background:#fff2dc}
-.sky13{position:relative;overflow:hidden;height:125px;background:radial-gradient(circle at 79% 34%,#ffeca4 0 16px,transparent 17px),linear-gradient(#303674,#b05d90 75%,#ffb789);border-radius:16px;padding:10px}
-.sky13 span{position:absolute;font-size:34px}
-@media(prefers-reduced-motion:no-preference){.sky13 span,.roll13 b{animation:land13 .36s ease-out backwards}@keyframes land13{from{transform:translateY(22px) rotate(-12deg);opacity:.2}}}
+.lounge13 small{color:#e1cce3;display:block;line-height:1.45}
+.arc13{display:grid;grid-template-columns:minmax(0,1fr);gap:11px;min-width:0;color:#fff3dc}
+.arc13 button{font:inherit}
+.top13{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.led13{flex:1;min-width:0;background:linear-gradient(#07060c,#14101c);border:1px solid #ffcf7a55;border-radius:14px;padding:7px 12px;box-shadow:inset 0 2px 9px #000c}
+.led13 small{display:block;font-size:10px;letter-spacing:.18em;color:#c7a974}
+.led13 b{font:700 24px/1.15 ui-monospace,"DejaVu Sans Mono",monospace;color:#ffd977;text-shadow:0 0 10px #ffb33a99;transition:color .3s}
+.led13.up13 b,.up13{color:#9dffcb}
+.lamp13{display:grid;grid-template-columns:repeat(7,8px);gap:4px}
+.lamp13 i{width:8px;height:8px;border-radius:50%;background:#ffd36b;box-shadow:0 0 6px #ffb02e}
+.tabs13{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.tabs13 button{display:grid;gap:1px;justify-items:center;padding:7px 2px;border-radius:12px;background:#ffffff0b;border:1px solid #ffffff1c;color:#e9dcc6;font-size:12px;min-height:50px}
+.tabs13 button i{font-style:normal;font-size:19px;line-height:1.1}
+.tabs13 button.on{background:linear-gradient(#ffe7a8,#d9a74e);color:#2a1606;border-color:#fff1c4;font-weight:800;box-shadow:0 4px 14px #d69a3a55}
+.tabs13 button:disabled{opacity:.35}
+.felt13{position:relative;border-radius:20px;padding:10px;background:radial-gradient(ellipse at 50% 0,#1c7c52,#0b4a31 55%,#06301f);border:2px solid #c99a4c;box-shadow:inset 0 0 0 4px #4a2c10,inset 0 0 0 5px #e5bd6e66,inset 0 10px 30px #0008,0 8px 24px #0007}
+.stage13{min-height:170px;display:grid;gap:8px;transition:transform .2s}
+.pop13{transform:scale(1.015)}
+.msg13{min-height:22px;margin-top:8px;text-align:center;font-size:14px;color:#e9f6ee}
+.msg13:empty{display:none}
+.msg13 b{letter-spacing:.14em;margin-right:4px}.msg13 small{opacity:.8}
+.msg13.win13{color:#ffe08f;text-shadow:0 0 12px #ffc34a;font-size:17px}
+.msg13.lose13{color:#ffb3b8}
+.ctl13{display:grid;gap:9px}
+.chips13{display:flex;justify-content:center;gap:10px}
+.chip13{width:54px;height:54px;border-radius:50%;padding:0;border:0;display:grid;place-items:center;--c:#2c5bd8;background:radial-gradient(circle,var(--c) 0 52%,#0000 53%),repeating-conic-gradient(#fff 0 14deg,var(--c) 14deg 45deg);box-shadow:inset 0 0 0 3px #0003,0 4px 0 #0007,0 6px 10px #0006;transition:transform .15s}
+.chip13 span{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:2px dashed #fff9;color:#fff;font-weight:900;font-size:13px;text-shadow:0 1px 2px #0008}
+.chip13.c100{--c:#c8263a}.chip13.c250{--c:#11845a}.chip13.c500{--c:#1d1b24}.chip13.c500 span{color:#ffd977;border-color:#ffd97799}
+.chip13.on{transform:translateY(-6px);box-shadow:inset 0 0 0 3px #0003,0 10px 0 #0005,0 0 0 3px #ffd977,0 0 18px #ffc34a}
+.bet13,.cash13{width:100%;min-height:52px;border-radius:15px;font-weight:900!important;font-size:16px!important;letter-spacing:.05em;border:0}
+.bet13{background:linear-gradient(#ffeab2,#e0a945 55%,#b97a22);color:#2a1606;box-shadow:inset 0 1px 0 #fff8,0 5px 0 #7a4d12,0 8px 18px #0007}
+.cash13{background:linear-gradient(#7ff5b9,#17b06b);color:#032614;box-shadow:inset 0 1px 0 #fff8,0 5px 0 #0b6a3d,0 0 18px #2ee49166}
+.bet13:active,.cash13:active{transform:translateY(3px);box-shadow:none}
+.hint13{text-align:center;color:#d8c7a8}
+.seg13{display:grid;grid-template-columns:repeat(3,1fr);background:#0006;border-radius:12px;padding:3px;gap:3px}
+.seg13 button{border:0;border-radius:9px;background:none;color:#e5d6bd;padding:7px 2px;font-size:13px}
+.seg13 button.on{background:#ffdc91;color:#2a1606;font-weight:800}
+.strip13{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.strip13 span{flex:none;font:700 12px ui-monospace,"DejaVu Sans Mono",monospace;padding:4px 8px;border-radius:20px;background:#ffffff12;color:#d6cbe0}
+.strip13 .hot{background:#ffcf6a22;color:#ffd977;box-shadow:inset 0 0 0 1px #ffd97766}.strip13 .cold{color:#9c93a8}
+.strip13 small{color:#a99cb8}
+.rules13 summary{cursor:pointer;color:#d9c49d;font-size:13px}.rules13 p{font-size:13px;line-height:1.45;color:#e1cce3}
+.foot13{color:#a99cb8;line-height:1.4}
+.mine13{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.tile13{aspect-ratio:1;min-height:0;border-radius:12px;display:grid;place-items:center;font-size:24px;border:0;padding:0;background:linear-gradient(145deg,#2f3a56,#151b2c);box-shadow:inset 0 1px 0 #fff3,0 4px 0 #050812}
+button.tile13:active{transform:translateY(3px);box-shadow:none}
+.tile13.gem{background:radial-gradient(circle,#5df4ff55,#0d3b4a 70%);box-shadow:inset 0 0 0 2px #7ef1ff88,0 0 14px #49e6ff55;animation:flip13 .35s ease-out}
+.tile13.boom{background:radial-gradient(circle,#ff6a4a,#5b0d17 72%);animation:flip13 .35s ease-out}
+b.tile13:not(.gem):not(.boom){background:#0004;box-shadow:none}
+.info13{font-size:13px;color:#d9eee2}
+.sky13{position:relative;overflow:hidden;height:180px;border-radius:14px;background:radial-gradient(circle at 82% 22%,#ffeca4 0 14px,#0000 15px),radial-gradient(1px 1px at 20% 30%,#fff 50%,#0000) 0 0/37px 29px,linear-gradient(#141a4a,#5a2f73 62%,#d8738a)}
+.sky13 svg{position:absolute;inset:0;width:100%;height:100%}
+.sky13 polyline{fill:none;stroke:#ffe3a3;stroke-width:.7;stroke-dasharray:2 2;opacity:.6}
+.sky13 i{position:absolute;width:11px;height:11px;margin:-5px;border-radius:50%;border:2px solid #ffe3a388;background:#0005}
+.sky13 i.ok{background:#4be59a;border-color:#c6ffe2;box-shadow:0 0 10px #4be59a}.sky13 i.bad{background:#ff5151;border-color:#ffd0d0}
+.plane13{position:absolute;font-size:30px;transform:translate(-50%,-60%) rotate(-12deg);transition:left .55s cubic-bezier(.3,1.3,.5,1),top .55s cubic-bezier(.3,1.3,.5,1);filter:drop-shadow(0 4px 6px #0008)}
+.sky13 small{position:absolute;left:10px;top:8px;color:#fff9;letter-spacing:.12em;font-size:11px}
+.sky13 strong{position:absolute;right:12px;bottom:6px;font:800 30px ui-monospace,"DejaVu Sans Mono",monospace;color:#fff;text-shadow:0 0 14px #ffcf6a}
+.routes13{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.routes13 button{display:grid;gap:2px;justify-items:center;padding:9px 3px;border-radius:14px;background:linear-gradient(#23293d,#141827);border:1px solid #ffffff24;color:#efe3cf}
+.routes13 button:nth-child(2){border-color:#ffcf6a66}.routes13 button:nth-child(3){border-color:#ff6b7a77}
+.routes13 span{font-size:12px;color:#b8c2da}.routes13 strong{font:800 18px ui-monospace,"DejaVu Sans Mono",monospace;color:#ffd977}.routes13 small{font-size:11px;color:#a9e9c6}
+.slot13{border-radius:18px;padding:9px;background:linear-gradient(#8f1b2e,#5a0c1b);border:3px solid #e8bb62;box-shadow:inset 0 0 0 2px #0005,0 6px 0 #3a0610}
+.marq13{text-align:center;font:800 13px Georgia,"DejaVu Serif",serif;letter-spacing:.12em;color:#ffe9a8;padding:5px;border-radius:10px;background:#2a0710;box-shadow:inset 0 0 0 1px #ffd97755;text-shadow:0 0 8px #ffc34a}
+.reels13{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}
+.reel13{height:96px;border-radius:12px;display:grid;place-items:center;overflow:hidden;background:linear-gradient(#bfb4a0,#fff8ea 24%,#fff8ea 76%,#bfb4a0);box-shadow:inset 0 0 0 2px #0006,inset 0 8px 12px #0005,inset 0 -8px 12px #0005}
+.reel13 b{font-size:46px;line-height:1}
+.reel13.spin13 b{filter:blur(1.5px);transform:translateY(4px) scaleY(1.15)}
+.reel13.stop13 b{animation:stop13 .4s cubic-bezier(.3,1.6,.5,1)}
+.pay13{display:flex;justify-content:space-around;font-size:11px;color:#ffe3c0}
+.jack13{animation:jack13 .4s ease-in-out 4 alternate}
+.plinko13{position:relative;aspect-ratio:1/.86;border-radius:14px;background:radial-gradient(ellipse at 50% 0,#2b2350,#100d22 75%);box-shadow:inset 0 0 0 1px #ffffff1a;overflow:hidden}
+.plinko13>i{position:absolute;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff;box-shadow:0 0 5px #b9c6ff}
+.pockets13{position:absolute;left:3.57%;right:3.57%;top:86%;bottom:2%;display:grid;grid-template-columns:repeat(13,1fr);gap:2px}
+.pockets13 b{display:grid;place-items:center;border-radius:5px;font:800 9px ui-monospace,"DejaVu Sans Mono",monospace;color:#1d0c05;letter-spacing:-.04em}
+.q0{background:#f6d36b}.q1{background:#f7b55a}.q2{background:#f8964d}.q3{background:#f77a45}.q4{background:#f2563f}.q5{background:#e53a45}.q6{background:#d2244e;color:#fff!important}
+.pockets13 b.hit{animation:hit13 .5s ease-out}
+.ball13{position:absolute;left:0;top:0;width:12px;height:12px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#ffd36b 45%,#c47a12);box-shadow:0 0 10px #ffc34a;will-change:transform;z-index:2}
+@keyframes flip13{from{transform:rotateY(90deg) scale(.8)}}
+@keyframes stop13{from{transform:translateY(-26px)}}
+@keyframes hit13{40%{transform:translateY(5px) scale(1.15);filter:brightness(1.5)}}
+@keyframes jack13{to{box-shadow:inset 0 0 0 2px #0005,0 0 26px #ffd977,0 6px 0 #3a0610}}
+@keyframes blink13{50%{background:#5a3b12;box-shadow:none}}
+@media(prefers-reduced-motion:no-preference){.lamp13 i{animation:blink13 1.2s steps(1) infinite}.lamp13 i:nth-child(odd){animation-delay:.6s}}
+body[data-level=eco] .lamp13 i,body[data-level=eco] .jack13{animation:none}
+@media(max-width:365px){.chip13{width:46px;height:46px}.chip13 span{width:29px;height:29px;font-size:11px}.led13 b{font-size:20px}.pockets13 b{font-size:7px}}
 </style></head>
 <body><header id="head"></header><main id="root"></main><div role="status" id="notice"></div><dialog id="dialog"></dialog>
 <script>
@@ -814,55 +889,167 @@ async function handle11(id){
 }
 
 
-let arcadeState,arcadeBusy=false,arcadeMode='flight',arcadeStake=100
-const games13={flight:'Полёт',mine:'Кирка',slots:'Слоты'}
+// P28 Casino. The shell is drawn once; each part updates on its own so reels and balls keep moving.
+const C13={s:null,mode:'flight',stake:100,risk:'mid',busy:false,pending:0,shown:null,tween:0,spin:0,gen:0}
+const games13={flight:['Полёт','✈'],mine:['Кирка','⛏'],slots:['Слоты','🎰'],plinko:['Плинко','●']}
 const icons13=['🍒','🔔','💎','🍋','⭐']
-const keys13=(a,t,c='soft')=>btn('arc:'+a,t,c)
-function paint13(){
- const b=arcadeState,r=b.round,h=b.history[0],m=r?.mode||arcadeMode
- const last=!r&&h?.mode===m?h:null,p=r?.path||last?.path||[]
- const rules={
- flight:'6 этапов. Выбери путь или забери фишки после удачного этапа. На кнопках указаны шанс пройти и множитель. При неудаче выплата нулевая. Округление вниз.',
- mine:'В 16 клетках спрятаны 3 ловушки. После каждого кристалла можно забрать выигрыш. Ловушка обнуляет выплату. На 13-м кристалле выигрыш зачисляется автоматически.',
- slots:'Пять равновероятных символов. Три одинаковых дают ×12, пара возвращает ставку, три разных — ноль.'}
- let board=''
- if(m==='slots')board='<div class="roll13">'+(last?p:[0,2,4]).map((v,i)=>'<b style="animation-delay:'+i*80+'ms">'+icons13[v]+'</b>').join('')+'</div>'
- if(m==='mine'){
- const k=r?p.length:0
- board='<div class="pits13">'+Array.from({length:16},(_,i)=>{const j=p.indexOf(i);return r&&j<0?keys13('dig:'+i,String(i+1)):'<b>'+(j<0?'·':!last?.pay&&last&&j===p.length-1?'💥':'💎')+'</b>'}).join('')+'</div>'
- if(r)board+='<small>Кристаллов '+k+' · риск ловушки 3 из '+(16-k)+'</small>'
- }
- if(m==='flight'){
- board='<div class="sky13"><small>P28 AIR　 /　 '+p.length+' из 6</small><span style="left:'+(5+p.length*12)+'%;bottom:'+(7+p.length*7)+'%">'+(last&&!last.pay?'☁️':'✈️')+'</span></div>'
- if(r)board+='<div class="row13">'+['Плавно · 80% · ×1,2','Быстро · 60% · ×1,6','Шторм · 40% · ×2,4'].map((t,i)=>keys13('route:'+i,t)).join('')+'</div>'
- }
- const result=last?'<div class="between"><b>Выплата '+fmt(last.pay)+'</b><strong>'+(last.pay>last.stake?'+':'')+fmt(last.pay-last.stake)+'</strong></div>':''
- const controls=r?(p.length?keys13('take','Забрать '+fmt(r.pay),'primary'):'<small>Выбери '+(m==='mine'?'клетку':'маршрут')+'</small>'):
- '<div class="row13">'+[50,100,250,500].map(v=>keys13('amount:'+v,v+'',arcadeStake===v?'gold13':'soft')).join('')+'</div>'+
- (arcadeStake>b.balance?'<small>Недостаточно фишек</small>':keys13('start',(m==='slots'?'Крутить':m==='flight'?'Взлететь':'Начать')+' · '+arcadeStake,'primary'))
+const risks13={low:'Низкий',mid:'Средний',high:'Высокий'}
+const routes13=[['Плавно',80,120],['Быстро',60,160],['Шторм',40,240]]
+const rules13={
+ flight:'6 этапов. Выбери маршрут: на карточке шанс долететь и множитель. После удачного этапа можно забрать выигрыш. При неудаче выплата нулевая.',
+ mine:'В 16 клетках спрятаны 3 ловушки. Каждый кристалл повышает множитель, забрать можно в любой момент. Ловушка обнуляет выплату. На 13-м кристалле выигрыш зачисляется сам.',
+ slots:'Пять равновероятных символов. Три одинаковых дают ×12, пара возвращает ставку, три разных — ноль.',
+ plinko:'Шарик проходит 12 рядов колышков и падает в одну из 13 лунок. Края редкие и дорогие, центр частый и дешёвый. Риск меняет множители лунок.'}
+const $13=id=>dialog.querySelector('#'+id)
+const calm13=()=>document.body.dataset.level==='eco'||matchMedia('(prefers-reduced-motion: reduce)').matches
+const x13=n=>'×'+(Math.round(n*100)/100).toLocaleString('ru-RU')
+const chip13=v=>`<button class="chip13 c${v} ${C13.stake===v?'on':''}" data-a="arc:amount:${v}"><span>${v}</span></button>`
+const mineX13=k=>{let a=1;for(let i=0;i<k;i++)a*=(16-i)/(13-i);return .96*a}
+
+function bal13(target){
+ const el=$13('bal13');if(!el)return
+ const from=C13.shown??target;C13.shown=target;cancelAnimationFrame(C13.tween)
+ if(calm13()||from===target){el.textContent=fmt(target);return}
+ const t0=performance.now(),run=t=>{const k=Math.min(1,(t-t0)/450);el.textContent=fmt(Math.round(from+(target-from)*(1-(1-k)**3)));if(k<1)C13.tween=requestAnimationFrame(run)}
+ el.parentNode.classList.toggle('up13',target>from);C13.tween=requestAnimationFrame(run)
+}
+function say13(text,tone=''){const el=$13('msg13');if(el){el.className='msg13 '+tone;el.innerHTML=text}}
+function result13(g){
+ if(!g)return say13('')
+ const net=g.pay-g.stake
+ say13(g.pay?`<b>${g.pay>g.stake?'ВЫИГРЫШ':'ВОЗВРАТ'}</b> ${fmt(g.pay)} <small>${net>0?'+'+fmt(net):net?fmt(net):'±0'}</small>`:'<b>МИМО</b> <small>−'+fmt(g.stake)+'</small>',g.pay>g.stake?'win13':g.pay?'':'lose13')
+}
+function mount13(){
+ C13.shown=null
  modal('P28 Casino',`<div class="arc13" data-static>
- <div class="between"><small>ФИШКИ КАЗИНО</small><strong>◈ ${fmt(b.balance)}</strong></div>
- ${r?'<div class="between"><b>'+games13[m]+'</b><small>Ставка '+r.stake+'</small></div>':'<div class="row13">'+Object.entries(games13).map(([v,t])=>keys13('mode:'+v,t,m===v?'gold13':'soft')).join('')+'</div>'}
- ${board}${result}${controls}<small>${rules[m]}</small>
- <details><summary>История · последние 10</summary>${b.history.map(x=>'<p>'+games13[x.mode]+' · '+fmt(x.stake)+' → '+fmt(x.pay)+'</p>').join('')||'<p>Пока пусто</p>'}</details>
- <small>Без покупки, обмена и вывода. Каждый день в 00:00 МСК запас пополняется до 5 000 с учётом ставки в игре. Остаток выше 5 000 сохраняется.</small></div>`)
+ <div class="top13"><div class="led13"><small>ФИШКИ КАЗИНО</small><b>◈ <span id="bal13">—</span></b></div><div class="lamp13" aria-hidden="true">${'<i></i>'.repeat(7)}</div></div>
+ <nav class="tabs13" id="tabs13"></nav>
+ <div class="felt13"><div id="stage13" class="stage13"></div><div id="msg13" class="msg13"></div></div>
+ <div id="ctl13" class="ctl13"></div>
+ <div class="strip13" id="hist13"></div>
+ <details class="rules13"><summary>Правила</summary><p id="rule13"></p></details>
+ <small class="foot13">Без покупки, обмена и вывода. Каждый день в 00:00 МСК запас пополняется до 5 000 с учётом ставки в игре. Остаток выше 5 000 сохраняется.</small></div>`)
+}
+function tabs13(){
+ const r=C13.s?.round,el=$13('tabs13');if(!el)return
+ el.innerHTML=Object.entries(games13).map(([k,[t,i]])=>`<button class="${C13.mode===k?'on':''}" data-a="arc:mode:${k}" ${r&&r.mode!==k?'disabled':''}><i>${i}</i>${t}</button>`).join('')
+ $13('rule13').textContent=rules13[C13.mode]
+}
+function hist13(){
+ const el=$13('hist13');if(!el)return
+ el.innerHTML=(C13.s.history||[]).map(g=>{const m=g.pay/g.stake;return `<span class="${m>1?'hot':m?'':'cold'}" title="${games13[g.mode][0]} · ${fmt(g.stake)} → ${fmt(g.pay)}">${games13[g.mode][1]} ${x13(m)}</span>`}).join('')||'<small>Здесь появятся последние 10 раундов</small>'
+}
+function stage13(force){
+ const el=$13('stage13'),m=C13.mode;if(!el)return
+ const r=C13.s.round,last=!r&&C13.s.history[0]?.mode===m?C13.s.history[0]:null,p=r?.path||last?.path||[]
+ if(m==='plinko'){if(force||el.dataset.mode!=='plinko')el.innerHTML=board13();else pockets13();el.dataset.mode=m;return}
+ if(m==='slots'){if(force||el.dataset.mode!=='slots')el.innerHTML=`<div class="slot13"><div class="marq13">★ P28 ★ ТРИ В РЯД ×12 ★</div><div class="reels13">${(last?p:[1,2,4]).map(v=>`<div class="reel13"><b>${icons13[v]}</b></div>`).join('')}</div><div class="pay13"><span>🍒🍒🍒 ×12</span><span>🍒🍒· ×1</span><span>🍒🔔💎 ×0</span></div></div>`;el.dataset.mode=m;return}
+ el.dataset.mode=m
+ if(m==='mine'){
+  const k=r?p.length:0,boom=last&&!last.pay?p[p.length-1]:-1
+  el.innerHTML=`<div class="mine13">${Array.from({length:16},(_,i)=>{const j=p.indexOf(i);return r&&j<0?`<button data-a="arc:dig:${i}" class="tile13"></button>`:`<b class="tile13 ${j<0?'':i===boom?'boom':'gem'}">${j<0?'':i===boom?'💥':'💎'}</b>`}).join('')}</div>
+  <div class="between info13"><span>Кристаллов <b>${k}</b> · ловушек 3 из ${16-k}</span><span>${r?'Дальше '+x13(mineX13(k+1)):'Множитель до '+x13(mineX13(13))}</span></div>`
+ }else{
+  const n=p.length,crash=last&&!last.pay,pts=[[6,82],[20,70],[34,60],[48,47],[62,36],[76,24],[90,12]]
+  el.innerHTML=`<div class="sky13"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="${pts.map(q=>q.join(',')).join(' ')}"/></svg>
+  ${pts.slice(1).map((q,i)=>`<i class="${i<n?(crash&&i===n-1?'bad':'ok'):''}" style="left:${q[0]}%;top:${q[1]}%"></i>`).join('')}
+  <span class="plane13" style="left:${pts[n][0]}%;top:${pts[n][1]}%">${crash?'💥':'✈️'}</span>
+  <small>P28 AIR · этап ${Math.min(n,6)} из 6</small><strong>${r?x13(r.pay/r.stake):last?x13(last.pay/last.stake):'×1'}</strong></div>`
+ }
+}
+function board13(){
+ const d=100/14;let pegs=''
+ for(let r=0;r<12;r++)for(let j=0;j<r+3;j++)pegs+=`<i style="left:${50+(j-(r+2)/2)*d}%;top:${4+r*6.9}%"></i>`
+ return `<div class="plinko13" id="board13">${pegs}<div class="pockets13" id="pockets13"></div></div>`
+}
+function pockets13(){
+ const el=$13('pockets13');if(!el)return
+ el.innerHTML=C13.s.plinko[C13.risk].map((v,i)=>`<b class="q${Math.abs(i-6)}">${x13(v/10).slice(1)}</b>`).join('')
+}
+function drop13(g){
+ const board=$13('board13');if(!board)return Promise.resolve()
+ const W=board.clientWidth,H=board.clientHeight,d=100/14,ball=document.createElement('span')
+ ball.className='ball13';board.appendChild(ball)
+ const at=(x,y)=>({transform:`translate(${x*W/100-6}px,${y*H/100-6}px)`})
+ const frames=[at(50,-4)];let k=0
+ g.path.forEach((b,r)=>{const y=4+r*6.9;frames.push(at(50+(k-r/2)*d,y-2.6));k+=b;frames.push(at(50+(k-(r+1)/2)*d,y+2))})
+ frames.push(at(50+(k-6)*d,90))
+ const done=()=>{ball.remove();const pocket=$13('pockets13')?.children[k];if(pocket){pocket.classList.remove('hit');void pocket.offsetWidth;pocket.classList.add('hit')}}
+ if(calm13()){done();return Promise.resolve()}
+ return ball.animate(frames,{duration:1700,easing:'linear'}).finished.then(done,done)
+}
+function ctl13(){
+ const el=$13('ctl13'),b=C13.s,r=b.round,m=C13.mode;if(!el)return
+ if(r&&r.mode==='flight'){
+  el.innerHTML=`<div class="routes13">${routes13.map(([t,c,f],i)=>`<button data-a="arc:route:${i}"><b>${t}</b><span>${c}%</span><strong>${x13(f/100)}</strong><small>→ ${fmt(Math.floor(r.pay*f/100))}</small></button>`).join('')}</div>`+(r.path.length?btn('arc:take','Забрать '+fmt(r.pay),'cash13'):'<small class="hint13">Выбери маршрут первого этапа</small>')
+  return
+ }
+ if(r&&r.mode==='mine'){el.innerHTML=r.path.length?btn('arc:take','Забрать '+fmt(r.pay)+' · '+x13(r.pay/r.stake),'cash13'):'<small class="hint13">Открой любую клетку</small>';return}
+ const short=C13.stake>b.balance-C13.pending
+ el.innerHTML=(m==='plinko'?`<div class="seg13">${Object.entries(risks13).map(([k,t])=>`<button class="${C13.risk===k?'on':''}" data-a="arc:risk:${k}">${t}</button>`).join('')}</div>`:'')+
+  `<div class="chips13">${[50,100,250,500].map(chip13).join('')}</div>`+
+  (short?'<small class="hint13">Недостаточно фишек для этой ставки</small>':btn('arc:start',{slots:'Крутить',flight:'Взлететь',mine:'Начать',plinko:'Бросить шарик'}[m]+' · '+fmt(C13.stake),'bet13'))
+}
+function all13(force){tabs13();stage13(force);ctl13();hist13();bal13(C13.s.balance-C13.pending)}
+async function call13(data){
+ const b=await request11({op:'arcade',rev:C13.s?.rev,...data})
+ C13.s=b;return b
 }
 async function arcade13(id){
- if(arcadeBusy)return
  let [,action,v]=id.split(':')
- if(action==='mode'){arcadeMode=v;return paint13()}
- if(action==='amount'){arcadeStake=+v;return paint13()}
- if(action==='start'){action=arcadeMode;v=arcadeStake}
- arcadeBusy=true
- if(action==='view')modal('P28 Casino','<div class="arc13" data-static>Загрузка…</div>')
- const host=dialog.querySelector('.arc13')
+ if(action==='mode'){if(C13.s?.round)return;C13.mode=v;C13.pending=0;C13.gen++;say13('');return all13(true)}
+ if(action==='amount'){C13.stake=+v;return ctl13()}
+ if(action==='risk'){C13.risk=v;pockets13();return ctl13()}
+ if(C13.busy)return
+ C13.busy=true
  try{
- const b=await request11({op:'arcade',action,arg:+v,rev:arcadeState?.rev})
- if(!dialog.open||dialog.querySelector('.arc13')!==host)return
- arcadeState=b;arcadeMode=b.round?.mode||b.history[0]?.mode||arcadeMode
- paint13()
- }catch(e){if(dialog.open&&dialog.querySelector('.arc13')===host)modal('P28 Casino','<div data-static>'+esc(e.message)+'</div>'+keys13('view','Проверить раунд'))}
- finally{arcadeBusy=false}
+  if(action==='view'){
+   if(!$13('stage13'))mount13()
+   await call13({action:'view'})
+   C13.mode=C13.s.round?.mode||C13.mode;C13.pending=0;C13.gen++
+   return all13(true)
+  }
+  if(!$13('stage13'))return
+  const start=action==='start',mode=C13.mode
+  if(start&&mode==='slots')return await spin13()
+  if(start&&mode==='plinko'){
+   const b=await call13({action:'plinko',arg:C13.stake,risk:C13.risk}),g=b.history[0]
+   const gen=C13.gen
+   C13.pending+=g.pay;bal13(b.balance-C13.pending);ctl13();hist13()
+   C13.busy=false
+   await drop13(g)
+   if(gen!==C13.gen)return
+   C13.pending-=g.pay;if($13('stage13')){bal13(C13.s.balance-C13.pending);result13(g);ctl13()}
+   return
+  }
+  const b=await call13(start?{action:mode,arg:C13.stake}:{action,arg:+v})
+  say13('');all13(false)
+  if(!b.round&&b.history[0])result13(b.history[0])
+  if(action==='dig'||action==='route')$13('stage13')?.classList.add('pop13')
+  setTimeout(()=>$13('stage13')?.classList.remove('pop13'),400)
+ }catch(e){
+  if($13('stage13'))say13(esc(e.message)+' '+btn('arc:view','Обновить','soft'),'lose13');else modal('P28 Casino','<div data-static>'+esc(e.message)+'</div>'+btn('arc:view','Проверить раунд'))
+ }finally{C13.busy=false}
+}
+async function spin13(){
+ const reels=[...dialog.querySelectorAll('.reel13 b')],t0=Date.now(),calm=calm13(),tag=++C13.spin
+ say13('');reels.forEach(x=>x.parentNode.classList.add('spin13'))
+ const timer=calm?0:setInterval(()=>reels.forEach(x=>{if(x.parentNode.classList.contains('spin13'))x.textContent=icons13[Math.random()*5|0]}),70)
+ try{
+  const b=await call13({action:'slots',arg:C13.stake}),g=b.history[0]
+  bal13(b.balance-g.pay);ctl13()
+  if(!calm)await new Promise(r=>setTimeout(r,Math.max(0,650-(Date.now()-t0))))
+  for(let i=0;i<3;i++){
+   if(!calm)await new Promise(r=>setTimeout(r,i?260:0))
+   reels[i].textContent=icons13[g.path[i]];reels[i].parentNode.classList.remove('spin13');reels[i].parentNode.classList.add('stop13')
+   setTimeout(()=>reels[i].parentNode.classList.remove('stop13'),400)
+  }
+  if(tag!==C13.spin||!$13('stage13'))return
+  bal13(b.balance);result13(g);hist13()
+  if(g.pay>g.stake)dialog.querySelector('.slot13')?.classList.add('jack13')
+  setTimeout(()=>dialog.querySelector('.slot13')?.classList.remove('jack13'),1600)
+ }catch(e){reels.forEach(x=>x.parentNode.classList.remove('spin13'));throw e}
+ finally{clearInterval(timer)}
 }
 
 function route11(){
@@ -883,7 +1070,7 @@ function home(){
  ${key?`<button class="hero" data-a="go:${key}" style="--tone:${info[key][2]}">${art(key)}<div class="cap gold">${current?'Партия идёт':'Сбор открыт'}</div><h1>${info[key][0]}</h1><span class="primary">${current?(s.tables[key].mine?'Продолжить':'Смотреть'):'За стол'} →</span></button>`:`<div class="hero clubpic" style="--tone:#275a86">${art('club')}<div class="cap gold">REVOLUTION · 11.3</div><h1>Падонки<br>2028</h1></div>`}
  ${key&&s.tables[key].guests?.length?'<div class="guests">'+s.tables[key].guests.map(([n,photo])=>'<span class="tag">'+(photo?'<img loading="lazy" referrerpolicy="no-referrer" alt="" src="'+esc(photo)+'">':'')+esc(n)+'</span>').join('')+'</div>':''}
  <button data-a="go:sport" style="position:relative;overflow:hidden;text-align:left;border:1px solid #407755;border-radius:22px;background:linear-gradient(112deg,#12362d,#15523e);padding:17px;color:white"><svg viewBox="0 0 170 120" style="position:absolute;height:140%;right:-25px;top:-18%;transform:rotate(-18deg)" fill="none" stroke="#adfba282" stroke-width="2"><rect x="4" y="4" width="160" height="112"/><path d="M84 4V116M4 28H33V92H4"/><circle cx="84" cy="60" r="21"/><path d="M17 87Q42 47 88 60T145 24" stroke-dasharray="6 4" stroke="#ccff5e"/><circle cx="87" cy="60" r="8" fill="#ccff5e"/></svg><span class="cap" style="color:#c6ff6a">P28 SPORT · 11</span><div style="font-size:25px;font-weight:900">Футбол ↗</div><small>Прогнозы · до 100 000 ₽ в неделю</small></button>
- <button class="lounge13" data-a="arc:view"><span>♠ ♦</span><strong>P28 Casino</strong><small>Полёт　·　Кирка　·　Слоты</small></button>
+ <button class="lounge13" data-a="arc:view"><span>♠ ♦</span><strong>P28 Casino</strong><small>Полёт　·　Кирка　·　Слоты　·　Плинко</small></button>
  <div class="between" id="tiles9"><h2>Выбери стол</h2><span class="muted">6 игр</span></div>
  <div class="grid">${list.map(k=>{const [t,n,b,i]=info[k],table=s.tables[k];return `<button data-a="go:${k}" class="tile" style="--tone:${b}">${art(k)}<span class="cap">${i}</span><b>${t}</b><small>${table?.n&&table.phase!=='done'?(table.phase==='game'?'Играют':'В лобби')+' · '+table.n:n+(k==='nard'?' игрока':' игроков')}</small></button>`}).join('')}</div>
  <div class="between"><b>Мои балансы</b><small>Только для игры</small></div>
@@ -1094,7 +1281,7 @@ function click(id){
  if(id.startsWith('arc:'))return arcade13(id)
  if(id.startsWith('b11:'))return handle11(id)
  const [k,v]=id.split(':');if(extras(id,k,v))return;
- if(k==='news11')return modal('P28 · 11.3','<p>Полёт, Кирка и Слоты доступны по команде /casino. Фишки казино отдельные.</p><p>Теперь банковский кредит и один заём у игрока могут действовать одновременно.</p>'+keys13('view','Открыть казино','primary'))
+ if(k==='news11')return modal('P28 · 11.3','<p>Полёт, Кирка, Слоты и Плинко доступны по команде /casino. Фишки казино отдельные.</p><p>Теперь банковский кредит и один заём у игрока могут действовать одновременно.</p>'+keys13('view','Открыть казино','primary'))
  if(k==='cfg')return send('config10',{field:v,n:+id.split(':')[2]})
  if(k==='readonly')return tell('Меняет ведущий')
  if(k==='series10')return modal('Турнир · сумма фишек',s.ps.map(q=>'<p>'+name(q)+' · '+fmt(s.scores10?.[q]||0)+'</p>').join('')+(s.hands10||[]).map((a,i)=>'<div class="sheet">Раздача '+(i+1)+' · '+a.winners.map(name).join(', ')+'<p>'+esc(a.why)+'</p>'+cards(a.board||[])+'</div>').join(''))

@@ -1,0 +1,39 @@
+"""Casino rules. Run with python -m unittest test_casino."""
+from math import comb
+from unittest import TestCase
+from unittest.mock import patch
+
+import casino
+
+
+class Plinko(TestCase):
+    def state(self):
+        return dict(balance=1000, round=None, history=[])
+
+    def test_return_to_player(self):
+        for risk, table in casino.PLINKO.items():
+            self.assertEqual(len(table), casino.PLINKO_ROWS + 1)
+            self.assertEqual(table, table[::-1])
+            rtp = sum(comb(12, k) * m for k, m in enumerate(table)) / 4096 / 10
+            self.assertTrue(0.95 <= rtp <= 0.97, (risk, rtp))
+
+    def test_drop(self):
+        s = self.state()
+        with patch('casino.randbelow', side_effect=[0] * 12):
+            casino.step(s, 'plinko', 100, 'high')
+        g = s['history'][0]
+        self.assertEqual((g['mode'], g['risk'], g['path'], g['pay']), ('plinko', 'high', [0] * 12, 16000))
+        self.assertEqual(s['balance'], 1000 - 100 + 16000)
+        self.assertIsNone(s['round'])
+
+    def test_centre_and_payout_is_whole(self):
+        s = self.state()
+        with patch('casino.randbelow', side_effect=[0, 1] * 6):
+            casino.step(s, 'plinko', 50, 'low')
+        self.assertEqual(s['history'][0]['pay'], 20)
+        self.assertEqual(s['balance'], 970)
+
+    def test_checks(self):
+        self.assertRaises(ValueError, casino.step, self.state(), 'plinko', 100, 'mega')
+        self.assertRaises(ValueError, casino.step, self.state(), 'plinko', 75, 'low')
+        self.assertRaises(ValueError, casino.step, dict(self.state(), balance=40), 'plinko', 50, 'low')
