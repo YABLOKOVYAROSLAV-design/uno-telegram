@@ -998,7 +998,7 @@ async def clubpost(request):
                 await asyncio.wait_for(ev.wait(),17)
                 data=await asyncio.to_thread(club.transact,connect,lambda raw: identity,a)
             except asyncio.TimeoutError:pass
-        if a.get('op','view')!='view':
+        if a.get('op','view')!='view' or data.get('moved10'):
             for e in notices.get(room,()):e.set()
         r=web.json_response(data,dumps=lambda v:json.dumps(v,ensure_ascii=False,separators=(',',':')))
         r.enable_compression()
@@ -1268,19 +1268,27 @@ async def table_stream(request):
         async def watch():
             nonlocal prev
             args={'auth':text,'k':k,'op':'view'}
+            due=None
             while not ws.closed:
                 ev.clear()
                 auth(text)
                 data=await asyncio.to_thread(club.transact,connect,lambda raw:identity,args)
+                if data.get('moved10'):
+                    for e in notices.get(route,()):e.set()
                 if not data.get('same') and data!=prev:
+                    # Wake up when the turn clock runs out, so the server can move for an idle player on time.
+                    due=time.monotonic()+data['left10']+0.4 if data.get('left10') is not None else None
                     if prev is None:out={'full':data}
                     else:
                         out={'base':prev['rev'],'patch':{f:v for f,v in data.items() if f not in prev or v!=prev[f]},'remove':list(prev.keys()-data.keys())}
                     await ws.send_json(out,dumps=lambda v:json.dumps(v,ensure_ascii=False,separators=(',',':')))
                     prev=data
                     args.update(balance11=data.get('balance',0),online=data.get('online',[]),rev=data['rev'],day=data['day'],rx=(data.get('reaction') or [0,0,None])[2],expired=bool(data['ops'].get('expire') or data['ops'].get('clear')))
-                try:await asyncio.wait_for(ev.wait(),20)
-                except asyncio.TimeoutError:await ws.send_json({'ping':True})
+                wait=20 if due is None else max(0.3,min(20,due-time.monotonic()))
+                try:await asyncio.wait_for(ev.wait(),wait)
+                except asyncio.TimeoutError:
+                    if due is None or time.monotonic()<due:await ws.send_json({'ping':True})
+                    else:due=None
         async def closing_watch():
             try:await watch()
             except Exception:
