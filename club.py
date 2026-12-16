@@ -804,7 +804,7 @@ def legal(s,p):
         if host:
             if k in MONEY:ops['stake']='Взнос'
             if k=='durak':ops.update(variant='Переводной',cheat='Шулерство')
-            if k in ('21','poker','nard','durak'):ops['config10']='Формат'
+            ops['config10']='Формат'
             if k=='city':ops['local']='Правило города'
             for q in ps[1:]:ops['kick:'+q]='Убрать'
             if len(ps)>=GAMES[k][1] and set(ps)==set(s['ready']):ops['start']='Начать партию'
@@ -922,7 +922,7 @@ def transition(db,chat,key,s,p,name,a,photo=""):
     if op=='rematch':
         nxt=table(k,s['rev'],s['button']+1)
         nxt.update(ps=ps,names=s['names'],photos=s.get('photos',{}),variant=s['variant'],stake=s.get('stakeHand10',s['stake']))
-        for field in ('cheat','local','pieces','pack10','teams10','long10','target10','black10','series10'):
+        for field in ('cheat','local','pieces','pack10','teams10','long10','target10','black10','series10','timer10'):
             if field in s:nxt[field]=s[field]
         if k=='city':nxt['fallback']=s.get('mapid','iva')
         say(nxt,'Реванш · подтвердите участие')
@@ -935,7 +935,8 @@ def transition(db,chat,key,s,p,name,a,photo=""):
         q=p if op=='leave' else op.split(':')[1];ps.remove(q);s.get('ballot',{}).pop(q,None);s.get('photos',{}).pop(q,None);s['ready']=[];say(s,s['names'].pop(q)+' покидает стол')
     elif op=='config10':
         field=a.get('field');v=a.get('n')
-        options={'durak':{'pack10':[24,36,52],'teams10':[0,1]},'21':{'black10':[0,1]},'nard':{'long10':[0,1],'target10':[1,3,5,7]},'poker':{'series10':[1,3,5,7]}}
+        options={'durak':{'pack10':[24,36,52],'teams10':[0,1]},'21':{'black10':[0,1]},'nard':{'long10':[0,1],'target10':[1,3,5,7]},'poker':{'series10':[1,3,5,7]},'city':{}}
+        options[k]['timer10']=TIMERS
         require(type(v)==int and type(field)==str and v in options[k].get(field,[]),'Проверь формат')
         s[field]=v;s['ready']=[]
     elif op=='stake':
@@ -1015,6 +1016,8 @@ def view(db,chat,s,p):
     k=s['k'];done=s['phase']=='done'
     v={key:val for key,val in s.items() if not key.startswith('_')}
     v.update(equip=bank.persona(db,chat,p),me=p,actor=actor(s),ops=legal(s,p),day=today(),online=[q for q in s['ps'] if time.time()-presence9.get((chat,k,q),0)<43])
+    v.pop('clock10',None);v['timer10']=limit10(s)
+    if s['phase']=='game' and limit10(s) and s.get('clock10') and s['clock10']['p']==actor(s):v['left10']=max(0,round(s['clock10']['at']+limit10(s)-time.time(),1))
     if done and k=='durak':v['fair9']=s.get('_fair9',{})
     if k=='city':v['curve9']=s.get('_curve9',[])
     if k in MONEY:
@@ -1095,7 +1098,9 @@ def transact(connect,auth,a):
                 if now-t>60:presence9.pop(i,None)
         presence9[chat,k,p]=now
         users=[q for q in s['ps'] if now-presence9.get((chat,k,q),0)<43]
-        if op=='view' and (k not in MONEY or 'balance11' not in a or a.get('balance11')==wallet(db,chat,k,p)[0]) and a.get('online',users)==users and a.get('rev')==s['rev'] and a.get('day')==today() and a.get('rx')==(s.get('reaction') or [0,0,None])[2]:
+        moved=timeout(db,chat,key,s) if op=='view' else None
+        if moved:s=moved
+        if op=='view' and not moved and (k not in MONEY or 'balance11' not in a or a.get('balance11')==wallet(db,chat,k,p)[0]) and a.get('online',users)==users and a.get('rev')==s['rev'] and a.get('day')==today() and a.get('rx')==(s.get('reaction') or [0,0,None])[2]:
             idle=time.time()-s.get('touched',time.time())
             can_clear=s['phase']=='lobby' and s['ps'] and idle>=1800
             can_close=s['phase']=='game' and p in s['ps'] and idle>=86400
@@ -1111,23 +1116,73 @@ def transact(connect,auth,a):
         if op!='view':
             require(a.get('rev')==s['rev'],'Стол обновился, проверьте ход')
             if op=='join' and photo:db.execute('INSERT OR REPLACE INTO club_photos VALUES(?,?,?)',(chat,p,photo))
-            before=s['log'][:],s.get('previous')
-            old_phase=s['phase']
-            s=transition(db,chat,key,s,p,name,a,photo)
-            if k=='city' and s['phase'] in ('game','done') and op in ('start','buy','bid','end','accept','pay','build','pass','vote','roll','broke'):
-                curve=s.setdefault('_curve9',[])
-                values=[s['cash'][q]+sum(LOTS[i][2]//(2 if s['pledge'][i] else 1)+LOTS[i][4]*s['build'][i] for i in portfolio(s,q)) for q in s['ps']]
-                if not curve or values!=curve[-1]:curve.append(values)
-                if len(curve)>80:del curve[1:40:2]
-            if (old_phase=='game' or op=='start') and s['phase'] in ('game','done'):
-                trace(db,chat,s,p,op,before)
-            if old_phase=='game' and s['phase']=='lobby':
-                db.execute('DELETE FROM club_replay WHERE chat=? AND game=? AND match NOT IN (SELECT match FROM club_archive WHERE chat=? AND game=?)',(chat,k,chat,k))
-            if op not in ('vote','cancel','bonus'):s['touched']=int(time.time())
-            s['rev']+=1
-            db.execute('INSERT OR REPLACE INTO club_tables VALUES(?,?,?)',(chat,k,json.dumps(s,ensure_ascii=False,separators=(',',':'))))
-        return view(db,chat,s,p)
+            s=play(db,chat,key,s,p,name,a,photo)
+        v=view(db,chat,s,p)
+        if moved:v['moved10']=True
+        return v
 
+
+def play(db,chat,key,s,p,name,a,photo=''):
+    k=s['k'];op=a['op']
+    before=s['log'][:],s.get('previous')
+    old_phase=s['phase']
+    s=transition(db,chat,key,s,p,name,a,photo)
+    if k=='city' and s['phase'] in ('game','done') and op in ('start','buy','bid','end','accept','pay','build','pass','vote','roll','broke'):
+        curve=s.setdefault('_curve9',[])
+        values=[s['cash'][q]+sum(LOTS[i][2]//(2 if s['pledge'][i] else 1)+LOTS[i][4]*s['build'][i] for i in portfolio(s,q)) for q in s['ps']]
+        if not curve or values!=curve[-1]:curve.append(values)
+        if len(curve)>80:del curve[1:40:2]
+    if (old_phase=='game' or op=='start') and s['phase'] in ('game','done'):
+        trace(db,chat,s,p,op,before)
+    if old_phase=='game' and s['phase']=='lobby':
+        db.execute('DELETE FROM club_replay WHERE chat=? AND game=? AND match NOT IN (SELECT match FROM club_archive WHERE chat=? AND game=?)',(chat,k,chat,k))
+    if op not in ('vote','cancel','bonus'):s['touched']=int(time.time())
+    if s['phase']=='game':
+        # The turn clock restarts when the turn passes on or the player to move acts.
+        clock=s.get('clock10');now_actor=actor(s)
+        if not clock or clock['p']!=now_actor or clock['p']==p:s['clock10']=dict(p=now_actor,at=time.time())
+    else:s.pop('clock10',None)
+    s['rev']+=1
+    db.execute('INSERT OR REPLACE INTO club_tables VALUES(?,?,?)',(chat,k,json.dumps(s,ensure_ascii=False,separators=(',',':'))))
+    return s
+
+# Turn timer: once the player to move has been idle for the chosen time, the server makes a safe move for them.
+TIMER={'poker':60,'21':60,'durak':60,'nard':90,'city':90}
+TIMERS=[0,30,60,90,120]
+def limit10(s):return s.get('timer10',TIMER[s['k']])
+def overdue(s,now):
+    if s['phase']!='game' or not limit10(s) or not s.get('clock10'):return None
+    p=s['clock10']['p']
+    return p if p==actor(s) and now>=s['clock10']['at']+limit10(s) else None
+def auto_op(s,p):
+    ops=legal(s,p);k=s['k']
+    if k=='21':return 'stand' if 'stand' in ops else None
+    if k=='poker':return 'call' if ops.get('call')=='Чек' else 'fold' if 'fold' in ops else None
+    if k=='durak':
+        for o in ('take','pass'):
+            if o in ops:return o
+        attack=[o for o in ops if o.startswith('atk:')]
+        return min(attack,key=lambda o:(o[-1]==s['trump'][1],RANKS.index(o[4])),default=None)
+    if k=='nard':
+        return next((o for o in ops if o=='roll' or o.startswith('mv:')),'end' if 'end' in ops else None)
+    for o in ('pass','reject','roll','auction','end','pay'):
+        if o in ops:return o
+    return next((o for o in ops if o.startswith(('mort:','sell:'))),'broke' if 'broke' in ops else None)
+def timeout(db,chat,key,s):
+    """Play for an idle player while it stays their turn (dice, then each checker). Returns the new state or None."""
+    p=overdue(s,time.time())
+    if not p:return None
+    name=s['names'].get(p,'Игрок');say(s,name+' · время хода вышло')
+    for _ in range(40):
+        op=auto_op(s,p)
+        if not op:
+            # Nothing safe to play: give the turn a fresh clock instead of retrying on every visit.
+            s['clock10']=dict(p=actor(s),at=time.time());s['rev']+=1
+            db.execute('INSERT OR REPLACE INTO club_tables VALUES(?,?,?)',(chat,s['k'],json.dumps(s,ensure_ascii=False,separators=(',',':'))))
+            break
+        s=play(db,chat,key,s,p,name,dict(op=op,rev=s['rev']))
+        if s['phase']!='game' or actor(s)!=p:break
+    return s
 
 # Club records contain public moves and revealed cards only.
 def trace(db,chat,s,p,op,startlog):

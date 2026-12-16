@@ -371,6 +371,10 @@ body[data-game=city] .act.sticky button{flex:1 0 auto;padding:9px;font-size:13px
 @media(max-height:630px){.board .citycore{padding:3px;gap:1px}.citycore .info10{padding:4px;gap:3px}.citycore .info10>small{font-size:11px}.citycore .info10 p{display:none!important}.citycore .die{scale:.85}}
 body[data-game=durak] .hand .pc{touch-action:pan-x}.ghost10{position:fixed!important;z-index:9000;pointer-events:none;transform:rotate(-9deg)!important;box-shadow:0 10px 22px #000a}.pair.drop10{outline:2px dashed #c4fd87;border-radius:12px}
 .tot10{padding:7px 10px;border-radius:12px;background:#ffffff0b;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+.clock10{font-variant-numeric:tabular-nums;font-weight:800}.clock10.low10{color:#ff7b7b}
+.timer10{height:4px;border-radius:4px;background:#ffffff14;overflow:hidden;margin:2px 0 4px}
+.timer10 i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#ffd977,#7ff5b9);border-radius:4px;transition:width .25s linear}
+.timer10.low10 i{background:linear-gradient(90deg,#ff5d6c,#ffb36b)}
 .seat[data-seat9]{cursor:pointer}.hand .pc{box-shadow:inset 0 1px white,0 2px #c8b895,0 6px 10px #0007}
 body[data-game=poker] .seat.dealer10:before{content:'D';display:grid;place-items:center;position:absolute;background:ivory;color:#131421;top:3px;left:2px;border-radius:50%;width:17px;height:17px;font-size:11px;font-weight:bold}
 .seat.dealer10{position:relative}
@@ -610,6 +614,19 @@ async function request(payload,delay){
  return await r.json()
  }finally{clearTimeout(timer);if(watch===control)watch=null}
 }
+// Turn timer. The server sends seconds left; at zero the table is asked again so the server can move for the idle player.
+let deadline10=0,fired10=false,warned10=false
+function tick10(){
+ const c=$('clock10'),bar=$('bar10')
+ if(!c||!bar||!deadline10||s?.phase!=='game')return
+ const left=Math.max(0,(deadline10-Date.now())/1000),sec=Math.ceil(left)
+ c.textContent=' · '+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')
+ bar.firstChild.style.width=Math.min(100,100*left/(s.timer10||60))+'%'
+ bar.classList.toggle('low10',left<=10);c.classList.toggle('low10',left<=10)
+ if(left<=10&&!warned10&&s.actor===s.me){warned10=true;try{tg.HapticFeedback?.notificationOccurred('warning')}catch{}}
+ if(!fired10&&Date.now()>deadline10+800&&!busy){fired10=true;serial++;const w=watch;watch=null;w?.abort();poll()}
+}
+setInterval(tick10,250)
 async function poll(){
  if(live||document.hidden||busy||watch||!tg?.initData||!tg.initDataUnsafe?.start_param)return;
  const token=++serial;
@@ -643,6 +660,7 @@ function update(v){
  }
  if(old&&old.rev!==v.rev&&dialog.open&&!dialog.querySelector('[data-static]'))dialog.close();
  if(!old||v.turn!==old.turn||v.phase!==old.phase||JSON.stringify(v.hand)!==JSON.stringify(old.hand)||room==='nard'&&v.rev!==old.rev)pick=null;
+ if(!old||v.rev!==old.rev||v.left10==null){deadline10=v.left10!=null?Date.now()+v.left10*1000:0;fired10=warned10=false}
  s=v;look();if(old&&old.phase==='game'&&v.phase==='done'&&v.winners?.includes(s.me))celebrate11();
  if(room==='city'&&s.edition)lots.forEach((lot,i)=>{lot[0]=s.edition.names[i]});
  if(old&&v.reaction?.[2]>(old.reaction?.[2]||0))react9(v.reaction);
@@ -1083,7 +1101,8 @@ function config10(){
  nard:()=>opts('long10',0,[[0,'Короткие'],[1,'Длинные']])+opts('target10',1,[[1,'Партия'],[3,'До 3'],[5,'До 5'],[7,'До 7']])+'<small>'+(s.long10?'Движение в одну сторону. С головы обычно одна шашка. Первый дубль 3, 4 или 6 позволяет две. Чужие пункты закрыты.':'Снятие одиночных шашек, марс и кокс.')+'</small>',
  poker:()=>opts('series10',1,[[1,'Раздача'],[3,'3 руки'],[5,'5 рук'],[7,'7 рук']])+(series>1?'<small>Закрытый турнир. Вход '+fmt(series*s.stake)+' фишек за серию. Каждая рука с новым стеком. Побеждает лидер по сумме фишек.</small>':''),
  '21':()=>opts('black10',0,[[0,'Русское очко'],[1,'Блэкджек']])+(s.black10?'<small>52 карты. Туз 1 или 11, картинки 10. Банк стоит на 17. Натуральный блэкджек 3 к 2, ничья — возврат. Без сплита и удвоения.</small>':'')}
- return sets[room]?'<div class="sheet stack"><b>Формат · '+(s.ops.config10?'выбираешь ты':'выбирает ведущий')+'</b>'+sets[room]()+'</div>':''
+ const clock='<small>Таймер хода · если игрок не успел, бот сходит за него: '+({poker:'чек или пас','21':'«хватит»',durak:'взять карты, «бито» или ход младшей картой',nard:'бросок и первые доступные ходы',city:'бросок, торги без участия, завершение хода'})[room]+'</small>'+opts('timer10',s.timer10??60,[[0,'Выкл'],[30,'30 с'],[60,'60 с'],[90,'90 с'],[120,'2 мин']])
+ return '<div class="sheet stack"><b>Формат · '+(s.ops.config10?'выбираешь ты':'выбирает ведущий')+'</b>'+(sets[room]?.()||'')+clock+'</div>'
 }
 const zones10={
 iva:['Истоки','Конструктивизм','Текстиль','Уводь','Городские улицы','Центр','Парки','Главные площади'],
@@ -1253,10 +1272,11 @@ function render(old){
  if(s.phase==='done'){mount(results());return}
  const my=s.actor===s.me;
  const current=my?room==='city'&&s.offer?'Тебе предлагают обмен':room==='city'&&s.auction?'Твоя ставка':'Твой ход':'Ходит '+name(s.actor);
- mount(`<div id="play" class="${roll?'rolling':''}">${players()}<div class="status"><b class="clip ${my?'gold':''}" >${current}</b><div class="row">${s.lastPoker?btn('recent:poker:'+s.lastPoker,'Итоги','soft'):''}${s.previous?btn('past','Было','soft'):''}${s.ps.includes(s.me)?btn('emotes','☺','soft'):''}${btn('log','История','soft')}</div></div>
+ mount(`<div id="play" class="${roll?'rolling':''}">${players()}<div class="status"><b class="clip ${my?'gold':''}" >${current}<span id="clock10" class="clock10"></span></b><div class="row">${s.lastPoker?btn('recent:poker:'+s.lastPoker,'Итоги','soft'):''}${s.previous?btn('past','Было','soft'):''}${s.ps.includes(s.me)?btn('emotes','☺','soft'):''}${btn('log','История','soft')}</div></div>
  ${tour10()}${room==='city'?cityPlay():room==='nard'?nardPlay():cardPlay(old)}
- ${room==='city'?'':`<div class="hint clip">${esc(s.log.at(-1))}</div>`}
+ ${s.left10!=null?'<div class="timer10" id="bar10"><i></i></div>':''}${room==='city'?'':`<div class="hint clip">${esc(s.log.at(-1))}</div>`}
  ${s.abort.length?`<small>За отмену · ${s.abort.length} из ${s.ps.length}. Голосование в меню •••</small>`:''}</div>`);
+ tick10();
  const hand=root.querySelector('.hand');if(hand)hand.scrollLeft=l;
  if(!old||old.actor===s.actor)root.querySelector('.players').scrollLeft=seats;
  if(old&&old.phase!==s.phase)window.scrollTo(0,0)
