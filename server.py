@@ -186,11 +186,14 @@ def badge(chat,a):
         return bool(json.load(res)["ok"])
 
 
+import casino
+
 def setup():
     with closing(connect()) as db, db:
         club.schema(db)
         sport.schema(db)
         bank.schema(db)
+        casino.schema(db)
         db.executescript("""
         CREATE TABLE IF NOT EXISTS frames(chat INTEGER,match INTEGER,rev INTEGER,data BLOB,PRIMARY KEY(chat,match,rev));
         CREATE TABLE IF NOT EXISTS details(chat INTEGER,uid TEXT,data TEXT,PRIMARY KEY(chat,uid));
@@ -238,7 +241,7 @@ def auth(raw):
     photo = user.get("photo_url", "")
     if not isinstance(photo, str) or not photo.startswith("https://") or len(photo) > 4000:
         photo = ""
-    return re.sub(r"(?:_film_[0-9]+|_p28_(?:home|city|durak|poker|nard|21|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements|uno|sport|sportlive))$","",pairs["start_param"]), str(user["id"]), user["first_name"], photo
+    return re.sub(r"(?:_film_[0-9]+|_p28_(?:home|city|durak|poker|nard|21|casino|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements|uno|sport|sportlive))$","",pairs["start_param"]), str(user["id"]), user["first_name"], photo
 
 
 def metrics(s,p,a,penalty,before,victim):
@@ -973,7 +976,7 @@ async def portal(request):
         return send_page(request,SPORT)
     # Direct group and replay links can skip loading the club UI.
     query=request.query.get("tgWebAppStartParam","")
-    direct=request.path=="/" and re.fullmatch(r"[a-zA-Z0-9_-]+",query) and not re.search(r"_p28_(home|city|durak|poker|nard|21|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements)$",query)
+    direct=request.path=="/" and re.fullmatch(r"[a-zA-Z0-9_-]+",query) and not re.search(r"_p28_(home|city|durak|poker|nard|21|casino|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements)$",query)
     return send_page(request,HTML if direct else CLUB)
 
 notices={}
@@ -1299,7 +1302,7 @@ def release_backup():
     if not Path(DB).is_file() or not Path(DB).stat().st_size:return
     dest=Path(DB).resolve().parent/'p28-backups'
     dest.mkdir(exist_ok=True)
-    name=dest/'before-club-11.sqlite'
+    name=dest/'before-club-11-3.sqlite'
     if name.exists():return
     temp=name.with_suffix('.tmp')
     with closing(connect()) as source,closing(sqlite3.connect(temp)) as copy:
@@ -1335,9 +1338,9 @@ def telegram(method, data):
         raise
 
 
-ROUTES11={'wallet':'bank','bank':'bank','exchange':'exchange','missions':'missions','card':'card','transactions':'transactions','shop':'shop','rich':'rich','profile':'profile','settings':'settings','achievements':'achievements'}
+ROUTES11={'casino':'casino','wallet':'bank','bank':'bank','exchange':'exchange','missions':'missions','card':'card','transactions':'transactions','shop':'shop','rich':'rich','profile':'profile','settings':'settings','achievements':'achievements'}
 COMMANDS11={
-'club':'Открыть клуб','help':'Все команды','bank':'Личный банк','wallet':'Все счета','exchange':'Обмен игровых валют',
+'casino':'Казино · игровые фишки','club':'Открыть клуб','help':'Все команды','bank':'Личный банк','wallet':'Все счета','exchange':'Обмен игровых валют',
 'card':'Карта клуба','missions':'Задания и награды','transactions':'История операций','shop':'Магазин и коллекция','rich':'Рейтинг капитала',
 'uno':'Уно','durak':'Дурак','poker':'Покер','21':'21 очко','nard':'Нарды','city':'Кварталы',
 'games':'Столы группы','online':'Участники за столами','profile':'Мой профиль','achievements':'Достижения','settings':'Внешний вид и графика',
@@ -1379,7 +1382,7 @@ async def bankpost(request):
     try:
         a=await request.json()
         require(type(a)==dict and isinstance(a.get('auth'),str),'Открой /bank в группе')
-        d=await asyncio.to_thread(bank.transact,connect,auth,a)
+        d=await asyncio.to_thread(casino.transact if a.get("op")=="arcade" else bank.transact,connect,auth,a)
         if a.get('op') in ('buy','sell','equip','shop'):
             for g in club.GAMES:
                 for ev in notices.get((auth(a['auth'])[0],g),()):ev.set()
@@ -1413,7 +1416,7 @@ def poll():
                     telegram("answerCallbackQuery", {"callback_query_id":cb["id"],"text":answer,"show_alert":True})
                     continue
                 m=u.get("message",{})
-                match=re.match(r"^/(bank|card|shop|rich|transactions|missions|exchange|wallet|achievements|settings|profile|help|week|month|online|games|top|uno|score|club|durak|21|poker|nard|nardy|city|cityranks|monopoly|start|today|yesterday|me|versus|eveningcard|ranks|sport|live|matches|balance|bets|sporttop|sportme|sporthistory|sportall|sportstatus)(?:@(\w+))?(?:\s|$)",m.get("text",""),re.I)
+                match=re.match(r"^/(casino|bank|card|shop|rich|transactions|missions|exchange|wallet|achievements|settings|profile|help|week|month|online|games|top|uno|score|club|durak|21|poker|nard|nardy|city|cityranks|monopoly|start|today|yesterday|me|versus|eveningcard|ranks|sport|live|matches|balance|bets|sporttop|sportme|sporthistory|sportall|sportstatus)(?:@(\w+))?(?:\s|$)",m.get("text",""),re.I)
                 if match and (not match[2] or match[2].lower()==username.lower()):
                     chat=m["chat"]["id"]
                     msg={"chat_id":chat}
@@ -1468,7 +1471,8 @@ if __name__=="__main__":
         except Exception as e:print("Backup failed",type(e).__name__,flush=True)
     release_backup()
     setup()
-    print("P28 CLUB 11 | SQLite",DB,"| Volume",os.getenv("RAILWAY_VOLUME_MOUNT_PATH","not detected"),flush=True)
+    print("P28 CLUB 11.3 | SQLite",DB,"| Volume",os.getenv("RAILWAY_VOLUME_MOUNT_PATH","not detected"),flush=True)
+    threading.Thread(target=bank.rate_worker,args=(connect,),daemon=True).start()
     threading.Thread(target=backups,daemon=True).start()
     threading.Thread(target=poll,daemon=True).start()
     web.run_app(app(),host="0.0.0.0",port=int(os.environ.get("PORT","8080")),access_log=None)
