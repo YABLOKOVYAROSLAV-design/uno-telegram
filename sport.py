@@ -10,8 +10,34 @@ MSK=timezone(timedelta(hours=3))
 SEED=100000
 KEY=os.getenv('SSTATS_API_KEY','').strip()
 COMMANDS='sport live matches balance bets sporttop sportme sporthistory sportall sportstatus'.split()
-L={2:'Лига чемпионов',39:'АПЛ',140:'Ла Лига',135:'Серия А',78:'Бундеслига',61:'Лига 1',235:'РПЛ'}
+L={2:'Лига чемпионов',39:'АПЛ',140:'Ла Лига',135:'Серия А',78:'Бундеслига',61:'Лига 1',235:'РПЛ',
+   45:'Кубок Англии',48:'Кубок лиги Англии',143:'Кубок Испании',137:'Кубок Италии',81:'Кубок Германии',66:'Кубок Франции',237:'Кубок России'}
 IDS={11918:39,11922:140,11924:135,11916:78,11920:61,11935:235,**dict.fromkeys([113724,119726,119727,38720,15290,15870,34195,16128,34507,141754],2)}
+# National cups. Their Pari tournament ids are not fixed in advance: a tournament is recognised by its
+# SStats league mapping or, failing that, by its name, and remembered in sp_cups. SSTATS_CUPS can pin
+# ids by hand: "pariTournamentId:leagueId,..." (for example "12345:237").
+CUPS={45:('fa cup','кубок англии'),48:('efl cup','carabao','кубок английской лиги','кубок лиги англии'),
+      143:('copa del rey','кубок испании','кубок короля'),137:('coppa italia','кубок италии'),
+      81:('dfb','кубок германии'),66:('coupe de france','кубок франции'),237:('russian cup','russia cup','кубок россии')}
+NOT_CUP=('women','жен','frauen','femin','fémin','dames','u17','u18','u19','u20','u21','u23','до 1','до 2','youth','юнош','молод','junior','scot','шотл','wales','уэльс','irish','ирланд','super','супер')
+# Knockout ties can go to extra time; bets settle on the 90-minute score, confirmed via games/list.
+KNOCKOUT={2,*CUPS}
+found={int(a):int(b) for a,b in re.findall(r'(\d+)\s*:\s*(\d+)',os.getenv('SSTATS_CUPS','')) if int(b) in CUPS}
+fresh=set()
+def cup_of(tour):
+    mapped={int(v) for v in tour.get('mappings',{}).get('sstats',[]) if str(v).isdigit()}&set(CUPS)
+    if mapped:return min(mapped)
+    name=' '.join(str(tour.get(k) or '') for k in ('name','title','categoryName','countryName')).lower()
+    if any(w in name for w in NOT_CUP):return None
+    return next((l for l,words in CUPS.items() if any(w in name for w in words)),None)
+def league_of(tour):
+    i=tour['id']
+    if i in IDS:return IDS[i]
+    if i in found:return found[i]
+    if '2' in tour.get('mappings',{}).get('sstats',[]):return 2
+    l=cup_of(tour)
+    if l:found[i]=l;fresh.add(i)
+    return l
 def week(t):
     d=datetime.fromtimestamp(t,MSK)
     return int((d-timedelta(days=d.weekday())).replace(hour=0,minute=0,second=0,microsecond=0).timestamp())
@@ -29,7 +55,10 @@ def schema(db):
     CREATE INDEX IF NOT EXISTS sp_week ON sp_slip(c,w,u);
     CREATE INDEX IF NOT EXISTS sp_open ON sp_slip(pay);
     CREATE TABLE IF NOT EXISTS sp_sent(c INTEGER,w INTEGER,PRIMARY KEY(c,w));
+    CREATE TABLE IF NOT EXISTS sp_cups(tid INTEGER PRIMARY KEY,l INTEGER);
     """)
+    for tid,l in db.execute('SELECT tid,l FROM sp_cups'):
+        if l in CUPS:found.setdefault(tid,l)
 # Market identifiers, verified against SStats Pari market-types.
 MARKETS={
 8250:('1X2', '1', None, 'П1'),
@@ -149,12 +178,11 @@ MARKETS={
 def parse(item,now):
     m=item['matchInfo']
     tour=m['tournament']
-    lid=IDS.get(tour['id'])
-    if not lid and '2' in tour.get('mappings',{}).get('sstats',[]):lid=2
+    lid=league_of(tour)
     if not lid:return
     state=m['status']
     odds={v['id']:v['value'] for v in item.get('currentOdds') or [] if v['id'] in MARKETS and 1<v.get('value',0)<=1000}
-    if not str((m.get('mappings') or {}).get('sstats')).isdigit() or lid==2:
+    if not str((m.get('mappings') or {}).get('sstats')).isdigit() or lid in KNOCKOUT:
         odds={i:v for i,v in odds.items() if MARKETS[i][0] not in ('Yellow','Corners')}
     if state=='Live' and (m.get('liveSeconds') or 0)>=2700:
         odds={i:v for i,v in odds.items() if not MARKETS[i][0].startswith('First')}
@@ -242,14 +270,17 @@ class Feed:
         return [dict(x,o=x['o'] if playable(x,now) else {}) for x in sorted(list(self.events.values()),key=lambda x:(x['s']!='Live',x['t'])) if x['s'] in ('Live','NotStarted') and now-14400<x['t']<now+7*86400]
     def status(self):
         if not KEY:return 'SSTATS_API_KEY не задан'
-        return 'SStats · '+self.account+' · '+('данные '+str(max(0,int(time.time()-self.last)))+' с назад' if self.last else 'загрузка')+('\n'+self.error if self.error else '')+('\nПауза API' if time.time()<self.until else '')
+        cups='\nКубки · '+' · '.join(n+(' ✓' if l in found.values() else ' —') for l,n in L.items() if l in CUPS)
+        return 'SStats · '+self.account+' · '+('данные '+str(max(0,int(time.time()-self.last)))+' с назад' if self.last else 'загрузка')+('\n'+self.error if self.error else '')+('\nПауза API' if time.time()<self.until else '')+cups
     async def run(self,connect):
-        due={};live=account=sweep11=0;checks={}
+        due={};live=account=sweep11=scan=0;checks={}
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=9)) as self.session:
             while True:
                 try:
                     now=time.time()
                     with closing(connect()) as db,db:
+                        for tid in list(fresh):
+                            db.execute('INSERT OR REPLACE INTO sp_cups VALUES(?,?)',(tid,found[tid]));fresh.discard(tid)
                         pending=settle(db,int(now))
                         if now>=sweep11:
                             bank.settle(db,int(now))
@@ -273,19 +304,25 @@ class Feed:
                             if i in feed.events and feed.events[i]['s']=='Finished' and (i not in details10 or len(details10[i])<3):
                                 if i in need_stats:await stats10(feed.events[i])
                             x=self.events.get(i)
-                            if x and x['l']==2 and x['s']=='Finished' and i not in self.regular:
+                            if x and x['l'] in KNOCKOUT and x['s']=='Finished' and i not in self.regular:
                                 await self.confirm(x)
                         todo=[i for i,t in pending.items() if now>=t and now>=checks.get(i,0) and now-self.events.get(i,{}).get('seen',0)>20]
                         if todo:
                             i=min(todo,key=lambda i:checks.get(i,0))
                             checks[i]=now+40
                             await self.one(i)
+                        if active and now>=scan:
+                            # Without a league filter the line lists every tournament; only names and mappings are read here.
+                            scan=now+1800
+                            for item in await self.get('pari/matches',limit=500) or []:
+                                with suppress(TypeError,KeyError,ValueError,AttributeError):league_of(item['matchInfo']['tournament'])
                         if active:
-                            i=min(IDS,key=lambda i:due.get(i,0))
+                            tours={**IDS,**found}
+                            i=min(tours,key=lambda i:due.get(i,0))
                             if due.get(i,0)<=now:
                                 batch=await self.get('pari/matches',leagueId=i,includeOdds='true',limit=150)
                                 self.update(batch,now)
-                                due[i]=now+(360 if i in list(IDS)[:7] else 2400) if batch is not None else now+90
+                                due[i]=now+(360 if i in list(IDS)[:7] else 900 if i in found else 2400) if batch is not None else now+90
                     self.events={i:x for i,x in self.events.items() if x['t']>now-86400 or i in pending}
                     for i in list(ticks9):
                         if i not in self.events:ticks9.pop(i,None)
@@ -338,7 +375,7 @@ def settle(db,t):
         for leg in legs:
             if 'r' in leg:continue
             i=leg['id'];x=feed.events.get(i)
-            if x and x['t']==leg['t'] and x['s']=='Finished' and (i in feed.regular or (x['l']!=2 and None not in x['score'] and x['sec']<=6000)):
+            if x and x['t']==leg['t'] and x['s']=='Finished' and (i in feed.regular or (x['l'] not in KNOCKOUT and None not in x['score'] and x['sec']<=6000)):
                 score=feed.regular.get(i,x['score'])
                 selected=legscore(leg,x,score,True)
                 if selected is not None:
