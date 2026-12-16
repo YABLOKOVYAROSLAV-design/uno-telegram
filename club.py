@@ -844,8 +844,16 @@ def schema(db):
     CREATE TABLE IF NOT EXISTS club_players(chat INTEGER,game TEXT,uid TEXT,name TEXT,balance INTEGER CHECK(balance>=0),
         games INTEGER DEFAULT 0,wins INTEGER DEFAULT 0,day TEXT DEFAULT '',losses INTEGER DEFAULT 0,
         bonus TEXT DEFAULT '',PRIMARY KEY(chat,game,uid));
+    CREATE TABLE IF NOT EXISTS club_quiet(chat INTEGER,game TEXT,PRIMARY KEY(chat,game));
     CREATE TABLE IF NOT EXISTS club_messages(id INTEGER PRIMARY KEY,chat INTEGER,game TEXT,room TEXT,text TEXT,retry REAL DEFAULT 0);
     """)
+
+# Games whose results the bot posts to the group. A row in club_quiet turns them off.
+NOTIFY=('uno',*GAMES,'sport')
+def quiet(db,chat,k):
+    return db.execute('SELECT 1 FROM club_quiet WHERE chat=? AND game=?',(chat,k)).fetchone() is not None
+def muted(db,chat):
+    return [k for k, in db.execute('SELECT game FROM club_quiet WHERE chat=?',(chat,)) if k in NOTIFY]
 
 def account(db,chat,k,p,name):
     db.execute("""INSERT INTO club_players(chat,game,uid,name,balance) VALUES(?,?,?,?,?)
@@ -892,7 +900,8 @@ def settle_club(db,chat,key,s):
         lines.extend(x['name']+' · '+x['title'] for x in standings(db,chat,k) if x['id'] in s['ps'])
     if k=='21':lines.append('Банк · '+str(score21(s,s['_bank'])))
     if k=='durak' and s['loser']:lines.append('Дурак · '+s['names'][s['loser']])
-    db.execute('INSERT INTO club_messages(chat,game,room,text) VALUES(?,?,?,?)',(chat,k,key,'\n'.join(lines)[:3800]))
+    if not quiet(db,chat,k):
+        db.execute('INSERT INTO club_messages(chat,game,room,text) VALUES(?,?,?,?)',(chat,k,key,'\n'.join(lines)[:3800]))
 
 def transition(db,chat,key,s,p,name,a,photo=""):
     k=s['k'];op=a['op'];ps=s['ps'];money=k in MONEY
@@ -1057,6 +1066,12 @@ def transact(connect,auth,a):
         if k=='home' and op in ('archive','book','invite','evening'):
             a['key']=key
             return book(db,chat,p,a)
+        if k=='home' and op=='quiet':
+            game=a.get('game')
+            require(game in NOTIFY,'Такой игры нет')
+            if quiet(db,chat,game):db.execute('DELETE FROM club_quiet WHERE chat=? AND game=?',(chat,game))
+            else:db.execute('INSERT INTO club_quiet VALUES(?,?)',(chat,game))
+            return dict(quiet=muted(db,chat))
         if k=='home' and op=='unlock':
             game=a.get('game');item=a.get('item')
             require(game in MONEY and item in ('velvet','aura','spark','back'),'Стиль недоступен')
@@ -1161,7 +1176,7 @@ def remember(db,chat,s):
             if s['out'] and q==s['out'][0]:awards.append('Первый банкрот')
             for award in awards:
                 db.execute('INSERT OR IGNORE INTO club_awards VALUES(?,?,?,?)',(chat,q,award,today()))
-        db.execute('INSERT INTO club_postcards(chat,rev) VALUES(?,?)',(chat,mid))
+        if not quiet(db,chat,'city'):db.execute('INSERT INTO club_postcards(chat,rev) VALUES(?,?)',(chat,mid))
 
 def book(db,chat,p,a):
     k=a.get('game')
@@ -1250,7 +1265,7 @@ def book(db,chat,p,a):
         lines.extend(folks[q]['name']+' · '+str(w)+' / '+str(n) for q,(n,w) in sorted(daily.items(),key=lambda x:-x[1][1]) if q in folks)
         db.execute('INSERT INTO club_messages(chat,game,room,text) VALUES(?,?,?,?)',(chat,'home',a['key'],'\n'.join(lines)[:3800]))
         return dict(ok=True)
-    return dict(more10=more10,bust10=bust10,mars10=mars10,cheats10=cheats10,week=week,month=month,sportWins=db.execute("SELECT COUNT(*) FROM sp_slip WHERE c=? AND u=? AND pay>stake",(chat,p)).fetchone()[0],people=sorted(folks.values(),key=lambda x:-x['wins']),stats=stats,rivals=rivals,daily=daily,maps=maps,
+    return dict(quiet=muted(db,chat),more10=more10,bust10=bust10,mars10=mars10,cheats10=cheats10,week=week,month=month,sportWins=db.execute("SELECT COUNT(*) FROM sp_slip WHERE c=? AND u=? AND pay>stake",(chat,p)).fetchone()[0],people=sorted(folks.values(),key=lambda x:-x['wins']),stats=stats,rivals=rivals,daily=daily,maps=maps,
                 records=records,awards=[r for r, in db.execute('SELECT award FROM club_awards WHERE chat=? AND uid=?',(chat,p))],
                 skins={k:[i for i, in db.execute('SELECT item FROM club_skins WHERE chat=? AND uid=? AND game=?',(chat,p,k))] for k in MONEY})
 

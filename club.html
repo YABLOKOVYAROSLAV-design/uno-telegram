@@ -1430,11 +1430,15 @@ function showBook(){
   html=`<small>Пошаговый повтор хранится для 20 последних партий каждой игры. История Уно — в альбоме за его столом.</small>
   ${b.records.map(t=>`<button class="sheet between" data-a="rec:${t.k}:${t.id}"><span>${humanGame(t.k)} ${esc(t.city||'')}<small>${t.day}${t.mine?' · вы играли':''}</small></span><b class="gold clip">${esc(t.win)} ›</b></button>`).join('')||'Здесь появятся завершённые партии.'}`
  }else{
-  html=controls9()+`<div class="act">${btn('pref:lefty','Левая рука · '+(pref('lefty')==='1'?'вкл':'выкл'))}</div>
+  html=controls9()+notify7(b)+`<div class="act">${btn('pref:lefty','Левая рука · '+(pref('lefty')==='1'?'вкл':'выкл'))}</div>
   <p>Оформление привязано к игре и группе. Покупки только за игровые очки. Управление стилем Уно — в настройках его стола.</p>
   ${Object.entries(b.skins).map(([k,list])=>`<div class="sheet stack"><div class="between"><b>${humanGame(k)}</b><small>${titles[k]} · ${fmt(s.wallets?.[k]||0)}</small></div>${Object.entries(cosmetics).map(([c,t])=>btn('look:'+k+':'+c,t+' · '+(list.includes(c)?pref(styleKey(k,c),'1')==='1'?'Вкл':'Выкл':'500'),list.includes(c)?'mint':'soft')).join('')}</div>`).join('')}`
  }
  modal(labels[bookTab],'<div data-static class="stack">'+bookButtons()+html+'</div>');dialog.scrollTop=0
+}
+function notify7(b){
+ const off=b.quiet||[]
+ return '<div class="stack"><h3>Итоги в чат группы</h3><small>Бот публикует результаты завершённых партий в группе. Настройка общая для всей группы.</small>'+['uno','durak','poker','21','nard','city','sport'].map(k=>{const t=k==='sport'?'Футбол':info[k][0];const on=!off.includes(k);return `<button type="button" class="toggle" role="switch" aria-checked="${on}" data-a="quiet7:${k}"><span><b>${esc(t)}</b><small>${k==='sport'?'Выигравшие купоны и итоги недели':'Итоги после каждой партии'}</small></span><i>${on?'Вкл':'Выкл'}</i></button>`}).join('')+'</div>'
 }
 async function confirmBook(op,data){
  const b=dialog.querySelector('[data-a^="confirm7:"]');if(!b||b.disabled)return;b.disabled=true;
@@ -1502,6 +1506,9 @@ function extras(id,k,v){
  else if(k==='look'){
   if(book7.skins[v].includes(z)){const key=styleKey(v,z);savePref(key,pref(key,'1')==='1'?0:1);showBook()}
   else modal('Открыть оформление',`<p>${cosmetics[z]} · ${humanGame(v)}. Со счёта этой игры спишется 500 игровых очков.</p>${btn('confirm7:unlock:'+v+':'+z,'Открыть за 500','primary')}`)
+ }
+ else if(k==='quiet7'){
+  bookRequest('quiet',{game:v}).then(x=>{book7.quiet=x.quiet;if(dialog.open&&bookTab==='style')showBook();tell((v==='sport'?'Футбол':humanGame(v))+' · итоги в чат '+(x.quiet.includes(v)?'выключены':'включены'))},e=>tell(e.message))
  }
  else if(k==='pref'){savePref(v,document.body.classList.contains(v)?0:1);look();showBook()}
  else if(k==='timber'){savePref('wood',pref('wood')==='ice'?'nut':'ice');look();showBook()}
