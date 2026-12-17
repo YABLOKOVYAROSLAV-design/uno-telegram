@@ -852,6 +852,10 @@ def schema(db):
     CREATE TABLE IF NOT EXISTS club_messages(id INTEGER PRIMARY KEY,chat INTEGER,game TEXT,room TEXT,text TEXT,retry REAL DEFAULT 0);
     """)
 
+def is_admin(p):
+    import admin  # admin imports club, so import it lazily
+    return p in admin.admins()
+
 # Games whose results the bot posts to the group. A row in club_quiet turns them off.
 NOTIFY=('uno',*GAMES,'sport','markets')
 def quiet(db,chat,k):
@@ -870,7 +874,7 @@ def wallet(db,chat,k,p):
 def transfer(db,chat,k,p,n,label=None):
     """Move n rubles between the wallet and a table: minus is a buy-in, plus a payout or refund."""
     if not n:return
-    name=bank.first(db,'SELECT name FROM club_players WHERE chat=? AND game=? AND uid=?',chat,k,p) or 'Игрок'
+    name=bank.first(db,'SELECT name FROM club_players WHERE chat=? AND game=? AND uid=?',chat,k,p) or bank.first(db,'SELECT n FROM b11_user WHERE c=? AND u=?',chat,p) or 'Игрок'
     bank.ensure(db,chat,p,name)
     title=label or GAMES[k][0]+(' · взнос' if n<0 else ' · выплата')
     try:bank.log(db,chat,p,int(time.time()),'table',abs(n),n,title)
@@ -1100,7 +1104,7 @@ def transact(connect,auth,a):
             tables=dict((x,json.loads(y)) for x,y in db.execute('SELECT game,body FROM club_tables WHERE chat=?',(chat,)))
             u=json.loads(row[1]);tables['uno']=dict(ps=u['players'],phase=u['phase'],photos=u.get('avatars',{}),names=u['names'])
             return dict(tables={x:dict(n=len(y['ps']),phase=y['phase'],mine=p in y['ps'],guests=[[y['names'].get(q,''),y.get('photos',{}).get(q,'')] for q in y['ps'][:5]]) for x,y in tables.items()},
-                        wallets={x:wallet(db,chat,x,p)[0] for x in MONEY},safe=bank.first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',chat,p),equip=bank.persona(db,chat,p),me=p,name=name,photo=photo)
+                        wallets={x:wallet(db,chat,x,p)[0] for x in MONEY},safe=bank.first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',chat,p),equip=bank.persona(db,chat,p),me=p,name=name,photo=photo,admin=is_admin(p))
         row=db.execute('SELECT body FROM club_tables WHERE chat=? AND game=?',(chat,k)).fetchone()
         s=json.loads(row[0]) if row else table(k)
         now=time.time()
