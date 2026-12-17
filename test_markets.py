@@ -173,7 +173,7 @@ class Markets(TestCase):
     def test_topics_and_translation(self):
         rows = [gamma(i, vol=10000 - i) for i in range(160)]
         for r in rows[:120]:
-            r['tags'] = [dict(slug=('nba', 'economy', 'politics')[int(r['id']) // 40])]
+            r['tags'] = [dict(slug=f'series-{r["id"]}'), dict(slug=('nba', 'economy', 'politics')[int(r['id']) // 40])]
         rows += [gamma(100, vol=1, event='kr'), gamma(101, vol=2, event='ec')]
         rows[-2]['question'] = 'Will Putin meet Zelensky in 2027?'
         rows[-1]['question'] = 'Will Bitcoin hit $200k?'
@@ -205,6 +205,21 @@ class Markets(TestCase):
                 self.assertFalse(db.execute('SELECT count(*) FROM pm_poly WHERE q_ru IS NOT NULL').fetchone()[0])
         finally:
             markets._pause[0] = 0
+
+    def test_top_skips_noise(self):
+        rows = [gamma(i, vol=1000 - i) for i in range(12)]
+        rows[0]['question'] = 'Spread: Bills (-2.5)'
+        rows[1]['question'] = '49ers vs. Chargers: O/U 50.5'
+        rows[2]['outcomePrices'] = '["0.02", "0.98"]'             # near-certain
+        rows[3]['tags'] = [dict(slug='hide-from-new')]           # daily crypto ladder
+        for r in rows[4:10]:
+            r['tags'] = [dict(slug='sports'), dict(slug='esports')]  # only two tier-2 esports matches
+        rows[10]['question'] = 'Will the match end in a draw?'
+        rows[10]['etitle'] = 'Arsenal vs. Chelsea'
+        markets.refresh(self.connect, tr=self.tr, get=Feed(rows))
+        top = {x['id']: x for x in self.view()['top']}
+        self.assertEqual(sorted(top, key=int), ['4', '5', '10', '11'])
+        self.assertEqual(top['10']['q'], 'Arsenal vs. Chelsea — Will the match end in a draw?')
 
     def test_classify(self):
         self.assertEqual(markets.classify('Will Russia and Ukraine sign a ceasefire?', []), 'ru')
