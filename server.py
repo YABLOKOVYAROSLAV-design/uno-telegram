@@ -241,7 +241,7 @@ def auth(raw):
     photo = user.get("photo_url", "")
     if not isinstance(photo, str) or not photo.startswith("https://") or len(photo) > 4000:
         photo = ""
-    return re.sub(r"(?:_film_[0-9]+|_p28_(?:home|city|durak|poker|nard|21|casino|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements|uno|sport|sportlive))$","",pairs["start_param"]), str(user["id"]), user["first_name"], photo
+    return re.sub(r"(?:_film_[0-9]+|_p28_(?:home|city|durak|poker|nard|mafia|21|casino|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements|uno|sport|sportlive))$","",pairs["start_param"]), str(user["id"]), user["first_name"], photo
 
 
 def metrics(s,p,a,penalty,before,victim):
@@ -977,7 +977,7 @@ async def portal(request):
         return send_page(request,SPORT)
     # Direct group and replay links can skip loading the club UI.
     query=request.query.get("tgWebAppStartParam","")
-    direct=request.path=="/" and re.fullmatch(r"[a-zA-Z0-9_-]+",query) and not re.search(r"_p28_(home|city|durak|poker|nard|21|casino|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements)$",query)
+    direct=request.path=="/" and re.fullmatch(r"[a-zA-Z0-9_-]+",query) and not re.search(r"_p28_(home|city|durak|poker|nard|mafia|21|casino|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements)$",query)
     return send_page(request,HTML if direct else CLUB)
 
 notices={}
@@ -1351,7 +1351,7 @@ ROUTES11={'casino':'casino','wallet':'bank','bank':'bank','exchange':'exchange',
 COMMANDS11={
 'casino':'Казино · игровые фишки','club':'Открыть клуб','help':'Все команды','bank':'Личный банк','wallet':'Все счета','exchange':'Обмен игровых валют',
 'card':'Карта клуба','missions':'Задания и награды','transactions':'История операций','shop':'Магазин и коллекция','rich':'Рейтинг капитала',
-'uno':'Уно','durak':'Дурак','poker':'Покер','21':'21 очко','nard':'Нарды','city':'Кварталы',
+'uno':'Уно','durak':'Дурак','poker':'Покер','21':'21 очко','nard':'Нарды','city':'Кварталы','mafia':'Мафия',
 'games':'Столы группы','online':'Участники за столами','profile':'Мой профиль','achievements':'Достижения','settings':'Внешний вид и графика',
 'top':'Победы в клубе','week':'Итоги за 7 дней','month':'Итоги за 30 дней','eveningcard':'Карточка вечера','cityranks':'Звания в Кварталах',
 'score':'Таблица Уно','today':'Уно сегодня','yesterday':'Уно вчера','ranks':'Звания в Уно','me':'Рекорды Уно','versus':'Ответь на сообщение соперника',
@@ -1425,7 +1425,7 @@ def poll():
                     telegram("answerCallbackQuery", {"callback_query_id":cb["id"],"text":answer,"show_alert":True})
                     continue
                 m=u.get("message",{})
-                match=re.match(r"^/(admin|casino|bank|card|shop|rich|transactions|missions|exchange|wallet|achievements|settings|profile|help|week|month|online|games|top|uno|score|club|durak|21|poker|nard|nardy|city|cityranks|monopoly|start|today|yesterday|me|versus|eveningcard|ranks|sport|live|matches|balance|bets|sporttop|sportme|sporthistory|sportall|sportstatus)(?:@(\w+))?(?:\s|$)",m.get("text",""),re.I)
+                match=re.match(r"^/(admin|casino|bank|card|shop|rich|transactions|missions|exchange|wallet|achievements|settings|profile|help|week|month|online|games|top|uno|score|club|durak|21|poker|nard|mafia|nardy|city|cityranks|monopoly|start|today|yesterday|me|versus|eveningcard|ranks|sport|live|matches|balance|bets|sporttop|sportme|sporthistory|sportall|sportstatus)(?:@(\w+))?(?:\s|$)",m.get("text",""),re.I)
                 if match and (not match[2] or match[2].lower()==username.lower()):
                     chat=m["chat"]["id"]
                     msg={"chat_id":chat}

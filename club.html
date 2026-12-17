@@ -550,11 +550,19 @@ b.tile13:not(.gem):not(.boom){background:#0004;box-shadow:none}
 @media(prefers-reduced-motion:no-preference){.lamp13 i{animation:blink13 1.2s steps(1) infinite}.lamp13 i:nth-child(odd){animation-delay:.6s}}
 body[data-level=eco] .lamp13 i,body[data-level=eco] .jack13{animation:none}
 @media(max-width:365px){.chip13{width:46px;height:46px}.chip13 span{width:29px;height:29px;font-size:11px}.led13 b{font-size:20px}.pockets13 b{font-size:7px}}
+.mafia16 .role16{text-align:left;color:inherit;width:100%;border:1px solid var(--rc);border-radius:20px;padding:16px;background:linear-gradient(150deg,color-mix(in srgb,var(--rc) 28%,#0d0f1c),#0d0f1c 70%);display:grid;gap:4px}
+.mafia16 .role16 b{font-size:26px;color:var(--rc)}.mafia16 .role16 p{margin:0;opacity:.85;font-size:14px}
+.targets16{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.target16{display:grid;justify-items:center;gap:4px;padding:12px 6px;border-radius:16px;border:1px solid #ffffff22;background:#ffffff0d;color:inherit}
+.target16.picked{border-color:#ffd27a;background:#ffd27a22}.target16 small{opacity:.7;font-size:11px;text-align:center}
+.night16{display:grid;gap:6px;text-align:center;padding:28px 12px;border-radius:20px;background:radial-gradient(circle at 70% 20%,#ffe0a233,transparent 40%),#0b0d1d}
+.night16 b{font-size:20px}.news16{margin:0;padding:10px 14px;border-radius:14px;background:#ffffff10;border-left:3px solid #ffd27a}
+body[data-game=mafia]{--glow9:#3a1f45;--ink9:#120b16}
 </style></head>
 <body><header id="head"></header><main id="root"></main><div role="status" id="notice"></div><dialog id="dialog"></dialog>
 <script>
 const $=q=>document.getElementById(q),tg=window.Telegram?.WebApp,dialog=$('dialog'),root=$('root');
-const info={uno:['Уно','2–10','#a63740','01'],durak:['Дурак','2–6','#126457','02'],poker:['Покер','2–9','#862442','03'],'21':['21 очко','1–6','#146555','04'],nard:['Нарды','2','#77443a','05'],city:['Кварталы','2–6','#265880','06']};
+const info={uno:['Уно','2–10','#a63740','01'],durak:['Дурак','2–6','#126457','02'],poker:['Покер','2–9','#862442','03'],'21':['21 очко','1–6','#146555','04'],nard:['Нарды','2','#77443a','05'],city:['Кварталы','2–6','#265880','06'],mafia:['Мафия','4–10','#4a2a55','07']};
 const titles={durak:'Козыри',poker:'Фишки','21':'Жетоны'},lots=__LOTS__;
 const colors=['#ffc770','#6bcff9','#ee7f9a','#7fe5ae','#ba9df3','#ff9860','#b3df76','#edcff4','#d8bc95'];
 const districts=['#cc8053','#62cbea','#f685be','#fd9a46','#ee515d','#ffdc6b','#5adc9f','#7d83ff','#dedbd5','#91d7db'];
@@ -573,6 +581,7 @@ function art(k){
  if(k==='21')g=card(48,22,-18,'Т♦','#c53d48')+card(88,19,13,'Т♣')+disk(145,90,'#af5b27');
  if(k==='poker')g=card(67,14,18,'A♠')+Array.from({length:6},(_,i)=>disk(63,98-i*8,i<3?'#6050bb':'#bd3850')).join('')+disk(132,95,'#34756a');
  if(k==='nard')g=Array.from({length:6},(_,i)=>`<path d="M${37+i*22} 12h21l-10 89Z" fill="${i%2?'#492333':'#ffc072'}" opacity=".55"/>`).join('')+die(55,44,-18)+die(121,33,23);
+ if(k==='mafia')g='<path d="M128 14a24 24 0 1 0 22 33a19 19 0 1 1 -22 -33Z" fill="#ffe0a2"/>'+card(40,24,-17,'?','#fff1d2','#3a2347')+card(80,16,11,'M♣','#a23240')+'<path d="M30 112h122" stroke="#e9b46c" stroke-width="2" stroke-dasharray="3 4"/>';
  if(k==='city')g='<circle cx="115" cy="49" r="36" fill="#ffd491"/>'+[46,67,86,116,75,63].map((h,i)=>`<g transform="translate(${21+i*24} ${127-h})"><path d="M0 0l17 -7 9 5v125H0Z" fill="#151e36"/><path d="M17 -7l9 5v125h-9Z" fill="#416a93"/>${Array.from({length:Math.floor(h/7)},(_,j)=>`<path d="M3 ${4+j*7}l10 -3" stroke="${j%3?'#efcf99':'#63a9ff'}" stroke-width="2"/>`).join('')}</g>`).join('');
  return '<svg aria-hidden="true" viewBox="0 0 182 130">'+g+'</svg>'
 }
@@ -621,9 +630,9 @@ function tick10(){
  if(!c||!bar||!deadline10||s?.phase!=='game')return
  const left=Math.max(0,(deadline10-Date.now())/1000),sec=Math.ceil(left)
  c.textContent=' · '+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')
- bar.firstChild.style.width=Math.min(100,100*left/(s.timer10||60))+'%'
+ bar.firstChild.style.width=Math.min(100,100*left/(s.span10||s.timer10||60))+'%'
  bar.classList.toggle('low10',left<=10);c.classList.toggle('low10',left<=10)
- if(left<=10&&!warned10&&s.actor===s.me){warned10=true;try{tg.HapticFeedback?.notificationOccurred('warning')}catch{}}
+ if(left<=10&&!warned10&&(room==='mafia'?Object.keys(s.ops).some(o=>/^(kill|heal|check|lynch):/.test(o)):s.actor===s.me)){warned10=true;try{tg.HapticFeedback?.notificationOccurred('warning')}catch{}}
  if(!fired10&&Date.now()>deadline10+800&&!busy){fired10=true;serial++;const w=watch;watch=null;w?.abort();poll()}
 }
 setInterval(tick10,250)
@@ -1080,7 +1089,7 @@ function route11(){
 }
 function home(){
  $('head').innerHTML=`<div class="row"><span class="logo">P28</span><span class="cap">ПАДОНКИ · 2028</span></div><b class="clip">${esc(s.name)}</b>`;
- const list=['uno','durak','poker','21','nard','city'];
+ const list=['uno','durak','poker','21','nard','city','mafia'];
  const key=list.find(k=>s.tables[k]?.mine&&s.tables[k]?.phase==='game')||list.find(k=>s.tables[k]?.n&&s.tables[k].phase==='lobby')||list.find(k=>s.tables[k]?.phase==='game');
  const current=key&&s.tables[key].phase==='game';
  root.innerHTML=`<div class="stack">
@@ -1089,7 +1098,7 @@ function home(){
  ${key&&s.tables[key].guests?.length?'<div class="guests">'+s.tables[key].guests.map(([n,photo])=>'<span class="tag">'+(photo?'<img loading="lazy" referrerpolicy="no-referrer" alt="" src="'+esc(photo)+'">':'')+esc(n)+'</span>').join('')+'</div>':''}
  <button data-a="go:sport" style="position:relative;overflow:hidden;text-align:left;border:1px solid #407755;border-radius:22px;background:linear-gradient(112deg,#12362d,#15523e);padding:17px;color:white"><svg viewBox="0 0 170 120" style="position:absolute;height:140%;right:-25px;top:-18%;transform:rotate(-18deg)" fill="none" stroke="#adfba282" stroke-width="2"><rect x="4" y="4" width="160" height="112"/><path d="M84 4V116M4 28H33V92H4"/><circle cx="84" cy="60" r="21"/><path d="M17 87Q42 47 88 60T145 24" stroke-dasharray="6 4" stroke="#ccff5e"/><circle cx="87" cy="60" r="8" fill="#ccff5e"/></svg><span class="cap" style="color:#c6ff6a">P28 SPORT · 11</span><div style="font-size:25px;font-weight:900">Футбол ↗</div><small>Прогнозы · до 100 000 ₽ в неделю</small></button>
  <button class="lounge13" data-a="arc:view"><span>♠ ♦</span><strong>P28 Casino</strong><small>Полёт　·　Кирка　·　Слоты　·　Плинко</small></button>
- <div class="between" id="tiles9"><h2>Выбери стол</h2><span class="muted">6 игр</span></div>
+ <div class="between" id="tiles9"><h2>Выбери стол</h2><span class="muted">7 игр</span></div>
  <div class="grid">${list.map(k=>{const [t,n,b,i]=info[k],table=s.tables[k];return `<button data-a="go:${k}" class="tile" style="--tone:${b}">${art(k)}<span class="cap">${i}</span><b>${t}</b><small>${table?.n&&table.phase!=='done'?(table.phase==='game'?'Играют':'В лобби')+' · '+table.n:n+(k==='nard'?' игрока':' игроков')}</small></button>`}).join('')}</div>
  <div class="between"><b>Мои балансы</b><small>Только для игры</small></div>
  <div class="wallets">${['durak','poker','21'].map(k=>`<div><small>${titles[k]}</small><strong>${fmt(s.wallets[k])}</strong></div>`).join('')}</div>${bookButtons()}<div class="pair11">${act11('open:missions','Задания')}${act11('open:rich','P28 Forbes')}</div>${btn('news11','Что нового · 11.3','soft')}</div>${rail9()}`
@@ -1101,6 +1110,7 @@ function config10(){
  nard:()=>opts('long10',0,[[0,'Короткие'],[1,'Длинные']])+opts('target10',1,[[1,'Партия'],[3,'До 3'],[5,'До 5'],[7,'До 7']])+'<small>'+(s.long10?'Движение в одну сторону. С головы обычно одна шашка. Первый дубль 3, 4 или 6 позволяет две. Чужие пункты закрыты.':'Снятие одиночных шашек, марс и кокс.')+'</small>',
  poker:()=>opts('series10',1,[[1,'Раздача'],[3,'3 руки'],[5,'5 рук'],[7,'7 рук']])+(series>1?'<small>Закрытый турнир. Вход '+fmt(series*s.stake)+' фишек за серию. Каждая рука с новым стеком. Побеждает лидер по сумме фишек.</small>':''),
  '21':()=>opts('black10',0,[[0,'Русское очко'],[1,'Блэкджек']])+(s.black10?'<small>52 карты. Туз 1 или 11, картинки 10. Банк стоит на 17. Натуральный блэкджек 3 к 2, ничья — возврат. Без сплита и удвоения.</small>':'')}
+ if(room==='mafia')return '<div class="sheet stack"><b>Формат · '+(s.ops.config10?'выбираешь ты':'выбирает ведущий')+'</b><small>Роли раздаются случайно: '+mafiaDeal(Math.max(4,s.ps.length))+'. Ночь — '+45+' секунд на ходы ролей. День — обсуждение в чате группы и голосование здесь.</small><b>Длина дня</b>'+opts('timer10',180,[[0,'Без таймера'],[60,'1 мин'],[120,'2 мин'],[180,'3 мин'],[300,'5 мин']])+'</div>'
  const clock='<small>Таймер хода · если игрок не успел, бот сходит за него: '+({poker:'чек или пас','21':'«хватит»',durak:'взять карты, «бито» или ход младшей картой',nard:'бросок и первые доступные ходы',city:'бросок, торги без участия, завершение хода'})[room]+'</small>'+opts('timer10',s.timer10??60,[[0,'Выкл'],[30,'30 с'],[60,'60 с'],[90,'90 с'],[120,'2 мин']])
  return '<div class="sheet stack"><b>Формат · '+(s.ops.config10?'выбираешь ты':'выбирает ведущий')+'</b>'+(sets[room]?.()||'')+clock+'</div>'
 }
@@ -1147,7 +1157,7 @@ function animate10(old){
 
 function lobby(){
  const [title,n,b]=info[room],inRoom=s.ps.includes(s.me);
- const subtitle=room==='21'&&s.black10?'Блэкджек':room==='nard'&&s.long10?'Длинные нарды':room==='durak'?(s.variant==='pass'?'Переводной':'Подкидной'):{poker:'Техасский холдем','21':'Русское очко',city:'Игра за районы',nard:'Короткие нарды'}[room];
+ const subtitle=room==='21'&&s.black10?'Блэкджек':room==='nard'&&s.long10?'Длинные нарды':room==='durak'?(s.variant==='pass'?'Переводной':'Подкидной'):{poker:'Техасский холдем','21':'Русское очко',city:'Игра за районы',nard:'Короткие нарды',mafia:'Город против мафии'}[room];
  return `<div class="stack"><div class="hero" style="--tone:${b};${room==='city'?cityScene():''}">${room==='city'?'':art(room)}<span class="cap gold">${n}${room==='nard'?' игрока':' игроков'}</span><h1>${room==='city'?esc(s.edition.name):title}</h1><p>${subtitle}</p></div>
  ${s.stake?`<div class="sheet stack"><div class="between"><b>${room==='poker'?'Вход':'Взнос'} · ${fmt(s.stake*(s.series10||1))}</b>${money()}</div>
  ${s.ops.stake?'<div class="act">'+s.stakes.map(x=>btn('stake:'+x,fmt(x),x===s.stake?'picked':'soft')).join('')+'</div>':''}
@@ -1170,7 +1180,8 @@ function players(){
  if(room==='city')v=(pieces7[s.pieces?.[q]]||'')+fmt(s.cash[q])+' ₽';
  if(room==='nard')v=(s.ps[0]===q?'Белые':'Чёрные')+' · '+(15-s.rows[q].reduce((a,b)=>a+b,0));
  if(s.out?.includes(q))v=room==='city'?'Банкрот':'Вышел';
- return `<div data-seat9="${q}" class="seat ${q===s.dealer?"dealer10":""} ${q===s.me?'mySeat':''} ${q===s.actor?'active':''} ${s.out?.includes(q)||s.fold?.includes(q)?'out':''}">${ava(q)}<b class="clip"><i class="presence9 ${s.online?.includes(q)?'here':''}"></i>${q===s.me?'Вы':name(q)}${q===s.dealer?' Ⓓ':''}</b><small>${v}</small></div>`
+ if(room==='mafia')v=s.dead.includes(q)?'✝ '+roleName(s.reveal[q]):s.stage==='day'?'✋ '+Object.entries(s.lynch).filter(([a,b])=>b===q&&!s.dead.includes(a)).length:show16&&q!==s.me&&s.team?.includes(q)?'Напарник':'Спит';
+ return `<div data-seat9="${q}" class="seat ${q===s.dealer?"dealer10":""} ${q===s.me?'mySeat':''} ${q===s.actor?'active':''} ${s.out?.includes(q)||s.fold?.includes(q)||s.dead?.includes(q)?'out':''}">${ava(q)}<b class="clip"><i class="presence9 ${s.online?.includes(q)?'here':''}"></i>${q===s.me?'Вы':name(q)}${q===s.dealer?' Ⓓ':''}</b><small>${v}</small></div>`
  }).join('')+'</div>'
 }
 function own(old){
@@ -1252,11 +1263,12 @@ function results(){
  const replayButton=s.recordId?btn('rec:'+room+':'+s.recordId,'Повтор партии'):'';
  if(room==='poker')return '<div class="stack">'+tour10()+pokerReport(s)+outcomeLinks()+replayButton+'</div>';
  const order=s.ps.slice().sort((a,b)=>s.winners.includes(b)-s.winners.includes(a)||s.paid[b]-s.paid[a]||(s.worth?.[b]||0)-(s.worth?.[a]||0)||(room==='city'?s.out.indexOf(b)-s.out.indexOf(a):0));
- return `<div class="stack"><div class="hero" style="--tone:${info[room][2]};${room==='city'?cityScene():''}">${room==='city'?esc(s.edition.name)+' · ':art(room)}<span class="cap gold">Итоги · ${info[room][0]}</span><h1>${s.winners.length?s.winners.map(name).join(', '):room==='21'&&s.ps.every(q=>!s.paid[q])?'Победа банка':'Ничья'}</h1>${money()}</div>
+ return `<div class="stack"><div class="hero" style="--tone:${info[room][2]};${room==='city'?cityScene():''}">${room==='city'?esc(s.edition.name)+' · ':art(room)}<span class="cap gold">Итоги · ${info[room][0]}</span><h1>${room==='mafia'?(s.side==='maf'?'Мафия захватила город':'Город победил'):s.winners.length?s.winners.map(name).join(', '):room==='21'&&s.ps.every(q=>!s.paid[q])?'Победа банка':'Ничья'}</h1>${money()}</div>
  ${room==='21'?`<p>Банк · ${s.bankValue}</p><div class="cards">${cards(s.bank)}</div>`:''}
  ${room==='poker'?`<div class="cards">${cards(s.board)}</div><p>${s.log.filter(x=>x.startsWith('Банк ')).map(esc).join(' · ')}</p>`:''}
+ ${room==='mafia'?'<div class="sheet stack"><b>Хроника</b>'+s.log.filter(x=>/^(Утро|День|Город|Мафия)/.test(x)).map(x=>'<p>'+esc(x)+'</p>').join('')+'</div>':''}
  ${room==='durak'&&s.cheat?'<div class="sheet"><b>Шулерство · прошло / разоблачено игроком</b>'+s.ps.map(q=>'<p>'+name(q)+' · '+(s.fair9?.[q]||[0,0]).join(' / ')+'</p>').join('')+'</div>':''}
- <div class="sheet">${order.map(q=>`<div class="slot">${ava(q)}<b>${name(q)}<br><small>${esc(s.combos?.[q]||(s.splits11?.[q]?'Две руки':s.totals?.[q])||(room==='city'?(s.out.includes(q)?(s.ps.length-s.out.indexOf(q))+'-е место · ':'')+s.ranking.find(x=>x.id===q)?.title:room==='durak'&&q===s.loser?'Дурак':''))}</small></b><span class="gold">${s.stake?(s.paid[q]>(s.fees11?.[q]||s.stake)?'+':'')+fmt(s.paid[q]-(s.fees11?.[q]||s.stake)):s.worth?.[q]!=null?fmt(s.worth[q])+' ₽':s.winners.includes(q)?'★':''}</span></div>${s.splits11?.[q]?'<p>Первая рука · '+s.sideTotals11[q]+'</p><div class="cards mini">'+cards(s.splits11[q])+'</div><p>Вторая рука · '+s.totals[q]+'</p>':''}${s.show?.[q]?'<div class="cards mini">'+cards(s.show[q])+'</div>':''}`).join('')}</div>
+ <div class="sheet">${order.map(q=>`<div class="slot">${ava(q)}<b>${name(q)}<br><small>${esc((room==='mafia'?roleName(s.roles?.[q])+(s.dead.includes(q)?' · выбыл':''):'')||s.combos?.[q]||(s.splits11?.[q]?'Две руки':s.totals?.[q])||(room==='city'?(s.out.includes(q)?(s.ps.length-s.out.indexOf(q))+'-е место · ':'')+s.ranking.find(x=>x.id===q)?.title:room==='durak'&&q===s.loser?'Дурак':''))}</small></b><span class="gold">${s.stake?(s.paid[q]>(s.fees11?.[q]||s.stake)?'+':'')+fmt(s.paid[q]-(s.fees11?.[q]||s.stake)):s.worth?.[q]!=null?fmt(s.worth[q])+' ₽':s.winners.includes(q)?'★':''}</span></div>${s.splits11?.[q]?'<p>Первая рука · '+s.sideTotals11[q]+'</p><div class="cards mini">'+cards(s.splits11[q])+'</div><p>Вторая рука · '+s.totals[q]+'</p>':''}${s.show?.[q]?'<div class="cards mini">'+cards(s.show[q])+'</div>':''}`).join('')}</div>
  ${tour10()}${s.previous?btn('past','Последние карты'):''}${outcomeLinks()}${replayButton}</div>`
 }
 function render(old){
@@ -1270,10 +1282,10 @@ function render(old){
  document.body.style.setProperty('--felt',info[room][2]);
  if(s.phase==='lobby'){mount(lobby());return}
  if(s.phase==='done'){mount(results());return}
- const my=s.actor===s.me;
- const current=my?room==='city'&&s.offer?'Тебе предлагают обмен':room==='city'&&s.auction?'Твоя ставка':'Твой ход':'Ходит '+name(s.actor);
+ const my=room==='mafia'?false:s.actor===s.me;
+ const current=room==='mafia'?mafiaStatus():my?room==='city'&&s.offer?'Тебе предлагают обмен':room==='city'&&s.auction?'Твоя ставка':'Твой ход':'Ходит '+name(s.actor);
  mount(`<div id="play" class="${roll?'rolling':''}">${players()}<div class="status"><b class="clip ${my?'gold':''}" >${current}<span id="clock10" class="clock10"></span></b><div class="row">${s.lastPoker?btn('recent:poker:'+s.lastPoker,'Итоги','soft'):''}${s.previous?btn('past','Было','soft'):''}${s.ps.includes(s.me)?btn('emotes','☺','soft'):''}${btn('log','История','soft')}</div></div>
- ${tour10()}${room==='city'?cityPlay():room==='nard'?nardPlay():cardPlay(old)}
+ ${tour10()}${room==='city'?cityPlay():room==='nard'?nardPlay():room==='mafia'?mafiaPlay():cardPlay(old)}
  ${s.left10!=null?'<div class="timer10" id="bar10"><i></i></div>':''}${room==='city'?'':`<div class="hint clip">${esc(s.log.at(-1))}</div>`}
  ${s.abort.length?`<small>За отмену · ${s.abort.length} из ${s.ps.length}. Голосование в меню •••</small>`:''}</div>`);
  tick10();
@@ -1281,10 +1293,41 @@ function render(old){
  if(!old||old.actor===s.actor)root.querySelector('.players').scrollLeft=seats;
  if(old&&old.phase!==s.phase)window.scrollTo(0,0)
 }
+const roles16={maf:['Мафия','Ночью вместе с напарниками выбираешь жертву. Днём притворяйся мирным. Побеждаешь, когда мафии столько же, сколько остальных.','#c0394f'],doc:['Доктор','Каждую ночь лечишь одного игрока: если мафия выберет его, он выживет. Одного и того же — не две ночи подряд, себя — один раз за игру.','#4fb88a'],com:['Комиссар','Каждую ночь проверяешь одного игрока и узнаёшь, мафия он или нет. Решай, когда раскрыться.','#5b9cf0'],civ:['Мирный','Ночью спишь. Днём ищи мафию по словам и голосам. Город побеждает, когда мафии не осталось.','#d9b26b']}
+const roleName=r=>roles16[r]?.[0]||''
+let show16=false
+function mafiaDeal(n){const m=n<=6?1:n<=9?2:3;return m+' мафи'+(m>1?'и':'я')+', доктор'+(n>=5?', комиссар':'')+', '+(n-m-1-(n>=5?1:0))+' мирных'}
+function mafiaStatus(){
+ if(!s.ps.includes(s.me)||s.dead.includes(s.me))return (s.stage==='night'?'Ночь '+s.night:'День '+s.night)+' · вы зритель'
+ return s.stage==='night'?(s.acted?'Ночь '+s.night+' · ждём утра':'Ночь '+s.night+' · твой ход'):'День '+s.night+' · голосование'
+}
+function mafiaPlay(){
+ const me=s.me,role=s.role,alive=s.ps.filter(q=>!s.dead.includes(q)),out=!role||s.dead.includes(me)
+ const [rn,rd,rc]=roles16[role]||['Зритель','Роли откроются в конце партии.','#888']
+ let card=role&&!show16?`<button class="role16" data-a="role16" style="--rc:#8a7aa0"><small>Твоя роль скрыта от чужих глаз</small><b>Нажми, чтобы посмотреть</b></button>`:`<button class="role16" data-a="role16" style="--rc:${rc}"><small>Твоя роль${role?' · нажми, чтобы скрыть':''}</small><b>${out&&role?'✝ ':''}${rn}</b><p>${esc(rd)}</p>${role==='maf'&&s.team?.length>1?'<small>Напарники · '+s.team.filter(q=>q!==me).map(name).join(', ')+'</small>':''}</button>`
+ if(role==='com'&&s.checks&&Object.keys(s.checks).length)card+='<div class="sheet stack"><b>Проверки</b>'+Object.entries(s.checks).map(([q,bad])=>`<p class="between">${name(q)}<b class="${bad?'minus':'mint'}">${bad?'Мафия':'Не мафия'}</b></p>`).join('')+'</div>'
+ const pick=(kind,label)=>'<div class="targets16">'+alive.map(q=>{const id=kind+':'+q;return s.ops[id]?`<button data-a="!${id}" class="target16">${ava(q)}<b>${name(q)}</b><small>${label}</small></button>`:''}).join('')+'</div>'
+ let body=''
+ if(out)body=`<p class="hint">${role?'Ты выбыл. Не подсказывай живым — роли откроются в конце.':'Ты смотришь партию.'}</p>`
+ else if(s.stage==='night'){
+  const kind={maf:'kill',doc:'heal',com:'check'}[role]
+  if(kind&&!s.acted)body=`<h3>${{kill:'Кого убить этой ночью?',heal:'Кого лечить этой ночью?',check:'Кого проверить?'}[kind]}</h3>`+pick(kind,{kill:'Убить',heal:'Лечить',check:'Проверить'}[kind])
+  else if(kind)body='<p class="hint">Выбор сделан'+(role==='doc'&&s.healed?' · лечишь '+name(s.healed):role==='com'&&s.checked?' · проверяешь '+name(s.checked):'')+'. Ждём остальных.</p>'
+  else body='<div class="night16"><b>Город спит</b><small>Мафия, доктор и комиссар делают ходы. Утром узнаем, что случилось.</small></div>'
+  if(role==='maf'&&s.picks&&Object.keys(s.picks).length)body+='<small>Выбор мафии · '+Object.entries(s.picks).map(([a,b])=>name(a)+' → '+name(b)).join(', ')+'</small>'
+ }else{
+  const votes=q=>Object.entries(s.lynch).filter(([a,b])=>b===q&&!s.dead.includes(a)).map(([a])=>a)
+  body='<h3>Кого казнит город?</h3><small>Обсуждайте в чате группы. Казнят, если у лидера больше голосов, чем «никого» вместе с молчащими.</small><div class="targets16">'+alive.map(q=>{const v=votes(q),mine=s.lynch[me]===q;return `<button data-a="${q===me?'readonly16':'!lynch:'+q}" class="target16 ${mine?'picked':''}" ${q===me?'disabled':''}>${ava(q)}<b>${q===me?'Вы':name(q)}</b><small>${v.length?v.length+' · '+v.map(name).join(', '):'нет голосов'}</small></button>`}).join('')+'</div>'+
+   `<div class="act">${s.lynch[me]==='skip'?'<span class="tag">Ты против казни</span>':op('skip','soft')}</div><small>Проголосовали ${alive.filter(q=>q in s.lynch).length} из ${alive.length}</small>`
+ }
+ const story=s.log.filter(x=>/^(Утро|День)/.test(x)).slice(-2).map(x=>'<p class="news16">'+esc(x)+'</p>').join('')
+ return `<div class="stack mafia16 ${s.stage}">${story}${card}${body}</div>`
+}
 const help={
  durak:'36 карт. Первый ход у младшего козыря. Выбери подсвеченную карту, затем действие. Бей старшей той же масти или козырем. В переводном режиме до первой защиты можно перевести картой того же ранга. Подкидывать можно по достоинствам на столе, максимум шесть пар и в пределах руки защищающегося. После «Беру» ещё можно подкинуть. Сначала добирает атакующий, последним защитник. Когда всё закрыто, каждый атакующий нажимает «Бито», даже если нечего подкинуть. После новой карты подтверждение повторяется. Нажми «Было», чтобы увидеть предыдущие пары. При включённом шулерстве можно подтвердить неверную защиту. Нажми «Проверить» до ухода в отбой. Если защита неверна, защитник заберёт стол. Ошибочная проверка без штрафа. При ничьей взносы возвращаются.',
  poker:'Безлимитный холдем. Две закрытые карты, пять общих. Лучшая пятёрка из семи получает банк. Взнос равен стеку на одну раздачу. Повышение задаётся до общей ставки на текущей улице. Фишки, не вошедшие в банк, возвращаются. Ⓓ — дилер. Под именем показаны остаток и ставка на улице. При нескольких олл-инах побочные банки рассчитываются отдельно.',
  '21':'Игра против банка. На руках две карты из колоды 36. Валет — 2, дама — 3, король — 4, туз — 11. Два туза сильнее обычного 21. Банк берёт до 17. Перебор проигрывает, равенство возвращает ставку, победа даёт чистый выигрыш в размере ставки.',
+ mafia:'От 4 до 10 игроков. Роли раздаются тайно: мафия, доктор, комиссар (с 5 игроков) и мирные. Ночью роли делают ходы в приложении: мафия выбирает жертву, доктор лечит, комиссар проверяет. Утром бот пишет в чат, что случилось, роль погибшего открывается. Днём все обсуждают в чате группы и голосуют здесь. Казнят того, у кого больше голосов, чем «никого не казнить» вместе с молчащими. Город побеждает, если мафии не осталось. Мафия — если её столько же, сколько остальных.',
  nard:'Короткие нарды. Первый ход по двум разным костям. Нажми свою шашку, затем подсвеченный пункт. Движение от 24 к 1. Одиночная шашка соперника попадает на бар. Сначала верни шашки с бара. Дубль даёт четыре движения. Нужно использовать максимум костей, при выборе одной — старшую. Когда все в доме, выбери шашку и «Вывести». Подтверди ход кнопкой.',
  city:'Стартовый капитал 1 500 ₽. За круг +150 ₽. Бросай кубики, покупай участки или отправляй на аукцион. Собери район одного цвета и строй равномерно, максимум четыре дома и отель. В банке 32 дома и 12 отелей. Залог даёт 50% стоимости, выкуп — 55%. Сделки по одному участку с каждой стороны с возможной доплатой. Три дубля подряд ведут в изолятор. Для выхода нужен дубль, 50 ₽ или пропуск. После трёх попыток плата обязательна. Золотая рамка отмечает текущую клетку, красная точка предупреждает об аренде от 200 ₽ на чужой земле. Нажми на город, чтобы увидеть улицу крупнее. Побеждает последний платёжеспособный игрок. По единогласному решению активных игроков можно подвести итог по деньгам и стоимости владений. Любой ход сбрасывает голоса за подсчёт. Дневное звание меняется у первого банкрота или обладателя единственного наименьшего капитала при досрочном подсчёте.'
 };
@@ -1304,6 +1347,7 @@ function click(id){
  if(k==='news11')return modal('P28 · 11.3','<p>Полёт, Кирка, Слоты и Плинко доступны по команде /casino. Фишки казино отдельные.</p><p>Теперь банковский кредит и один заём у игрока могут действовать одновременно.</p>'+keys13('view','Открыть казино','primary'))
  if(k==='cfg')return send('config10',{field:v,n:+id.split(':')[2]})
  if(k==='readonly')return tell('Меняет ведущий')
+ if(k==='role16'){show16=!show16;render();return}
  if(k==='series10')return modal('Турнир · сумма фишек',s.ps.map(q=>'<p>'+name(q)+' · '+fmt(s.scores10?.[q]||0)+'</p>').join('')+(s.hands10||[]).map((a,i)=>'<div class="sheet">Раздача '+(i+1)+' · '+a.winners.map(name).join(', ')+'<p>'+esc(a.why)+'</p>'+cards(a.board||[])+'</div>').join(''))
  if(k==='board10'){savePref('board10',v);look();dialog.close();return}
  if(k==='close')return dialog.close();
@@ -1336,6 +1380,7 @@ function click(id){
  if(o==='cancel'&&!s.abort.includes(s.me))return modal('Отменить партию?', '<p>Все участники должны согласиться. Взносы вернутся на игровые счета. Через 24 часа без ходов закрыть стол сможет любой участник.</p>'+btn('sure:cancel','Голосовать за отмену','warn')+btn('close','Назад'));
  if(o==='raise'||o==='bid')return amount(o);
  if(o==='double'||o==='split')return modal(s.ops[o]+'?', '<p>Дополнительная ставка '+fmt(s.stake)+' жетонов. '+(o==='double'?'Одна карта, затем автоматическая остановка.':'Две независимые руки по одной ставке. На разделённой руке 21 оплачивается как обычная победа.')+'</p>'+btn('sure:'+o,'Подтвердить','primary')+btn('close','Назад'))
+ if(/^(kill|heal|check):/.test(o)){const q=o.split(':')[1];return modal({kill:'Убить',heal:'Лечить',check:'Проверить'}[o.split(':')[0]]+' · '+namePlain(q)+'?','<p>Выбор нельзя изменить до утра.</p>'+btn('sure:'+o,'Подтвердить','primary')+btn('close','Назад'))}
  if(['broke','all','vote','cancel','expire','fold'].includes(o)||o.startsWith('kick:'))return modal('Подтвердить?',btn('sure:'+o,s.ops[o],'primary')+btn('close','Назад'));
  send(o)
  }}
@@ -1645,7 +1690,7 @@ function showBook(){
 }
 function notify7(b){
  const off=b.quiet||[]
- return '<div class="stack"><h3>Итоги в чат группы</h3><small>Бот публикует результаты завершённых партий в группе. Настройка общая для всей группы.</small>'+['uno','durak','poker','21','nard','city','sport'].map(k=>{const t=k==='sport'?'Футбол':info[k][0];const on=!off.includes(k);return `<button type="button" class="toggle" role="switch" aria-checked="${on}" data-a="quiet7:${k}"><span><b>${esc(t)}</b><small>${k==='sport'?'Выигравшие купоны и итоги недели':'Итоги после каждой партии'}</small></span><i>${on?'Вкл':'Выкл'}</i></button>`}).join('')+'</div>'
+ return '<div class="stack"><h3>Итоги в чат группы</h3><small>Бот публикует результаты завершённых партий в группе. Настройка общая для всей группы.</small>'+['uno','durak','poker','21','nard','city','mafia','sport'].map(k=>{const t=k==='sport'?'Футбол':info[k][0];const on=!off.includes(k);return `<button type="button" class="toggle" role="switch" aria-checked="${on}" data-a="quiet7:${k}"><span><b>${esc(t)}</b><small>${k==='sport'?'Выигравшие купоны и итоги недели':'Итоги после каждой партии'}</small></span><i>${on?'Вкл':'Выкл'}</i></button>`}).join('')+'</div>'
 }
 async function confirmBook(op,data){
  const b=dialog.querySelector('[data-a^="confirm7:"]');if(!b||b.disabled)return;b.disabled=true;
@@ -1773,7 +1818,7 @@ document.addEventListener('click',e=>{if(performance.now()<skipTap)return;const 
  if(!noise9)fx9();try{tg?.HapticFeedback?.selectionChanged?.()}catch{}click(b.dataset.a)});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){silence();drop();stopReplay();if(!busy){serial++;watch?.abort()}}else{listen();if(!busy){watch=null;poll()}}});
 tg?.BackButton?.onClick(()=>dialog.open?dialog.close():openTable('home'));
-const start=tg?.initDataUnsafe?.start_param||'',suffix=start.match(/_p28_(home|uno|durak|poker|nard|city|21|sport|sportlive|casino|bank|missions|shop|rich|card|transactions|exchange|profile|settings|achievements)$/);
+const start=tg?.initDataUnsafe?.start_param||'',suffix=start.match(/_p28_(home|uno|durak|poker|nard|mafia|city|21|sport|sportlive|casino|bank|missions|shop|rich|card|transactions|exchange|profile|settings|achievements)$/);
 tg?.ready();tg?.expand();
 arrival11=new URLSearchParams(location.search).get('open')||(location.pathname!=='/club'?suffix?.[1]:null)
 openTable(location.pathname==='/club'||arrival11==='casino'||Object.hasOwn(menu11,arrival11)||['settings','profile','achievements'].includes(arrival11)?'home':suffix?suffix[1]:start?'uno':'home');

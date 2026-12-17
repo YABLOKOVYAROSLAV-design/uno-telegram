@@ -9,7 +9,7 @@ WEEK=604800
 FREE=-1
 SEED=100000
 UNITS={'poker':'Фишки','durak':'Козыри','21':'Жетоны'}
-LABELS={'uno':'Уно','durak':'Дурак','poker':'Покер','21':'21','nard':'Нарды','city':'Кварталы'}
+LABELS={'uno':'Уно','durak':'Дурак','poker':'Покер','21':'21','nard':'Нарды','city':'Кварталы','mafia':'Мафия'}
 TIERS=[(0,'Silver'),(100000,'Gold'),(500000,'Platinum'),(1000000,'Black'),(5000000,'Imperial'),(10000000,'Legend')]
 # Category, name, price, two palette colours. Cosmetics never change outcomes.
 ITEMS={}
@@ -81,8 +81,8 @@ def finish(db,c,names,players,winners,g,rev,changes=None):
             assets(db,c,u,g,n)
             log(db,c,u,t,'game',n,0,LABELS[g]+' · итог '+format(n,'+d'))
         if not rivals:continue
-        if win and len(winners)<len(players) and g in ('uno','nard','city'):
-            award(db,c,u,d+g,t,{'uno':1000,'nard':1500,'city':3000}[g],'Победа · '+LABELS[g])
+        if win and len(winners)<len(players) and g in ('uno','nard','city','mafia'):
+            award(db,c,u,d+g,t,{'uno':1000,'nard':1500,'city':3000,'mafia':1500}[g],'Победа · '+LABELS[g])
         if first(db,"SELECT count(distinct g) FROM b11_games WHERE c=? AND u=? AND d=? AND rivals<>''",c,u,d)>=3:
             award(db,c,u,d+'mix',t,1000,'Три игры за день')
         if win and first(db,"SELECT count(distinct d) FROM b11_games WHERE c=? AND u=? AND g=? AND win=1 AND rivals<>''",c,u,g)>=5:
