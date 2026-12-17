@@ -25,6 +25,15 @@ class Feed:
         self.rows = {r['id']: r for r in rows}
 
     def __call__(self, path, **params):
+        if path == '/events':
+            if 'tag_slug' in params:
+                return []
+            rows = sorted(self.rows.values(), key=lambda r: -r['volume24hr'])[params.get('offset', 0):][:params.get('limit', 100)]
+            events = {}
+            for r in rows:
+                e = events.setdefault(r['events'][0]['id'], dict(id=r['events'][0]['id'], title=r.get('etitle', ''), tags=r.get('tags', []), markets=[]))
+                e['markets'].append(r)
+            return list(events.values())
         if path == '/markets' and 'slug' in params:
             return [r for r in self.rows.values() if r['slug'] == params['slug']]
         if path == '/markets':
@@ -44,6 +53,10 @@ class Markets(TestCase):
                 bank.ensure(db, -1, u, 'P' + u)
                 db.execute('UPDATE b11_user SET safe=100000 WHERE u=?', (u,))
 
+    @staticmethod
+    def tr(texts):
+        return ['RU ' + x for x in texts]
+
     def safe(self, u):
         with closing(self.connect()) as db:
             return bank.first(db, 'SELECT safe FROM b11_user WHERE c=-1 AND u=?', u)
@@ -56,11 +69,11 @@ class Markets(TestCase):
         with closing(self.connect()) as db:
             return [t for t, in db.execute("SELECT text FROM club_messages WHERE game='markets'")]
 
-    def test_top_twenty_two_per_event(self):
+    def test_top_two_per_event(self):
         rows = [gamma(i, vol=1000 - i, event='big' if i < 5 else None) for i in range(30)] + [gamma(99, yes=0.995, vol=5000)]
-        markets.refresh(self.connect, Feed(rows))
+        markets.refresh(self.connect, tr=self.tr, get=Feed(rows))
         top = self.view()['top']
-        self.assertEqual(len(top), 20)
+        self.assertEqual(len(top), 27)  # 30 markets, three extra from the big event dropped
         self.assertEqual([x['id'] for x in top[:3]], ['0', '1', '5'])  # two from the big event, the near-certain one skipped
         self.assertEqual(top[0]['outcomes'], ['Да', 'Нет'])
         self.assertEqual(top[0]['odds'][0], markets.odds(0.6))
@@ -70,7 +83,7 @@ class Markets(TestCase):
 
     def test_poly_bet_and_settle(self):
         feed = Feed([gamma(0, yes=0.5)])
-        markets.refresh(self.connect, feed)
+        markets.refresh(self.connect, feed, tr=self.tr)
         k = self.bet(feed, odds=markets.odds(0.5))
         self.assertEqual(k, 1.9)
         self.assertEqual(self.safe('2'), 99000)
@@ -81,27 +94,27 @@ class Markets(TestCase):
             self.bet(feed, odds=1.9, nonce='bbbbbbbbbbbb')
         self.assertEqual(e.exception.extra['odds'], markets.odds(0.6))
         feed.rows['0'] = gamma(0, yes=1, closed=True, uma='resolved')
-        markets.refresh(self.connect, feed)
+        markets.refresh(self.connect, feed, tr=self.tr)
         self.assertEqual(self.safe('2'), 99000 + 1900)
         self.assertEqual(self.view('2')['mine'][0]['pay'], 1900)
         self.assertIn('+900 ₽', self.messages()[0])
 
     def test_poly_void_refunds(self):
         feed = Feed([gamma(0, yes=0.5)])
-        markets.refresh(self.connect, feed)
+        markets.refresh(self.connect, feed, tr=self.tr)
         self.bet(feed, side=1, odds=1.9)
         feed.rows['0'] = gamma(0, yes=0.5, closed=True, uma='resolved')
-        markets.refresh(self.connect, feed)
+        markets.refresh(self.connect, feed, tr=self.tr)
         self.assertEqual(self.safe('2'), 100000)
 
     def test_unknown_market_rejected(self):
-        feed = Feed([gamma(i, vol=100 - i) for i in range(25)])
-        markets.refresh(self.connect, feed)
+        feed = Feed([gamma(i, vol=1000 - i) for i in range(105)])
+        markets.refresh(self.connect, feed, tr=self.tr)
         with self.assertRaises(markets.Reject):
-            self.bet(feed, mid='24', odds=0)  # not in the top and not pinned
-        self.assertIn('Добавлено', markets.pin(self.connect, -1, '9', 'https://polymarket.com/event/x/q-24', 'Свой заголовок', feed))
+            self.bet(feed, mid='104', odds=0)  # not in the top and not pinned
+        self.assertIn('Добавлено', markets.pin(self.connect, -1, '9', 'https://polymarket.com/event/x/q-104', 'Свой заголовок', feed))
         self.assertEqual(self.view()['pinned'][0]['title'], 'Свой заголовок')
-        self.assertTrue(self.bet(feed, mid='24', odds=0))
+        self.assertTrue(self.bet(feed, mid='104', odds=0))
 
     def test_group_market(self):
         mid = markets.act(self.connect, -1, '1', 'P1', dict(op='create', q='Гоша опоздает?', options=['Да', 'Нет'], hours=1))['ok']
@@ -156,6 +169,49 @@ class Markets(TestCase):
         markets.act(self.connect, -1, '1', 'P1', dict(op='void', id=mid))
         self.assertEqual(self.safe('2'), 100000)
         self.assertEqual(self.view()['own'][0]['status'], 'void')
+
+    def test_topics_and_translation(self):
+        rows = [gamma(i, vol=10000 - i) for i in range(160)]
+        for r in rows[:120]:
+            r['tags'] = [dict(slug=('nba', 'economy', 'politics')[int(r['id']) // 40])]
+        rows += [gamma(100, vol=1, event='kr'), gamma(101, vol=2, event='ec')]
+        rows[-2]['question'] = 'Will Putin meet Zelensky in 2027?'
+        rows[-1]['question'] = 'Will Bitcoin hit $200k?'
+        rows[0]['oneDayPriceChange'] = 0.07
+        markets.refresh(self.connect, tr=self.tr, get=Feed(rows))
+        top = self.view()['top']
+        cats = [x['cat'] for x in top]
+        self.assertEqual(cats.count('sport'), markets.PER_CAT)   # 40 NBA markets lead by volume, capped at 30
+        self.assertIn('ru', cats)
+        self.assertIn('economy', cats)
+        self.assertEqual(len(top), markets.TOP)
+        x = next(x for x in top if x['id'] == '100')
+        self.assertEqual(x['ru'], 'RU Will Putin meet Zelensky in 2027?')
+        self.assertEqual(next(x for x in top if x['id'] == '0')['move'], 0.07)
+        self.assertEqual(self.view()['cats']['ru'], 'Россия')
+
+    def test_translate_backoff(self):
+        markets.refresh(self.connect, tr=self.tr, get=Feed([gamma(i) for i in range(5)]))
+        with closing(self.connect()) as db, db:
+            db.execute('UPDATE pm_poly SET q_ru=NULL')
+        calls = []
+        def boom(texts):
+            calls.append(len(texts)); raise OSError('429')
+        try:
+            markets.translate_new(self.connect, boom)
+            markets.translate_new(self.connect, boom)
+            self.assertEqual(len(calls), 1)  # paused after the first refusal
+            with closing(self.connect()) as db:
+                self.assertFalse(db.execute('SELECT count(*) FROM pm_poly WHERE q_ru IS NOT NULL').fetchone()[0])
+        finally:
+            markets._pause[0] = 0
+
+    def test_classify(self):
+        self.assertEqual(markets.classify('Will Russia and Ukraine sign a ceasefire?', []), 'ru')
+        self.assertEqual(markets.classify('Lakers vs. Celtics', []), 'sport')
+        self.assertEqual(markets.classify('Fed decision in March?', ['economy']), 'economy')
+        self.assertEqual(markets.classify('Who will win the 2028 presidential election?', []), 'politics')
+        self.assertEqual(markets.classify('Will GTA VI release in 2026?', ['pop-culture']), 'fun')
 
     def test_slug(self):
         self.assertEqual(markets.slug_of('https://polymarket.com/event/fed-cut/fed-cut-march'), ('market', 'fed-cut-march'))

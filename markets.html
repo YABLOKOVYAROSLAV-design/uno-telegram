@@ -46,7 +46,7 @@ tg?.ready?.();tg?.expand?.()
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const money=n=>Math.round(n).toLocaleString('ru-RU')+' ₽',pct=p=>Math.round(p*100)+'%'
 const usd=n=>n>=1e6?'$'+(n/1e6).toFixed(1)+'M':n>=1e3?'$'+Math.round(n/1e3)+'K':'$'+n
-let d=null,tab=0,busy=false,timer,bet=null,draft={q:'',options:['Да','Нет'],hours:24}
+let d=null,tab=0,cat='all',sort='vol',shown=20,busy=false,timer,bet=null,draft={q:'',options:['Да','Нет'],hours:24}
 const nonce=()=>Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
 function say(t){const n=$('note');n.textContent=t;n.hidden=false;clearTimeout(say.t);say.t=setTimeout(()=>n.hidden=true,2600)}
 async function api(body){
@@ -68,9 +68,9 @@ function spark(h){
 function poly(m){
  const two=m.outcomes.length===2,closed=m.status!=='open'
  const outs=m.outcomes.map((o,i)=>{const k=m.odds[i];return `<button class="out ${two?(i?'no':'yes'):''} ${m.result===i?'win':''}" data-a="pbet:${m.id}:${i}" ${k?'':'disabled'}><span>${esc(o)} · ${pct(m.prices[i])}</span><b>${k?'×'+k.toFixed(2):'—'}</b></button>`}).join('')
- return `<article><div class="q">${m.image?`<img src="${esc(m.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<div><b>${esc(m.title||m.q)}</b>${m.title?`<br><small>${esc(m.q)}</small>`:''}</div></div>
+ return `<article><div class="q">${m.image?`<img src="${esc(m.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<div><b>${esc(m.title||m.ru||m.q)}</b>${m.title||m.ru?`<br><small>${esc(m.q)}</small>`:''}</div></div>
  ${two?`<div class="bar"><i style="width:${pct(m.prices[0])}"></i></div>`:''}<div class="outs ${two?'':'many'}">${outs}</div>${spark(m.history)}
- <div class="meta"><small>${m.top?'Топ-'+m.top+' Polymarket':'Закреплено в группе'}</small><small>Объём 24ч · ${usd(m.vol)}</small>${m.ends?`<small>До ${date(m.ends)}</small>`:''}${closed?'<span class="pill">Ждём итога</span>':''}</div></article>`
+ <div class="meta"><small>${d.cats[m.cat]||''} · ${m.top?'№'+m.top+' по объёму':'закреплено в группе'}</small>${Math.abs(m.move)>=0.01?`<small class="${m.move>0?'plus':'minus'}">${m.move>0?'▲':'▼'} ${Math.round(Math.abs(m.move)*100)} п.п. за сутки</small>`:''}<small>Объём 24ч · ${usd(m.vol)}</small>${m.ends?`<small>До ${date(m.ends)}</small>`:''}${closed?'<span class="pill">Ждём итога</span>':''}</div></article>`
 }
 function own(m){
  const now=Date.now()/1000,total=m.pool.reduce((a,b)=>a+b,0),open=m.status==='open',taking=open&&m.ends>now,mine=m.author===d.me,voting=open&&!taking&&m.vote
@@ -97,7 +97,14 @@ function render(){
  let h=''
  if(tab===0){
   if(d.pinned.length)h+='<h2>Закреплено в группе</h2>'+d.pinned.map(poly).join('')
-  h+='<h2>Топ-20 Polymarket</h2>'+(d.top.length?d.top.map(poly).join(''):'<p class="blank">Рынки загружаются. Загляни через пару минут.</p>')
+  const now=Date.now()/1000
+  let list=d.top.filter(m=>cat==='all'||m.cat===cat)
+  if(sort==='move')list=list.slice().sort((a,b)=>Math.abs(b.move)-Math.abs(a.move))
+  if(sort==='soon')list=list.filter(m=>m.ends>now).sort((a,b)=>a.ends-b.ends)
+  const count=k=>d.top.filter(m=>k==='all'||m.cat===k).length
+  h+='<h2>Polymarket · '+d.top.length+' рынков</h2><div class="chips">'+[['all','Все'],...Object.entries(d.cats)].filter(([k])=>count(k)).map(([k,n])=>`<button class="${cat===k?'on':''}" data-a="cat:${k}">${n} · ${count(k)}</button>`).join('')+'</div>'
+  h+='<div class="chips" style="margin:8px 0 4px">'+[['vol','Популярные'],['move','Движение за сутки'],['soon','Скоро итог']].map(([k,n])=>`<button class="${sort===k?'on':''}" data-a="sort:${k}">${n}</button>`).join('')+'</div>'
+  h+=d.top.length?list.slice(0,shown).map(poly).join('')+(list.length>shown?`<button data-a="more" style="width:100%">Показать ещё · ${list.length-shown}</button>`:''):'<p class="blank">Рынки загружаются. Загляни через пару минут.</p>'
   h+='<small>Коэффициент = 1 / вероятность Polymarket за вычетом 5%. Ставка фиксируется по коэффициенту на момент подтверждения, расчёт — когда Polymarket объявит итог.</small>'
  }else if(tab===1){
   h='<button class="primary" data-a="new">＋ Новый рынок</button>'+(d.own.length?d.own.map(own).join(''):'<p class="blank">Рынков пока нет. Задай вопрос группе — например, «Гоша опоздает в пятницу?»</p>')
@@ -153,9 +160,12 @@ document.addEventListener('click',e=>{
  if(op==='back')return location.replace('/club'+launchHash)
  if(op==='x')return sheet.close()
  if(op==='tab'){tab=+x;render();window.scrollTo(0,0);return}
- if(op==='rules')return (sheet.innerHTML=`<div class="between"><h2>Как это работает</h2><button data-a="x">✕</button></div><p>Только игровые рубли клуба, без реальных денег и вывода.</p><p><b>Топ Polymarket.</b> 20 самых торгуемых рынков Polymarket обновляются сами. Вероятность берётся с Polymarket, коэффициент = 1 / вероятность минус 5%. Ставка фиксируется на момент подтверждения. Когда Polymarket объявляет итог, выплата приходит в сейф. Если рынок отменён или решён 50/50 — возврат.</p><p><b>Рынки группы.</b> Любой задаёт вопрос и варианты. Ставки идут в общий банк, угадавшие делят его пропорционально ставкам. Итог объявляет автор. Если автор тоже поставил, итог решает голосование: 3 голоса за вариант решают сразу, иначе через сутки побеждает лидер, а при ничьей ставки возвращаются. Админ может объявить итог или отменить рынок.</p><p>Админ добавляет рынки Polymarket командой /admin market &lt;ссылка&gt;.</p>`,sheet.showModal())
+ if(op==='cat'){cat=x;shown=20;render();return}
+ if(op==='sort'){sort=x;shown=20;render();return}
+ if(op==='more'){shown+=20;render();return}
+ if(op==='rules')return (sheet.innerHTML=`<div class="between"><h2>Как это работает</h2><button data-a="x">✕</button></div><p>Только игровые рубли клуба, без реальных денег и вывода.</p><p><b>Polymarket.</b> До 100 самых торгуемых рынков Polymarket по темам: Россия, спорт, политика, экономика и всё интересное. Обновляются сами раз в 3 минуты, вопросы переводятся на русский автоматически, оригинал — мелким шрифтом. Вероятность берётся с Polymarket, коэффициент = 1 / вероятность минус 5%. Ставка фиксируется на момент подтверждения. Когда Polymarket объявляет итог, выплата приходит в сейф. Если рынок отменён или решён 50/50 — возврат.</p><p><b>Рынки группы.</b> Любой задаёт вопрос и варианты. Ставки идут в общий банк, угадавшие делят его пропорционально ставкам. Итог объявляет автор. Если автор тоже поставил, итог решает голосование: 3 голоса за вариант решают сразу, иначе через сутки побеждает лидер, а при ничьей ставки возвращаются. Админ может объявить итог или отменить рынок.</p><p>Админ добавляет рынки Polymarket командой /admin market &lt;ссылка&gt;.</p>`,sheet.showModal())
  if(op==='pbet'){const m=[...d.pinned,...d.top].find(m=>m.id===x);if(!m)return;const i=+y
-  bet={kind:'poly',id:x,side:i,q:m.title||m.q,label:m.outcomes[i],odds:m.odds[i],stake:bet?.stake||1000,nonce:nonce()};return betSheet()}
+  bet={kind:'poly',id:x,side:i,q:m.title||m.ru||m.q,label:m.outcomes[i],odds:m.odds[i],stake:bet?.stake||1000,nonce:nonce()};return betSheet()}
  if(op==='obet'){const m=d.own.find(m=>m.id===+x),i=+y,total=m.pool.reduce((a,b)=>a+b,0)
   bet={kind:'own',id:m.id,side:i,q:m.q,label:m.options[i],pool:m.pool[i],total,stake:bet?.stake||1000,nonce:nonce()};return betSheet()}
  if(op==='sum'){bet.stake=+x;bet.note='';return betSheet()}
