@@ -1,5 +1,5 @@
 from datetime import date, timedelta
-import club,sport,bank,admin
+import club,sport,bank,admin,markets
 import hashlib
 import gzip
 from functools import lru_cache
@@ -192,6 +192,7 @@ def setup():
     with closing(connect()) as db, db:
         club.schema(db)
         sport.schema(db)
+        markets.schema(db)
         bank.schema(db)
         casino.schema(db)
         db.executescript("""
@@ -241,7 +242,7 @@ def auth(raw):
     photo = user.get("photo_url", "")
     if not isinstance(photo, str) or not photo.startswith("https://") or len(photo) > 4000:
         photo = ""
-    return re.sub(r"(?:_film_[0-9]+|_p28_(?:home|city|durak|poker|nard|mafia|21|casino|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements|uno|sport|sportlive))$","",pairs["start_param"]), str(user["id"]), user["first_name"], photo
+    return re.sub(r"(?:_film_[0-9]+|_p28_(?:home|city|durak|poker|nard|mafia|21|casino|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements|uno|sport|sportlive|markets))$","",pairs["start_param"]), str(user["id"]), user["first_name"], photo
 
 
 def metrics(s,p,a,penalty,before,victim):
@@ -972,12 +973,15 @@ async def index(request):
     return send_page(request,HTML)
 
 SPORT=Path(__file__).with_name("sport.html").read_bytes()
+MARKETS=Path(__file__).with_name("markets.html").read_bytes()
 async def portal(request):
     if request.path=="/sport" or (request.path=="/" and request.query.get("tgWebAppStartParam","").endswith(("_p28_sport","_p28_sportlive"))):
         return send_page(request,SPORT)
+    if request.path=="/markets" or (request.path=="/" and request.query.get("tgWebAppStartParam","").endswith("_p28_markets")):
+        return send_page(request,MARKETS)
     # Direct group and replay links can skip loading the club UI.
     query=request.query.get("tgWebAppStartParam","")
-    direct=request.path=="/" and re.fullmatch(r"[a-zA-Z0-9_-]+",query) and not re.search(r"_p28_(home|city|durak|poker|nard|mafia|21|casino|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements)$",query)
+    direct=request.path=="/" and re.fullmatch(r"[a-zA-Z0-9_-]+",query) and not re.search(r"_p28_(home|city|durak|poker|nard|mafia|21|casino|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements|markets)$",query)
     return send_page(request,HTML if direct else CLUB)
 
 notices={}
@@ -1012,7 +1016,7 @@ async def clubpost(request):
             if not notices[room]:notices.pop(room,None)
 
 def club_link(username,key,k,text):
-    return {'text':text,'reply_markup':{'inline_keyboard':[[{'text':'Открыть клуб' if k=='home' else 'Открыть футбол' if k.startswith('sport') else 'За стол','url':f'https://t.me/{username}?startapp={key}_p28_{k}'}]]}}
+    return {'text':text,'reply_markup':{'inline_keyboard':[[{'text':'Открыть клуб' if k=='home' else 'Открыть футбол' if k.startswith('sport') else 'Открыть прогнозы' if k=='markets' else 'За стол','url':f'https://t.me/{username}?startapp={key}_p28_{k}'}]]}}
 
 def report10(db,username,chat,key,k,text):
     m=re.match(r"^\[P28:(\d+)\]",text) if k=='sport' else None
@@ -1330,6 +1334,8 @@ def app():
     service.router.add_get("/arena",index)
     service.router.add_get("/club",portal)
     service.router.add_get("/sport",portal)
+    service.router.add_get("/markets",portal)
+    markets.install(service,connect,auth)
     sport.install(service,connect,auth)
     service.router.add_post("/bank-api",bankpost)
     service.router.add_post("/table",clubpost)
@@ -1357,7 +1363,7 @@ COMMANDS11={
 'score':'Таблица Уно','today':'Уно сегодня','yesterday':'Уно вчера','ranks':'Звания в Уно','me':'Рекорды Уно','versus':'Ответь на сообщение соперника',
 'sport':'Футбол','live':'Матчи в эфире','matches':'Расписание','balance':'Счета спорта','bets':'Мои купоны рейтинга','sportme':'Мой спортивный профиль',
 'sporttop':'Прибыль за неделю','sportall':'Прибыль за всё время','sporthistory':'Архив рейтинга','sportstatus':'Состояние SStats',
-'start':'Меню группы','monopoly':'Кварталы','nardy':'Нарды'}
+'markets':'Прогнозы · Polymarket и свои рынки','start':'Меню группы','monopoly':'Кварталы','nardy':'Нарды'}
 def register11():
     try:telegram('setMyCommands',dict(commands=[dict(command=k,description=v) for k,v in COMMANDS11.items()],scope=dict(type='all_group_chats')))
     except Exception:print('P28: group menu not updated',flush=True)
@@ -1425,7 +1431,7 @@ def poll():
                     telegram("answerCallbackQuery", {"callback_query_id":cb["id"],"text":answer,"show_alert":True})
                     continue
                 m=u.get("message",{})
-                match=re.match(r"^/(admin|casino|bank|card|shop|rich|transactions|missions|exchange|wallet|achievements|settings|profile|help|week|month|online|games|top|uno|score|club|durak|21|poker|nard|mafia|nardy|city|cityranks|monopoly|start|today|yesterday|me|versus|eveningcard|ranks|sport|live|matches|balance|bets|sporttop|sportme|sporthistory|sportall|sportstatus)(?:@(\w+))?(?:\s|$)",m.get("text",""),re.I)
+                match=re.match(r"^/(admin|casino|bank|card|shop|rich|transactions|missions|exchange|wallet|achievements|settings|profile|help|week|month|online|games|top|uno|score|club|durak|21|poker|nard|mafia|nardy|city|cityranks|monopoly|start|today|yesterday|me|versus|eveningcard|ranks|sport|live|matches|balance|bets|sporttop|sportme|sporthistory|sportall|sportstatus|markets)(?:@(\w+))?(?:\s|$)",m.get("text",""),re.I)
                 if match and (not match[2] or match[2].lower()==username.lower()):
                     chat=m["chat"]["id"]
                     msg={"chat_id":chat}
@@ -1446,6 +1452,8 @@ def poll():
                             k={"club":"home","start":"home","monopoly":"city","nardy":"nard"}.get(cmd,cmd)
                             if cmd in ROUTES11 or cmd in ('week','month','top','games','online','help'):
                                 msg.update(extra11(db,chat,key,cmd,username))
+                            elif cmd=="markets":
+                                msg.update(club_link(username,key,"markets",markets.command(db,chat)))
                             elif cmd in sport.COMMANDS:
                                 msg.update(club_link(username,key,"sportlive" if cmd=="live" else "sport",sport.command(db,chat,str(m["from"]["id"]),m["from"]["first_name"],cmd)))
                             elif k in club.GAMES or k=="home":
@@ -1490,5 +1498,6 @@ if __name__=="__main__":
     print("P28 CLUB 11.3 | SQLite",DB,"| Volume",os.getenv("RAILWAY_VOLUME_MOUNT_PATH","not detected"),flush=True)
     threading.Thread(target=bank.rate_worker,args=(connect,),daemon=True).start()
     threading.Thread(target=backups,daemon=True).start()
+    threading.Thread(target=markets.worker,args=(connect,),daemon=True).start()
     threading.Thread(target=poll,daemon=True).start()
     web.run_app(app(),host="0.0.0.0",port=int(os.environ.get("PORT","8080")),access_log=None)
