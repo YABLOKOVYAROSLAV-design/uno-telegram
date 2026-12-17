@@ -9,6 +9,7 @@ Two kinds of markets:
 
 Money moves only through the bank ledger (safe), like football and the casino.
 """
+import gzip
 import json
 import os
 import re
@@ -113,9 +114,13 @@ def admins():
 
 def fetch(path, **params):
     url = API + path + ('?' + urlencode(params) if params else '')
-    req = Request(url, headers={'User-Agent': 'p28-club/1.0', 'Accept': 'application/json'})
-    with urlopen(req, timeout=12) as r:
-        return json.load(r)
+    # Gamma serves /events pages above 50 items gzip-only (406 without this header).
+    req = Request(url, headers={'User-Agent': 'p28-club/1.0', 'Accept': 'application/json', 'Accept-Encoding': 'gzip'})
+    with urlopen(req, timeout=20) as r:
+        data = r.read()
+        if r.headers.get('Content-Encoding') == 'gzip' or data[:2] == b'\x1f\x8b':
+            data = gzip.decompress(data)
+    return json.loads(data)
 
 
 def _list(v):
@@ -148,13 +153,16 @@ def parse(m, event=None):
     event = event or (m.get('events') or [{}])[0] or {}
     tags = [str(x.get('slug') or x.get('label') or '') for x in event.get('tags') or [] if isinstance(x, dict)]
     etitle = str(event.get('title') or '')[:200]
+    question = str(m['question'])
+    if etitle and re.match(r'will the (match|game|fight) ', question, re.I):
+        question = etitle + ' — ' + question  # "Will the match end in a draw?" needs the match
     try:
         move = float(m.get('oneDayPriceChange') or 0)
     except (TypeError, ValueError):
         move = 0.0
-    return dict(id=str(m['id']), slug=str(m.get('slug') or ''), event=str(event.get('id') or m.get('slug') or m['id']),
-                cat=classify(str(m['question']) + ' ' + etitle, tags), move=move, etitle=etitle,
-                q=str(m['question'])[:300], outcomes=outcomes, prices=prices, ends=_time(m.get('endDate')),
+    return dict(id=str(m['id']), slug=str(m.get('slug') or ''), event=str(event.get('id') or m.get('slug') or m['id']), tags=tags,
+                cat=classify(question + ' ' + etitle, tags), move=move, etitle=etitle,
+                q=question[:300], outcomes=outcomes, prices=prices, ends=_time(m.get('endDate')),
                 vol=float(m.get('volume24hr') or 0), image=str(m.get('icon') or m.get('image') or '')[:500],
                 closed=bool(m.get('closed')) or m.get('acceptingOrders') is False,
                 resolved=bool(m.get('closed')) and (str(m.get('umaResolutionStatus') or '') == 'resolved' or max(prices) >= 0.98))
@@ -183,20 +191,49 @@ def store(db, x, now, top=None):
                 x['vol'], x['image'], status, result, top, int(now), int(x['closed']), json.dumps(history), x['cat'], x['move'], x['etitle']))
 
 
+# Tags that say nothing about which series a market belongs to.
+GENERIC = {'sports', 'games', 'soccer', 'basketball', 'politics', 'world', 'geopolitics', 'economy', 'finance', 'macro', 'pop-culture',
+           'crypto', 'crypto-prices', 'recurring', 'weekly', 'daily', 'monthly', 'yearly', 'hit-price', 'multi-strikes', 'trump',
+           'united-states', 'tech', 'business', 'movies', 'box-office', 'ai', 'elections', 'global-elections', 'world-elections', 'earn-4', 'featured', 'breaking-news'}
+# Side markets of a match (handicaps, totals, exact scores, single maps) need the match to make sense: keep the main line only.
+SIDE = re.compile(r'^(spread|map handicap|handicap|exact score|total|1h|2h|first half|both teams)\b|o/u|\b(game|map|set) \d+ winner|any other score', re.I)
+FAMILY_CAP, RU_CAP, TOP_P = 3, 20, 0.05
+# Tier-2 esports and ITF tennis trade a lot but mean little to the group.
+SMALL_CAP = {'esports': 2, 'tennis': 2}
+
+
+def family(x):
+    """The series a market belongs to (a league, a coin, a film), so one of them cannot fill the list."""
+    tags = [t.lower() for t in x.get('tags') or []]
+    if 'esports' in tags:
+        return 'esports'
+    for t in tags:
+        if t not in GENERIC and not t.startswith('rewards'):
+            return t
+    return x['event']
+
+
 def pick_top(rows):
-    """Up to TOP open markets in volume order: at most two per event, at most PER_CAT per topic,
-    so one election or one league does not fill the list. Russia-related markets are always kept."""
-    out, per, cats, spare = [], {}, {}, []
+    """Up to TOP open markets in volume order. Skipped: side markets of a match, daily crypto ladders and near-certain outcomes.
+    At most two per event, FAMILY_CAP per series, PER_CAT per topic; Russia-related markets always get up to RU_CAP places."""
+    out, per, cats, fam, spare = [], {}, {}, {}, []
     for x in sorted(rows, key=lambda x: -x['vol']):
-        if x['closed'] or not any(MIN_P <= p <= MAX_P for p in x['prices']) or per.get(x['event'], 0) >= 2:
+        tags = {t.lower() for t in x.get('tags') or []}
+        p = x['prices']
+        lively = min(p) >= TOP_P if len(p) == 2 else any(TOP_P <= v <= 1 - TOP_P for v in p)
+        if x['closed'] or not lively or SIDE.search(x['q']) or tags & {'hide-from-new', 'up-or-down'}:
+            continue
+        f = family(x)
+        if per.get(x['event'], 0) >= 2 or fam.get(f, 0) >= SMALL_CAP.get(f, FAMILY_CAP):
             continue
         per[x['event']] = per.get(x['event'], 0) + 1
+        fam[f] = fam.get(f, 0) + 1
         if x['cat'] != 'ru' and cats.get(x['cat'], 0) >= PER_CAT:
             spare.append(x)
             continue
         cats[x['cat']] = cats.get(x['cat'], 0) + 1
         out.append(x)
-    ru = [x for x in out if x['cat'] == 'ru'][:PER_CAT]
+    ru = [x for x in out if x['cat'] == 'ru'][:RU_CAP]
     rest = [x for x in out + spare if x['cat'] != 'ru']
     return sorted(ru + rest[:TOP - len(ru)], key=lambda x: -x['vol'])
 
