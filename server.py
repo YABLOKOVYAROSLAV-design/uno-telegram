@@ -1397,27 +1397,27 @@ def admin_backup(user, title="копия базы"):
     return sent
 
 
-def daily_backups():
-    """Once a day after BACKUP_HOUR (Moscow) DM every admin a compressed copy of the database.
-    Who got which day is kept next to the database, so a restart neither repeats nor skips the day."""
-    state_file = Path(DB).resolve().parent / "p28-backups" / "admin-daily.json"
+def weekly_backups():
+    """Every Monday after BACKUP_HOUR (Moscow) DM every admin a compressed copy of the database.
+    Who got which week is kept next to the database, so a restart neither repeats nor skips the week."""
+    state_file = Path(DB).resolve().parent / "p28-backups" / "admin-weekly.json"
     while True:
         try:
             now = sport.datetime.now(sport.MSK)
-            day = now.date().isoformat()
+            week = admin.week_of(now)
             try: state = json.loads(state_file.read_text())
             except (OSError, ValueError): state = {}
-            due = admin.daily_due(state, day, admin.daily_hour(), now.hour)
+            due = admin.weekly_due(state, now, admin.backup_hour())
             if due:
-                sent = admin_backup(due, "ежедневная копия базы · " + day)
+                sent = admin_backup(due, "еженедельная копия базы · " + now.date().isoformat())
                 for u in due:
-                    admin.daily_mark(state, day, u, u in sent)
+                    admin.weekly_mark(state, week, u, u in sent)
                 state_file.parent.mkdir(parents=True, exist_ok=True)
                 tmp = state_file.with_suffix(".tmp")
                 tmp.write_text(json.dumps(state))
                 tmp.replace(state_file)
         except Exception as e:
-            print("Daily backup failed", type(e).__name__, e, flush=True)
+            print("Weekly backup failed", type(e).__name__, e, flush=True)
         time.sleep(600)
 
 
@@ -1570,7 +1570,7 @@ if __name__=="__main__":
     print("P28 CLUB 11.3 | SQLite",DB,"| Volume",os.getenv("RAILWAY_VOLUME_MOUNT_PATH","not detected"),flush=True)
     threading.Thread(target=bank.rate_worker,args=(connect,),daemon=True).start()
     threading.Thread(target=backups,daemon=True).start()
-    if DB!=":memory:":threading.Thread(target=daily_backups,daemon=True).start()
+    if DB!=":memory:":threading.Thread(target=weekly_backups,daemon=True).start()
     threading.Thread(target=markets.worker,args=(connect,),daemon=True).start()
     threading.Thread(target=poll,daemon=True).start()
     web.run_app(app(),host="0.0.0.0",port=int(os.environ.get("PORT","8080")),access_log=None)

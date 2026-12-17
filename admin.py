@@ -51,33 +51,41 @@ def snapshot(connect, folder):
     return out, size
 
 
-def daily_hour():
-    """Hour (Moscow time) for the daily backup DM from BACKUP_HOUR, default 5. None if turned off."""
+def backup_hour():
+    """Hour (Moscow time) for the weekly backup DM from BACKUP_HOUR, default 5. None if turned off."""
     raw = os.environ.get('BACKUP_HOUR', '5').strip().lower()
     if raw in ('off', 'no', 'выкл', ''):
         return None
     return int(raw) if raw.isdigit() and int(raw) < 24 else 5
 
 
-TRIES = 3  # attempts per admin per day, so a dead DM does not retry every few minutes all day
+TRIES = 3  # attempts per admin per week, so a dead DM does not retry every few minutes
 
 
-def daily_due(state, day, hour, now_hour):
-    """Admins who should get today's backup. state is {uid: {'day', 'ok', 'tries'}} from the last runs."""
-    if hour is None or now_hour < hour:
+def week_of(now):
+    """ISO week key like '2026-W51' for a datetime."""
+    y, w, _ = now.isocalendar()
+    return f'{y}-W{w:02d}'
+
+
+def weekly_due(state, now, hour):
+    """Admins who should get this week's backup: from Monday BACKUP_HOUR on, once per ISO week.
+    state is {uid: {'week', 'ok', 'tries'}} from the last runs."""
+    if hour is None or (now.weekday() == 0 and now.hour < hour):
         return []
+    week = week_of(now)
     due = []
     for u in sorted(admins()):
         last = state.get(u) or {}
-        if last.get('day') != day or (not last.get('ok') and last.get('tries', 0) < TRIES):
+        if last.get('week') != week or (not last.get('ok') and last.get('tries', 0) < TRIES):
             due.append(u)
     return due
 
 
-def daily_mark(state, day, uid, ok):
+def weekly_mark(state, week, uid, ok):
     last = state.get(uid) or {}
-    tries = last.get('tries', 0) + 1 if last.get('day') == day else 1
-    state[uid] = {'day': day, 'ok': bool(ok), 'tries': tries}
+    tries = last.get('tries', 0) + 1 if last.get('week') == week else 1
+    state[uid] = {'week': week, 'ok': bool(ok), 'tries': tries}
     return state
 
 
