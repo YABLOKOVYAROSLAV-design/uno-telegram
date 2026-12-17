@@ -8,9 +8,10 @@ import json
 import zlib
 import time
 from game import require, today, TITLES, rng
+import mafia
 
 GAMES = {'durak':('Дурак',2,6),'poker':('Покер',2,9),'21':('21 очко',1,6),
-         'nard':('Нарды',2,2),'city':('Кварталы',2,6)}
+         'nard':('Нарды',2,2),'city':('Кварталы',2,6),'mafia':('Мафия',4,10)}
 MONEY = {'durak':'Козыри','poker':'Фишки','21':'Жетоны'}
 RANKS='23456789TJQKA'
 SUITS='♠♥♦♣'
@@ -779,8 +780,8 @@ def gocity(s,p,op,a):
         if s['queue']:
             s['postbank']=True;start_auction(s,s['queue'].pop(0),s['turn'])
 
-START={'21':start21,'poker':startpoker,'durak':startdurak,'nard':startnard,'city':startcity}
-GO={'21':go21,'poker':gopoker,'durak':godurak,'nard':gonard,'city':gocity}
+START={'21':start21,'poker':startpoker,'durak':startdurak,'nard':startnard,'city':startcity,'mafia':mafia.start}
+GO={'21':go21,'poker':gopoker,'durak':godurak,'nard':gonard,'city':gocity,'mafia':mafia.go}
 
 def table(k,rev=0,button=0):
     return dict(k=k,rev=rev,button=button,phase='lobby',ps=[],names={},log=[],ready=[],abort=[],
@@ -812,7 +813,9 @@ def legal(s,p):
         ops['ready']='Отменить готовность' if p in s['ready'] else 'Я готов'
         ops['leave']='Выйти'
         return ops
+    if k=='mafia' and p=='@timer':return {'tick':'Время вышло'} if mafia.due(s,time.time()) else {}
     if p not in ps:return {}
+    if k=='mafia':ops=mafia.ops(s,p)
     if p==actor(s):
         if k=='21':
             ops={'hit':'Ещё карту','stand':'Хватит'}
@@ -898,6 +901,10 @@ def settle_club(db,chat,key,s):
         lines[0]+=' · '+mapdata(s)['name']
         lines.append('Звания сегодня')
         lines.extend(x['name']+' · '+x['title'] for x in standings(db,chat,k) if x['id'] in s['ps'])
+    if k=='mafia':
+        lines=['P28  /  Мафия · '+('мафия захватила город' if s['side']=='maf' else 'город победил'),*[x for x in s['log'] if x.startswith(('Утро','День'))]]
+        lines.append('Роли')
+        lines.extend(('★ ' if q in s['winners'] else '')+s['names'][q]+' · '+mafia.ROLES[s['_roles'][q]] for q in s['ps'])
     if k=='21':lines.append('Банк · '+str(score21(s,s['_bank'])))
     if k=='durak' and s['loser']:lines.append('Дурак · '+s['names'][s['loser']])
     if not quiet(db,chat,k):
@@ -935,8 +942,8 @@ def transition(db,chat,key,s,p,name,a,photo=""):
         q=p if op=='leave' else op.split(':')[1];ps.remove(q);s.get('ballot',{}).pop(q,None);s.get('photos',{}).pop(q,None);s['ready']=[];say(s,s['names'].pop(q)+' покидает стол')
     elif op=='config10':
         field=a.get('field');v=a.get('n')
-        options={'durak':{'pack10':[24,36,52],'teams10':[0,1]},'21':{'black10':[0,1]},'nard':{'long10':[0,1],'target10':[1,3,5,7]},'poker':{'series10':[1,3,5,7]},'city':{}}
-        options[k]['timer10']=TIMERS
+        options={'durak':{'pack10':[24,36,52],'teams10':[0,1]},'21':{'black10':[0,1]},'nard':{'long10':[0,1],'target10':[1,3,5,7]},'poker':{'series10':[1,3,5,7]},'city':{},'mafia':{}}
+        options[k]['timer10']=mafia.DAY_TIMERS if k=='mafia' else TIMERS
         require(type(v)==int and type(field)==str and v in options[k].get(field,[]),'Проверь формат')
         s[field]=v;s['ready']=[]
     elif op=='stake':
@@ -1018,6 +1025,11 @@ def view(db,chat,s,p):
     v.update(equip=bank.persona(db,chat,p),me=p,actor=actor(s),ops=legal(s,p),day=today(),online=[q for q in s['ps'] if time.time()-presence9.get((chat,k,q),0)<43])
     v.pop('clock10',None);v['timer10']=limit10(s)
     if s['phase']=='game' and limit10(s) and s.get('clock10') and s['clock10']['p']==actor(s):v['left10']=max(0,round(s['clock10']['at']+limit10(s)-time.time(),1))
+    if k=='mafia':
+        v.pop('left10',None)
+        if s['phase']=='game' and s.get('until'):v['left10']=max(0,round(s['until']-time.time(),1))
+        v['span10']=mafia.NIGHT if s.get('stage')=='night' else limit10(s)
+        if '_roles' in s:mafia.view(s,p,v)
     if done and k=='durak':v['fair9']=s.get('_fair9',{})
     if k=='city':v['curve9']=s.get('_curve9',[])
     if k in MONEY:
@@ -1142,12 +1154,15 @@ def play(db,chat,key,s,p,name,a,photo=''):
         clock=s.get('clock10');now_actor=actor(s)
         if not clock or clock['p']!=now_actor or clock['p']==p:s['clock10']=dict(p=now_actor,at=time.time())
     else:s.pop('clock10',None)
+    news=s.pop('_news',None)
+    if news and s['phase']=='game' and not quiet(db,chat,k):
+        db.execute('INSERT INTO club_messages(chat,game,room,text) VALUES(?,?,?,?)',(chat,k,key,'P28  /  Мафия\n'+'\n'.join(news)))
     s['rev']+=1
     db.execute('INSERT OR REPLACE INTO club_tables VALUES(?,?,?)',(chat,k,json.dumps(s,ensure_ascii=False,separators=(',',':'))))
     return s
 
 # Turn timer: once the player to move has been idle for the chosen time, the server makes a safe move for them.
-TIMER={'poker':60,'21':60,'durak':60,'nard':90,'city':90}
+TIMER={'poker':60,'21':60,'durak':60,'nard':90,'city':90,'mafia':mafia.DAY}
 TIMERS=[0,30,60,90,120]
 def limit10(s):return s.get('timer10',TIMER[s['k']])
 def overdue(s,now):
@@ -1170,6 +1185,9 @@ def auto_op(s,p):
     return next((o for o in ops if o.startswith(('mort:','sell:'))),'broke' if 'broke' in ops else None)
 def timeout(db,chat,key,s):
     """Play for an idle player while it stays their turn (dice, then each checker). Returns the new state or None."""
+    if s['k']=='mafia':
+        # Mafia phases run on one shared clock: when it runs out the night or the vote closes.
+        return play(db,chat,key,s,'@timer','Таймер',dict(op='tick',rev=s['rev'])) if mafia.due(s,time.time()) else None
     p=overdue(s,time.time())
     if not p:return None
     name=s['names'].get(p,'Игрок');say(s,name+' · время хода вышло')
@@ -1204,7 +1222,7 @@ def trace(db,chat,s,p,op,startlog):
 def remember(db,chat,s):
     k=s['k'];mid=s['rev']+1
     s['recordId']=mid
-    body={key:s[key] for key in ('names','ps','winners','loser','stake','paid','mapid','local','outcomes','why','five','pots','board','show','reasons','bets','refund','trades','income','out','variant','cheat','owners','build','worth','cash','pledge','edition','previous') if key in s}
+    body={key:s[key] for key in ('names','ps','winners','loser','stake','paid','mapid','local','outcomes','why','five','pots','board','show','reasons','bets','refund','trades','income','out','variant','cheat','owners','build','worth','cash','pledge','edition','previous','reveal','dead','side','night') if key in s}
     body.update(match=s.get('match',mid),id=mid,k=k,day=today(),time=int(time.time()))
     for field in ('hands10','scores10','rounds10','pack10','teams10','long10','target10','black10','series10','trumpSeen'):
         if field in s:body[field]=s[field]
