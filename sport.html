@@ -220,10 +220,10 @@ function estimate(){
 }
 function slip(){
  const n=picks.length;if(!n){sheet.close();return}
- show('Купон'+' · '+n,picks.map(p=>`<article><div class="between"><b>${esc(p.title)}</b>${btn('del:'+p.id,'×')}</div><div class="between">${esc(p.label)} <em>× ${p.price}</em></div></article>`).join('')+
+ show('Купон'+' · '+n,picks.map(p=>`<article><div class="between"><b>${esc(p.title)}</b>${btn('del:'+p.id,'×')}</div><div class="between">${esc(p.label)} <em>${p.was16&&p.was16!==p.price?`<s>${p.was16}</s> `:''}× ${p.price}</em></div></article>`).join('')+
  `<select id="type">${Array.from({length:Math.max(1,n-1)},(_,i)=>n-i).map(v=>`<option value="${v}" ${k===v?'selected':''}>${v===n?n===1?'Ординар':'Экспресс':'Система '+v+' из '+n+' · '+choose(n,v)+' комбинаций'}</option>`).join('')}</select>
  <small>Общая сумма · от 100 игровых ₽</small><input type="number" inputmode="numeric" id="amount" value="${stake}">
- <div class="scroll">${[100,500,1000,5000,10000].map(v=>btn('sum:'+v,money(v))).join('')}</div><p id="estimate"></p><small>Проверим счёт и цены. Если они изменились, купон не пройдёт.</small><p>${btn('send','Подтвердить прогноз','primary',sending)}</p>`)
+ <div class="scroll">${[100,500,1000,5000,10000].map(v=>btn('sum:'+v,money(v))).join('')}</div><p id="estimate"></p><small>Проверим счёт и цены. Если коэффициент вырос — примем по новому, если упал — покажем и спросим ещё раз.</small><p>${btn('send','Подтвердить прогноз','primary',sending)}</p>`)
  $('type').onchange=e=>{k=+e.target.value;nonce='';estimate()}
  $('amount').oninput=e=>{stake=+e.target.value;nonce='';estimate();ticket()};estimate()
 }
@@ -423,7 +423,16 @@ async function refresh(submit=false,force=false){
  try{
  const r=await fetch('/sport-api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:tg?.initData,view,...(submit?{nonce,picks,k,stake,fromSafe:fromSafe12,dm10:dmWins10}:{})}),signal:AbortSignal.timeout(18000)})
  const d=await r.json();if(seq!==version)return
- if(d.error){$('state').textContent=d.error;if(submit)say(d.error);return}
+ if(d.error){
+  if(submit&&d.changes){
+   // Prices dropped or a market closed while the coupon was open: keep the coupon, show the new prices, ask again.
+   for(const c of d.changes){const p=picks.find(x=>x.id==c.id&&x.mid==c.mid);if(!p)continue;if(c.price==null)p.closed16=true;else{p.was16=p.price;p.price=c.price}}
+   const shut=picks.filter(p=>p.closed16).length;picks=picks.filter(p=>!p.closed16)
+   say(shut?`Рынок закрыт по ${shut} исход${shut>1?'ам':'у'} — убрали из купона. Проверь коэффициенты`:d.error)
+   if(k>picks.length)k=Math.max(1,picks.length)
+   tg?.HapticFeedback?.notificationOccurred('warning');sending=false;render();slip();return
+  }
+  $('state').textContent=d.error;if(submit)say(d.error);return}
  if(d.receipt){picks=[];nonce='';k=1;say('Купон №'+d.receipt+' принят');tg?.HapticFeedback?.notificationOccurred('success')}
  weekly12=d.weekly; $('cash').textContent=money(d.balance);set('summary10',`<span>В игре · ${money(d.held||0)}</span><span class="${d.profit<0?'loss':'win'}">Итог · ${profit(d.profit||0)}</span>`);$('week').textContent=date(d.w,false)+' — '+date(d.w+604799,false)+' · МСК'+(d.base<100000?' · Старт '+money(d.base)+' после кредита':'')
  $('state').textContent=tab<2?d.status+' · МСК':'Последние 80 купонов · МСК'
