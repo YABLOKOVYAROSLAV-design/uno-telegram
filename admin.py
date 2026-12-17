@@ -16,9 +16,8 @@ ALIASES = {'nardy': 'nard', 'monopoly': 'city', 'футбол': 'sport', 'market
 
 HELP = """Админ-команды. Ответьте на сообщение игрока, если команда про него.
 /admin balance — счета игрока
-/admin give 5000 [причина] — начислить игровые ₽ в сейф
+/admin give 5000 [причина] — начислить игровые ₽ в кошелёк
 /admin take 5000 [причина] — списать игровые ₽
-/admin chips poker 1000 — добавить валюту игры (durak, poker, 21), минус списывает
 /admin reset durak — сбросить зависший стол, взносы вернутся игрокам
 /admin notify — итоги в чат по играм; /admin notify poker off — выключить, on — включить
 /admin market <ссылка polymarket> [название] — добавить рынок Polymarket в прогнозы группы
@@ -159,10 +158,12 @@ def handle(db, chat, actor, sub, args, target, nonce=None):
     if sub == 'balance':
         u, name = need_target(target)
         safe = bank.first(db, 'SELECT safe FROM b11_user WHERE c=? AND u=?', chat, u)
-        lines = [f'{name} · id {u}', f'Сейф · {money(safe)} ₽']
-        for k, unit in club.MONEY.items():
-            lines.append(f'{GAMES[k]} · {money(club.wallet(db, chat, k, u)[0])} {unit.lower()}')
-        return '\n'.join(lines)
+        saved = bank.first(db, 'SELECT amount FROM vault_save WHERE c=? AND u=?', chat, u)
+        play = bank.ingame(db, chat, u)
+        debt = bank.contract(db, chat, u)[1]
+        week = bank.week(time.time())
+        return '\n'.join([f'{name} · id {u}', f'Кошелёк · {money(safe)} ₽', f'В игре · {money(play["total"])} ₽',
+                          f'Вклад · {money(saved)} ₽', f'Долг · {money(debt)} ₽', f'Фрибет недели · {money(bank.weekly(db, chat, u, week))} ₽'])
 
     if sub in ('give', 'take'):
         u, name = need_target(target)
@@ -172,19 +173,10 @@ def handle(db, chat, actor, sub, args, target, nonce=None):
         bank.ensure(db, chat, u, name)
         bank.log(db, chat, u, int(time.time()), 'award', delta, delta, 'Админ · ' + reason, nonce)
         safe = bank.first(db, 'SELECT safe FROM b11_user WHERE c=? AND u=?', chat, u)
-        return f'{name} · {delta:+,} ₽ · {reason}\nВ сейфе {money(safe)} ₽'.replace(',', ' ')
+        return f'{name} · {delta:+,} ₽ · {reason}\nВ кошельке {money(safe)} ₽'.replace(',', ' ')
 
     if sub == 'chips':
-        u, name = need_target(target)
-        k = game_arg(args[0] if args else '', list(club.MONEY))
-        n = amount_arg(args[1] if len(args) > 1 else '', signed=True)
-        bank.ensure(db, chat, u, name)
-        # Zero-amount journal line: shows the change in the player's history and blocks a repeat.
-        bank.log(db, chat, u, int(time.time()), 'award', n, 0, f'Админ · {GAMES[k]} {n:+}', nonce)
-        club.account(db, chat, k, u, name)
-        club.transfer(db, chat, k, u, n)
-        bank.assets(db, chat, u, k, n)
-        return f'{name} · {GAMES[k]} {n:+} → {money(club.wallet(db, chat, k, u)[0])} {club.MONEY[k].lower()}'
+        raise ValueError('Валюты игр заменены кошельком. Используйте /admin give или /admin take')
 
     if sub == 'reset':
         k = game_arg(args[0] if args else '', [g for g in GAMES if g not in ('sport', 'markets')])

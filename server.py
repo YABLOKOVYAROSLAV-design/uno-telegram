@@ -1315,7 +1315,7 @@ def release_backup():
     if not Path(DB).is_file() or not Path(DB).stat().st_size:return
     dest=Path(DB).resolve().parent/'p28-backups'
     dest.mkdir(exist_ok=True)
-    name=dest/'before-club-11-3.sqlite'
+    name=dest/'before-wallet-13.sqlite'  # taken once, right before the 13.0 wallet move
     if name.exists():return
     temp=name.with_suffix('.tmp')
     with closing(connect()) as source,closing(sqlite3.connect(temp)) as copy:
@@ -1423,7 +1423,7 @@ def weekly_backups():
 
 ROUTES11={'casino':'casino','wallet':'bank','bank':'bank','exchange':'exchange','missions':'missions','card':'card','transactions':'transactions','shop':'shop','rich':'rich','profile':'profile','settings':'settings','achievements':'achievements'}
 COMMANDS11={
-'casino':'Казино · игровые фишки','club':'Открыть клуб','help':'Все команды','bank':'Личный банк','wallet':'Все счета','exchange':'Обмен игровых валют',
+'casino':'Казино · на ₽ из кошелька','club':'Открыть клуб','help':'Все команды','bank':'Кошелёк','wallet':'Кошелёк','exchange':'Кошелёк',
 'card':'Карта клуба','missions':'Задания и награды','transactions':'История операций','shop':'Магазин и коллекция','rich':'Рейтинг капитала',
 'uno':'Уно','durak':'Дурак','poker':'Покер','21':'21 очко','nard':'Нарды','city':'Кварталы','mafia':'Мафия',
 'games':'Столы группы','online':'Участники за столами','profile':'Мой профиль','achievements':'Достижения','settings':'Внешний вид и графика',
@@ -1567,7 +1567,7 @@ if __name__=="__main__":
         except Exception as e:print("Backup failed",type(e).__name__,flush=True)
     release_backup()
     setup()
-    print("P28 CLUB 11.3 | SQLite",DB,"| Volume",os.getenv("RAILWAY_VOLUME_MOUNT_PATH","not detected"),flush=True)
+    print("P28 CLUB 13.0 | SQLite",DB,"| Volume",os.getenv("RAILWAY_VOLUME_MOUNT_PATH","not detected"),flush=True)
     threading.Thread(target=bank.rate_worker,args=(connect,),daemon=True).start()
     threading.Thread(target=backups,daemon=True).start()
     if DB!=":memory:":threading.Thread(target=weekly_backups,daemon=True).start()

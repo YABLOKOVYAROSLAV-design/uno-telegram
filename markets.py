@@ -413,7 +413,7 @@ def bettable(p):
 def take(db, c, u, n, t, stake, label, nonce):
     bank.ensure(db, c, u, n)
     safe = bank.first(db, 'SELECT safe FROM b11_user WHERE c=? AND u=?', c, u)
-    check(stake <= safe, 'В сейфе недостаточно игровых ₽')
+    check(stake <= safe, 'В кошельке недостаточно игровых ₽')
     bank.log(db, c, u, t, 'pm_stake', stake, -stake, label, nonce)
 
 
