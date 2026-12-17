@@ -4,7 +4,8 @@ Two kinds of markets:
 * Polymarket markets. The top 20 by 24h volume load on their own; an admin can pin more.
   A bet is taken at fixed odds from the Polymarket price and settles when Polymarket resolves.
 * Group markets. Any member asks a question; bets go into a pool that the winners split
-  (parimutuel). The author resolves the market and cannot bet on it.
+  (parimutuel). The author resolves the market. If the author bets too, the group decides the
+  outcome by vote instead: QUORUM votes for one option settle it, otherwise the leader after VOTE_HOURS.
 
 Money moves only through the bank ledger (safe), like football and the casino.
 """
@@ -20,15 +21,53 @@ from urllib.request import Request, urlopen
 import bank
 
 API = os.environ.get('POLYMARKET_API', 'https://gamma-api.polymarket.com').rstrip('/')
-TOP = 20
+TOP = 100
+PER_CAT = 30             # no topic takes more than this many places in the list
+TRANSLATE_PER_CYCLE = 120
 MARGIN = 0.05            # club edge on Polymarket odds
 MIN_P, MAX_P = 0.03, 0.97
 MIN_STAKE = 100
 MAX_STAKE = 1_000_000
 HOURS = [1, 3, 6, 12, 24, 72, 168]
 CYCLE = 180
+QUORUM = 3             # votes that settle a group market once its author has a stake
+VOTE_HOURS = 24
 STALE = 900              # a price older than this is not bet on
-YES = {'Yes': 'Да', 'No': 'Нет'}
+YES = {'Yes': 'Да', 'No': 'Нет', 'Over': 'Больше', 'Under': 'Меньше', 'Up': 'Вверх', 'Down': 'Вниз', 'Draw': 'Ничья', 'Tie': 'Ничья'}
+
+# Topics. Polymarket tags first, then words in the question.
+CATS = {'ru': 'Россия', 'sport': 'Спорт', 'politics': 'Политика', 'economy': 'Экономика', 'fun': 'Интересное'}
+RU_WORDS = ('russia', 'putin', 'kremlin', 'moscow', 'ukrain', 'zelensk', 'kyiv', 'kiev', 'crimea', 'donbas', 'donetsk', 'lavrov',
+            'medvedev', 'belarus', 'lukashenko', 'navalny', 'gazprom', 'ruble', 'kursk', 'zaporizh', 'kherson')
+SPORT_TAGS = ('sport', 'soccer', 'football', 'nba', 'nfl', 'nhl', 'mlb', 'ufc', 'mma', 'boxing', 'tennis', 'f1', 'formula', 'golf',
+              'cricket', 'esport', 'chess', 'olympic', 'champions-league', 'epl', 'premier-league', 'la-liga', 'serie-a', 'bundesliga',
+              'basketball', 'baseball', 'hockey', 'cs2', 'dota', 'league-of-legends', 'ncaa', 'world-cup', 'uefa', 'fifa')
+SPORT_WORDS = (' vs. ', ' vs ', 'super bowl', 'world cup', 'champions league', 'premier league', 'grand slam', 'ballon d', 'stanley cup',
+               'nba finals', 'grand prix', 'wimbledon', 'olympic', 'mvp', 'ufc ', 'fight', 'knockout', 'relegat')
+ECON_TAGS = ('econom', 'financ', 'crypto', 'bitcoin', 'ethereum', 'solana', 'fed', 'stock', 'business', 'earnings', 'inflation',
+             'tariff', 'commodit', 'ipo', 'interest-rate', 'markets', 'big-tech')
+ECON_WORDS = ('fed ', 'interest rate', 'inflation', 'cpi', 'gdp', 'recession', 'bitcoin', 'btc', 'ethereum', 'eth ', 'solana', 'price of',
+              'stock', 's&p', 'nasdaq', 'dow ', 'tariff', 'oil', 'gold', 'ipo', 'market cap', 'unemployment', 'jobs report', '$')
+POL_TAGS = ('politic', 'election', 'geopolit', 'world', 'trump', 'congress', 'senate', 'middle-east', 'israel', 'iran', 'china',
+            'europe', 'government', 'courts', 'scotus', 'nato', 'war')
+POL_WORDS = ('election', 'president', 'prime minister', 'senate', 'congress', 'parliament', 'trump', 'vance', 'democrat', 'republican',
+             'minister', 'ceasefire', 'invade', 'war ', 'nato', 'israel', 'iran', 'china', 'taiwan', 'gaza', 'supreme court', 'impeach',
+             'nominee', 'chancellor', 'pope', 'government', 'shutdown', 'leader')
+
+
+def classify(text, tags):
+    """Topic of a market from its event tags and question."""
+    s = ' ' + text.lower() + ' '
+    tags = ' '.join(tags).lower()
+    if any(w in s or w in tags for w in RU_WORDS):
+        return 'ru'
+    if any(w in tags for w in SPORT_TAGS) or any(w in s for w in SPORT_WORDS):
+        return 'sport'
+    if any(w in tags for w in ECON_TAGS) or any(w in s for w in ECON_WORDS):
+        return 'economy'
+    if any(w in tags for w in POL_TAGS) or any(w in s for w in POL_WORDS):
+        return 'politics'
+    return 'fun'
 
 
 class Reject(Exception):
@@ -52,9 +91,18 @@ def schema(db):
         status TEXT DEFAULT 'open',result INTEGER,t INTEGER,done INTEGER);
     CREATE TABLE IF NOT EXISTS pm_bet(id INTEGER PRIMARY KEY,c INTEGER,u TEXT,n TEXT,kind TEXT,m TEXT,side INTEGER,stake INTEGER,
         odds REAL,t INTEGER,pay INTEGER,done INTEGER,nonce TEXT,UNIQUE(c,u,nonce));
+    CREATE TABLE IF NOT EXISTS pm_vote(m INTEGER,u TEXT,n TEXT,side INTEGER,t INTEGER,PRIMARY KEY(m,u));
     CREATE INDEX IF NOT EXISTS pm_open ON pm_bet(kind,m,pay);
     CREATE INDEX IF NOT EXISTS pm_mine ON pm_bet(c,u,id);
     """)
+    have = {r[1] for r in db.execute('PRAGMA table_info(pm_poly)')}
+    for col, kind in (('cat', "TEXT DEFAULT 'fun'"), ('q_ru', 'TEXT'), ('move', 'REAL DEFAULT 0'), ('etitle', "TEXT DEFAULT ''")):
+        if col not in have:
+            db.execute(f'ALTER TABLE pm_poly ADD COLUMN {col} {kind}')
+    have = {r[1] for r in db.execute('PRAGMA table_info(pm_own)')}
+    for col in ('vote', 'asked'):
+        if col not in have:
+            db.execute(f'ALTER TABLE pm_own ADD COLUMN {col} INTEGER DEFAULT 0')
 
 
 def admins():
@@ -88,8 +136,8 @@ def _time(v):
         return 0
 
 
-def parse(m):
-    """One Gamma market as a row, or None if it is not a market we can show."""
+def parse(m, event=None):
+    """One Gamma market as a row, or None if it is not a market we can show. event: the Gamma event it came in."""
     try:
         outcomes = [str(x) for x in _list(m.get('outcomes'))]
         prices = [float(x) for x in _list(m.get('outcomePrices'))]
@@ -97,8 +145,15 @@ def parse(m):
         return None
     if not m.get('id') or not m.get('question') or len(outcomes) < 2 or len(outcomes) != len(prices):
         return None
-    events = m.get('events') or [{}]
-    return dict(id=str(m['id']), slug=str(m.get('slug') or ''), event=str((events[0] or {}).get('id') or m.get('slug') or m['id']),
+    event = event or (m.get('events') or [{}])[0] or {}
+    tags = [str(x.get('slug') or x.get('label') or '') for x in event.get('tags') or [] if isinstance(x, dict)]
+    etitle = str(event.get('title') or '')[:200]
+    try:
+        move = float(m.get('oneDayPriceChange') or 0)
+    except (TypeError, ValueError):
+        move = 0.0
+    return dict(id=str(m['id']), slug=str(m.get('slug') or ''), event=str(event.get('id') or m.get('slug') or m['id']),
+                cat=classify(str(m['question']) + ' ' + etitle, tags), move=move, etitle=etitle,
                 q=str(m['question'])[:300], outcomes=outcomes, prices=prices, ends=_time(m.get('endDate')),
                 vol=float(m.get('volume24hr') or 0), image=str(m.get('icon') or m.get('image') or '')[:500],
                 closed=bool(m.get('closed')) or m.get('acceptingOrders') is False,
@@ -118,39 +173,66 @@ def store(db, x, now, top=None):
     if status == 'closed' and not x['closed']:
         status = 'open'
     result = x['prices'].index(max(x['prices'])) if status == 'resolved' else None
-    db.execute("""INSERT INTO pm_poly(id,slug,event,q,outcomes,prices,ends,vol,image,status,result,top,seen,closed,history)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET slug=excluded.slug,event=excluded.event,q=excluded.q,
+    db.execute("""INSERT INTO pm_poly(id,slug,event,q,outcomes,prices,ends,vol,image,status,result,top,seen,closed,history,cat,move,etitle)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET slug=excluded.slug,event=excluded.event,
+        q_ru=CASE WHEN pm_poly.q=excluded.q THEN pm_poly.q_ru END,q=excluded.q,cat=excluded.cat,move=excluded.move,
+        etitle=CASE WHEN excluded.etitle<>'' THEN excluded.etitle ELSE pm_poly.etitle END,
         outcomes=excluded.outcomes,prices=excluded.prices,ends=excluded.ends,vol=excluded.vol,image=excluded.image,status=excluded.status,
         result=excluded.result,top=coalesce(excluded.top,pm_poly.top),seen=excluded.seen,closed=excluded.closed,history=excluded.history""",
                (x['id'], x['slug'], x['event'], x['q'], json.dumps(x['outcomes'], ensure_ascii=False), json.dumps(x['prices']), x['ends'],
-                x['vol'], x['image'], status, result, top, int(now), int(x['closed']), json.dumps(history)))
+                x['vol'], x['image'], status, result, top, int(now), int(x['closed']), json.dumps(history), x['cat'], x['move'], x['etitle']))
 
 
 def pick_top(rows):
-    """The 20 most traded open markets, at most two from one event so one election does not fill the list."""
-    out, per = [], {}
-    for x in rows:
-        if x['closed'] or not any(MIN_P <= p <= MAX_P for p in x['prices']):
-            continue
-        if per.get(x['event'], 0) >= 2:
+    """Up to TOP open markets in volume order: at most two per event, at most PER_CAT per topic,
+    so one election or one league does not fill the list. Russia-related markets are always kept."""
+    out, per, cats, spare = [], {}, {}, []
+    for x in sorted(rows, key=lambda x: -x['vol']):
+        if x['closed'] or not any(MIN_P <= p <= MAX_P for p in x['prices']) or per.get(x['event'], 0) >= 2:
             continue
         per[x['event']] = per.get(x['event'], 0) + 1
+        if x['cat'] != 'ru' and cats.get(x['cat'], 0) >= PER_CAT:
+            spare.append(x)
+            continue
+        cats[x['cat']] = cats.get(x['cat'], 0) + 1
         out.append(x)
-        if len(out) == TOP:
-            break
-    return out
+    ru = [x for x in out if x['cat'] == 'ru'][:PER_CAT]
+    rest = [x for x in out + spare if x['cat'] != 'ru']
+    return sorted(ru + rest[:TOP - len(ru)], key=lambda x: -x['vol'])
 
 
-def refresh(connect, get=fetch, now=None):
+def events_rows(raw):
+    rows = []
+    for e in raw if isinstance(raw, list) else []:
+        if not isinstance(e, dict):
+            continue
+        for m in e.get('markets') or []:
+            x = parse(m, e) if isinstance(m, dict) else None
+            if x:
+                rows.append(x)
+    return rows
+
+
+def refresh(connect, get=fetch, now=None, tr=None):
     """One feed cycle: the top list, then every market a group pinned or has open bets on, then settlement."""
     now = now or time.time()
     errors = []
     top = None
-    try:
-        raw = get('/markets', active='true', closed='false', order='volume24hr', ascending='false', limit=80)
-        top = pick_top([x for x in map(parse, raw if isinstance(raw, list) else []) if x])
-    except Exception as e:
-        errors.append('top ' + type(e).__name__)
+    rows = {}
+    # Three pages of the most traded events, plus events tagged with Russia and Ukraine.
+    for params in ([dict(offset=o, limit=100) for o in (0, 100, 200)] + [dict(tag_slug=s, limit=50) for s in ('russia', 'ukraine')]):
+        try:
+            raw = get('/events', active='true', closed='false', order='volume24hr', ascending='false', **params)
+            rows.update((x['id'], x) for x in events_rows(raw))
+        except Exception as e:
+            errors.append('events ' + type(e).__name__)
+    if not rows:
+        try:
+            raw = get('/markets', active='true', closed='false', order='volume24hr', ascending='false', limit=200)
+            rows.update((x['id'], x) for x in map(parse, raw if isinstance(raw, list) else []) if x)
+        except Exception as e:
+            errors.append('top ' + type(e).__name__)
+    top = pick_top(list(rows.values())) if rows else None
     with closing(connect()) as db, db:
         fresh = {x['id'] for x in top or []}
         if top:
@@ -171,7 +253,63 @@ def refresh(connect, get=fetch, now=None):
                 store(db, x, now)
     with closing(connect()) as db, db:
         settle(db, now)
+    try:
+        translate_new(connect, tr)
+    except Exception as e:
+        errors.append('translate ' + type(e).__name__)
     return errors
+
+
+# ---------- translation ----------
+
+def translate(texts):
+    """English questions to Russian. DeepL when DEEPL_API_KEY is set, otherwise the free Google endpoint."""
+    key = os.environ.get('DEEPL_API_KEY', '').strip()
+    if key:
+        host = 'api-free.deepl.com' if key.endswith(':fx') else 'api.deepl.com'
+        body = json.dumps(dict(text=texts, source_lang='EN', target_lang='RU')).encode()
+        req = Request(f'https://{host}/v2/translate', body, {'Authorization': 'DeepL-Auth-Key ' + key, 'Content-Type': 'application/json'})
+        with urlopen(req, timeout=15) as r:
+            return [x['text'] for x in json.load(r)['translations']]
+    def google(s):
+        url = 'https://translate.googleapis.com/translate_a/single?' + urlencode(dict(client='gtx', sl='en', tl='ru', dt='t', q=s))
+        with urlopen(Request(url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=10) as r:
+            return ''.join(part[0] for part in json.load(r)[0] if part and part[0])
+    # One request per batch keeps us well under Google's rate limit; per-item only if lines got merged.
+    clean = [' '.join(s.split()) for s in texts]
+    lines = google('\n'.join(clean)).split('\n')
+    if len(lines) == len(clean):
+        return lines
+    out = []
+    for s in clean:
+        out.append(google(s))
+        time.sleep(0.5)
+    return out
+
+
+_pause = [0]
+
+
+def translate_new(connect, tr=None):
+    tr = tr or translate
+    if time.time() < _pause[0]:
+        return
+    with closing(connect()) as db:
+        rows = db.execute("""SELECT id,q FROM pm_poly WHERE q_ru IS NULL AND status IN ('open','closed') AND (top IS NOT NULL OR id IN (SELECT id FROM pm_pin))
+            ORDER BY coalesce(top,999) LIMIT ?""", (TRANSLATE_PER_CYCLE,)).fetchall()
+    for i in range(0, len(rows), 20):
+        part = rows[i:i + 20]
+        try:
+            done = tr([q for _, q in part])
+        except Exception as e:
+            # The translator refused (rate limit or network): show originals and retry in 30 minutes.
+            _pause[0] = time.time() + 1800
+            print('Polymarket translate', type(e).__name__, flush=True)
+            return
+        with closing(connect()) as db, db:
+            for (mid, q), ru in zip(part, done):
+                if ru and ru.strip():
+                    db.execute('UPDATE pm_poly SET q_ru=? WHERE id=? AND q=?', (ru.strip()[:300], mid, q))
 
 
 def one(market_id, get=fetch):
@@ -265,7 +403,7 @@ def money(n):
 def settle(db, now):
     # Polymarket bets: fixed odds, refunded when the market is voided.
     for status, result, mid, q, outcomes in db.execute(
-            "SELECT status,result,id,q,outcomes FROM pm_poly WHERE status IN ('resolved','void') AND id IN (SELECT m FROM pm_bet WHERE kind='poly' AND pay IS NULL)").fetchall():
+            "SELECT status,result,id,coalesce(q_ru,q),outcomes FROM pm_poly WHERE status IN ('resolved','void') AND id IN (SELECT m FROM pm_bet WHERE kind='poly' AND pay IS NULL)").fetchall():
         names = json.loads(outcomes)
         wins = {}
         for bid, c, u, n, side, stake, k in db.execute(
@@ -279,10 +417,30 @@ def settle(db, now):
     # Polymarket bets on a market that stayed closed and unresolved for 30 days are refunded.
     for mid, in db.execute("SELECT id FROM pm_poly WHERE status='closed' AND ends>0 AND ends<?", (now - 30 * 86400,)).fetchall():
         db.execute("UPDATE pm_poly SET status='void' WHERE id=?", (mid,))
+    # Group markets decided by vote: call for votes when betting closes, settle when the window ends.
+    for mid, c, q, options in db.execute("SELECT id,c,q,options FROM pm_own WHERE status='open' AND vote=1 AND asked=0 AND ends<=?", (now,)).fetchall():
+        db.execute('UPDATE pm_own SET asked=1 WHERE id=?', (mid,))
+        notify(db, c, f'P28  /  Прогнозы\nПриём ставок закрыт: «{q[:200]}»\nАвтор тоже ставил, поэтому итог решает группа. Голосуйте в «Прогнозах» → «Группа»: {QUORUM} голоса за вариант решают сразу, иначе через {VOTE_HOURS} ч побеждает лидер')
+    for mid, c, q in db.execute("SELECT id,c,q FROM pm_own WHERE status='open' AND vote=1 AND ends<?", (now - VOTE_HOURS * 3600,)).fetchall():
+        tally = votes(db, mid)
+        top = max(tally.values(), default=0)
+        leaders = [k for k, v in tally.items() if v == top]
+        if top >= 2 and len(leaders) == 1:
+            notify(db, c, 'P28  /  Прогнозы · голосование\n' + resolve_own(db, mid, leaders[0], now))
+        else:
+            void_own(db, mid, now)
+            notify(db, c, f'P28  /  Прогнозы\nПо рынку «{q[:200]}» группа не договорилась. Ставки вернулись')
     # Group markets the author forgot: refunded a week after closing.
-    for mid, c, q in db.execute("SELECT id,c,q FROM pm_own WHERE status='open' AND ends<?", (now - 7 * 86400,)).fetchall():
+    for mid, c, q in db.execute("SELECT id,c,q FROM pm_own WHERE status='open' AND vote=0 AND ends<?", (now - 7 * 86400,)).fetchall():
         void_own(db, mid, now)
         notify(db, c, f'P28  /  Прогнозы\nРынок «{q[:200]}» не получил итога за неделю. Ставки вернулись')
+
+
+def votes(db, mid):
+    tally = {}
+    for side, in db.execute('SELECT side FROM pm_vote WHERE m=?', (mid,)):
+        tally[side] = tally.get(side, 0) + 1
+    return tally
 
 
 def own_pool(db, mid, count):
@@ -326,15 +484,16 @@ def chat_of(db, key):
 
 
 def poly_row(r, title=None):
-    mid, q, outcomes, prices, ends, vol, image, status, result, top, seen, closed, history = r
+    mid, q, outcomes, prices, ends, vol, image, status, result, top, seen, closed, history, cat, q_ru, move = r
     prices = json.loads(prices)
     fresh = time.time() - seen < STALE
     return dict(id=mid, q=q, title=title or '', outcomes=[YES.get(x, x) for x in json.loads(outcomes)], prices=prices,
                 odds=[odds(p) if status == 'open' and not closed and fresh and bettable(p) else 0 for p in prices],
-                ends=ends, vol=round(vol), image=image, status=status, result=result, top=top, history=json.loads(history))
+                ends=ends, vol=round(vol), image=image, status=status, result=result, top=top, history=json.loads(history)[-40:],
+                cat=cat or 'fun', ru=q_ru or '', move=round(move or 0, 3))
 
 
-POLY = 'id,q,outcomes,prices,ends,vol,image,status,result,top,seen,closed,history'
+POLY = 'id,q,outcomes,prices,ends,vol,image,status,result,top,seen,closed,history,cat,q_ru,move'
 
 
 def view(db, c, u, n):
@@ -343,17 +502,21 @@ def view(db, c, u, n):
     pinned = [poly_row(r[:-1], r[-1]) for r in db.execute(
         f"SELECT {','.join('p.' + x for x in POLY.split(','))},g.title FROM pm_pin g JOIN pm_poly p ON p.id=g.id WHERE g.c=? AND p.status IN ('open','closed') ORDER BY g.t DESC", (c,))]
     own = []
-    for mid, author, aname, q, options, ends, status, result, t in db.execute(
-            "SELECT id,author,aname,q,options,ends,status,result,t FROM pm_own WHERE c=? AND (status='open' OR done>?) ORDER BY status<>'open',ends", (c, time.time() - 3 * 86400)).fetchall():
+    for mid, author, aname, q, options, ends, status, result, t, vote in db.execute(
+            "SELECT id,author,aname,q,options,ends,status,result,t,vote FROM pm_own WHERE c=? AND (status='open' OR done>?) ORDER BY status<>'open',ends", (c, time.time() - 3 * 86400)).fetchall():
         options = json.loads(options)
         bets = db.execute("SELECT n,side,sum(stake) FROM pm_bet WHERE kind='own' AND m=? GROUP BY u,side ORDER BY sum(stake) DESC", (str(mid),)).fetchall()
+        ballots = db.execute('SELECT u,n,side FROM pm_vote WHERE m=?', (mid,)).fetchall()
         own.append(dict(id=mid, author=author, aname=aname, q=q, options=options, ends=ends, status=status, result=result, t=t,
+                        vote=bool(vote), until=ends + VOTE_HOURS * 3600, quorum=QUORUM,
+                        votes=[sum(1 for x in ballots if x[2] == i) for i in range(len(options))],
+                        voters=[dict(n=x[1], side=x[2]) for x in ballots], myvote=next((x[2] for x in ballots if x[0] == u), None),
                         pool=own_pool(db, mid, len(options)), bets=[dict(n=a, side=b, stake=s) for a, b, s in bets]))
     mine = []
     for bid, kind, m, side, stake, k, t, pay in db.execute(
             'SELECT id,kind,m,side,stake,odds,t,pay FROM pm_bet WHERE c=? AND u=? ORDER BY id DESC LIMIT 60', (c, u)).fetchall():
         if kind == 'poly':
-            row = db.execute('SELECT q,outcomes,status,result FROM pm_poly WHERE id=?', (m,)).fetchone() or ('Рынок', '[]', '', None)
+            row = db.execute('SELECT coalesce((SELECT title FROM pm_pin WHERE c=? AND id=pm_poly.id),q_ru,q),outcomes,status,result FROM pm_poly WHERE id=?', (c, m)).fetchone() or ('Рынок', '[]', '', None)
             names = json.loads(row[1])
             label = YES.get(names[side], names[side]) if side < len(names) else '?'
         else:
@@ -364,7 +527,7 @@ def view(db, c, u, n):
         mine.append(dict(id=bid, kind=kind, m=m, q=row[0], side=label, stake=stake, odds=k, t=t, pay=pay, state=state))
     safe = bank.first(db, 'SELECT safe FROM b11_user WHERE c=? AND u=?', c, u)
     held = bank.first(db, 'SELECT coalesce(sum(stake),0) FROM pm_bet WHERE c=? AND u=? AND pay IS NULL', c, u)
-    return dict(me=u, admin=u in admins(), safe=safe, held=held, top=top, pinned=pinned, own=own, mine=mine,
+    return dict(cats=CATS, me=u, admin=u in admins(), safe=safe, held=held, top=top, pinned=pinned, own=own, mine=mine,
                 hours=HOURS, min=MIN_STAKE, t=int(time.time()))
 
 
@@ -416,23 +579,36 @@ def act(connect, c, u, n, b):
             return dict(ok=mid)
         mid = b.get('id')
         check(type(mid) == int, 'Выбери рынок')
-        row = db.execute('SELECT author,q,options,ends,status FROM pm_own WHERE id=? AND c=?', (mid, c)).fetchone()
+        row = db.execute('SELECT author,q,options,ends,status,vote FROM pm_own WHERE id=? AND c=?', (mid, c)).fetchone()
         check(row, 'Рынок не найден')
-        author, q, options, ends, status = row
+        author, q, options, ends, status, vote = row
         options = json.loads(options)
-        boss = u == author or u in admins()
+        admin = u in admins()
+        boss = u == author or admin
         if op == 'bet':
             side, stake, nonce = b.get('side'), b.get('stake'), b.get('nonce')
             check(type(side) == int and 0 <= side < len(options) and type(stake) == int and isinstance(nonce, str) and re.fullmatch('[a-zA-Z0-9-]{12,64}', nonce), 'Проверь ставку')
             if db.execute('SELECT 1 FROM pm_bet WHERE c=? AND u=? AND nonce=?', (c, u, nonce)).fetchone():
                 return dict(ok=True)
-            check(u != author, 'Автор рынка не ставит на свой рынок')
             check(status == 'open' and now < ends, 'Приём ставок закрыт')
             check(MIN_STAKE <= stake <= MAX_STAKE, f'Ставка от {MIN_STAKE} до {money(MAX_STAKE)}')
             other = db.execute("SELECT side FROM pm_bet WHERE kind='own' AND m=? AND u=? LIMIT 1", (str(mid), u)).fetchone()
             check(not other or other[0] == side, 'Ты уже ставишь на другой вариант этого рынка')
             take(db, c, u, n, int(now), stake, 'Прогноз группы №' + str(mid), nonce)
             db.execute("INSERT INTO pm_bet(c,u,n,kind,m,side,stake,t,nonce) VALUES(?,?,?,'own',?,?,?,?,?)", (c, u, n, str(mid), side, stake, int(now), nonce))
+            if u == author and not vote:
+                # The author has a stake now, so the outcome moves to a group vote.
+                db.execute('UPDATE pm_own SET vote=1 WHERE id=?', (mid,))
+                notify(db, c, f'P28  /  Прогнозы\n{n} ставит на свой рынок «{q[:200]}». Итог решит голосование группы')
+            return dict(ok=True)
+        if op == 'vote':
+            result = b.get('result')
+            check(vote and status == 'open', 'Итог этого рынка объявляет автор')
+            check(now >= ends, 'Голосование начнётся после закрытия приёма ставок')
+            check(type(result) == int and 0 <= result < len(options), 'Выбери исход')
+            db.execute('INSERT OR REPLACE INTO pm_vote VALUES(?,?,?,?,?)', (mid, u, n, result, int(now)))
+            if votes(db, mid).get(result, 0) >= QUORUM:
+                notify(db, c, 'P28  /  Прогнозы · голосование\n' + resolve_own(db, mid, result, now))
             return dict(ok=True)
         check(boss, 'Это может только автор рынка')
         check(status == 'open', 'Рынок уже закрыт')
@@ -440,12 +616,14 @@ def act(connect, c, u, n, b):
             db.execute('UPDATE pm_own SET ends=? WHERE id=?', (int(min(ends, now)), mid))
             return dict(ok=True)
         if op == 'void':
+            check(admin or not vote or now < ends, 'Когда идёт голосование, отменить рынок может только админ')
             void_own(db, mid, now)
             notify(db, c, f'P28  /  Прогнозы\nРынок «{q}» отменён. Ставки вернулись')
             return dict(ok=True)
         if op == 'resolve':
             result = b.get('result')
             check(type(result) == int and 0 <= result < len(options), 'Выбери исход')
+            check(admin or not vote, 'Автор тоже ставил, поэтому итог решает голосование группы')
             check(now >= ends, 'Итог можно объявить после окончания приёма ставок. Закрой приём раньше, если событие уже случилось')
             notify(db, c, 'P28  /  Прогнозы\n' + resolve_own(db, mid, result, now))
             return dict(ok=True)
@@ -468,7 +646,7 @@ def install(app, connect, auth):
                 fresh = await asyncio.to_thread(one, str(b.get('m')))
                 got = await asyncio.to_thread(bet_poly, connect, c, u, n, b, fresh)
                 out = {'placed': got}
-            elif op in ('create', 'bet', 'close', 'void', 'resolve'):
+            elif op in ('create', 'bet', 'close', 'void', 'resolve', 'vote'):
                 out = await asyncio.to_thread(act, connect, c, u, n, b)
             else:
                 check(op == 'view', 'Неизвестный запрос')
@@ -499,7 +677,7 @@ def worker(connect):
 
 def command(db, c):
     """Short text for /markets in the chat."""
-    top = db.execute('SELECT q,prices,outcomes FROM pm_poly WHERE top IS NOT NULL ORDER BY top LIMIT 5').fetchall()
+    top = db.execute('SELECT coalesce(q_ru,q),prices,outcomes FROM pm_poly WHERE top IS NOT NULL ORDER BY top LIMIT 5').fetchall()
     own = db.execute("SELECT id,q FROM pm_own WHERE c=? AND status='open' ORDER BY ends LIMIT 5", (c,)).fetchall()
     lines = ['🔮 P28 Прогнозы · игровые ₽']
     if top:
