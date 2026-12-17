@@ -75,7 +75,7 @@ nav button{font-size:clamp(10px,3.15vw,14px);padding-inline:1px}nav button.on{ba
 </style></head><body>
 <header><button data-a="back">‹ Клуб</button><b>P28 <em>SPORT</em></b><button data-a="rules">?</button></header>
 <div id="pool11"></div><section class="hero"><svg viewBox="0 0 200 160" fill="none" stroke="#96ff9466" stroke-width="1.5"><path d="M24 0V160M110 0V160M24 37H63V123H24M24 61H40V99H24"/><circle cx="110" cy="80" r="29"/><path stroke="#dbff78" stroke-dasharray="5 5" d="M34 79Q61 19 96 62T163 101"/><circle cx="96" cy="62" r="8" fill="#dbff78"/><path d="M62 88l12 12m0-12-12 12M125 32l12 12m0-12-12 12" stroke="#eefeee" stroke-width="3"/></svg>
-<span id="label11" class="tag">Игровой баланс · неделя</span><h1 id="cash">— ₽</h1><span id="week">Понедельник · 00:00 МСК</span><div id="summary10"></div></section><input type="search" autocapitalize="off" placeholder="Поиск команды или лиги" id="search10" aria-label="Поиск команды или лиги">
+<span id="label11" class="tag">На ставки · фрибет + кошелёк</span><h1 id="cash">— ₽</h1><span id="week">Понедельник · 00:00 МСК</span><div id="summary10"></div></section><input type="search" autocapitalize="off" placeholder="Поиск команды или лиги" id="search10" aria-label="Поиск команды или лиги">
 <div id="screen11"></div><div id="filter"></div><small id="state"></small><main id="main"></main>
 <div id="ticket"></div><nav id="nav"></nav><dialog id="sheet"></dialog><div id="note" popover="manual" hidden></div>
 <script>
@@ -216,7 +216,7 @@ function estimate(){
  for(let j=start;j<n;j++)walk(j+1,left-1,m*picks[j].price)}
  walk(0,k,1)
  fromSafe12=Math.max(0,stake-weekly12)
- $('estimate').textContent=(fromSafe12?'Из сейфа '+money(fromSafe12)+' · ':'')+'Если все пройдут ≈ '+money(Math.round(sum))
+ $('estimate').textContent=(fromSafe12?'Из кошелька '+money(fromSafe12)+' · ':'')+'Если все пройдут ≈ '+money(Math.round(sum))
 }
 function slip(){
  const n=picks.length;if(!n){sheet.close();return}
@@ -239,8 +239,8 @@ let quiet11='0',multi11=false,samples11=[],clock11=0,goal11={},odds11={}
 try{quiet11=localStorage.getItem('quiet11.'+pinKey)||'0'}catch{}
 function overlay11(){
 
- set('pool11',btn('bank11','Сейф и займы ↗'))
- $('label11').textContent='На ставки · игровые ₽'
+ set('pool11',btn('bank11','Кошелёк и займы ↗'))
+ $('label11').textContent='На ставки · фрибет + кошелёк'
 
  set('screen11',btn('multi11',multi11?'‹ К списку':'Мой стадион · '+pins10.length+'/4',multi11?'on':'')+btn('quiet11',quiet11==='hide'?'Счёт скрыт':+quiet11?'Задержка '+quiet11+' с':'Без спойлеров'))
  $('screen11').hidden=tab>=2
@@ -434,7 +434,7 @@ async function refresh(submit=false,force=false){
   }
   $('state').textContent=d.error;if(submit)say(d.error);return}
  if(d.receipt){picks=[];nonce='';k=1;say('Купон №'+d.receipt+' принят');tg?.HapticFeedback?.notificationOccurred('success')}
- weekly12=d.weekly; $('cash').textContent=money(d.balance);set('summary10',`<span>В игре · ${money(d.held||0)}</span><span class="${d.profit<0?'loss':'win'}">Итог · ${profit(d.profit||0)}</span>`);$('week').textContent=date(d.w,false)+' — '+date(d.w+604799,false)+' · МСК'+(d.base<100000?' · Старт '+money(d.base)+' после кредита':'')
+ weekly12=d.weekly; $('cash').textContent=money(d.balance);set('summary10',`<span>Фрибет · ${money(d.weekly||0)}</span><span>Кошелёк · ${money((d.balance||0)-(d.weekly||0))}</span><span>В игре · ${money(d.held||0)}</span><span class="${d.profit<0?'loss':'win'}">Итог · ${profit(d.profit||0)}</span>`);$('week').textContent=date(d.w,false)+' — '+date(d.w+604799,false)+' · МСК'+(d.base<100000?' · Старт '+money(d.base)+' после кредита':'')
  $('state').textContent=tab<2?d.status+' · МСК':'Последние 80 купонов · МСК'
  if(view==='stats')stats=d
  else{prev9=Object.fromEntries(line.map(o=>[o.id,o.o]));ended9=d.finished||[];line=d.line;markets=d.markets;leagues=d.leagues;ingest11(d.t||Math.floor(Date.now()/1000))}
@@ -449,7 +449,7 @@ document.addEventListener('click',e=>{
  if(op==='back')return back()
  if(op==='toLine'){sheet.close();tab=0;tab9='up';league=0;day9='';query10=$('search10').value='';refresh(false,true);render();window.scrollTo(0,0);return}
  if(op==='close')return sheet.close()
- if(op==='rules')return show('Правила',`<p>Только игровые рубли. Без реальных платежей и вывода. Каждый понедельник в 00:00 МСК недельный лимит обновляется до 100 000 ₽ за вычетом просроченных долгов. На ставки сначала идёт этот лимит, затем деньги из сейфа. Все купоны участвуют в рейтинге. Остаток сейфа сохраняется.</p><p>До шести разных матчей текущей недели. Ординар — один прогноз. Экспресс — должны пройти все. В системе сумма делится между комбинациями, остаток по рублю идёт первым.</p><p>П1 и П2 — хозяева и гости. Х — ничья. ТБ и ТМ — больше и меньше. ИТ — голы одной команды. Ф — прибавка к счёту команды. Ровно по линии — возврат.</p><p>Основное время с добавленными минутами. Отмена, перенос или отсутствие результата 48 часов — коэффициент 1. Купон относится к неделе приёма. Итоги приходят после расчёта всех купонов недели.</p><p>Досрочный расчёт доступен по части купонов с live-исходами. Предложение учитывает изменение цен и скидку 8%. Итог после принятия фиксируется. Дополнительные рынки доступны при наличии коэффициентов и статистики. Жёлтые и угловые считаются по итоговой статистике поставщика.</p><p>Данные SStats могут запаздывать. Live проверяется повторно через 3 секунды. В группе видны купоны и прибыль.</p>`)
+ if(op==='rules')return show('Правила',`<p>Только игровые рубли. Без реальных платежей и вывода. Каждый понедельник в 00:00 МСК фрибет недели обновляется до 100 000 ₽. Это бесплатные ставки только на футбол: прибыль с них уходит в кошелёк, остаток сгорает. Ставка сверх фрибета берётся из кошелька. Если долг по кредиту или займу не покрыт кошельком, нехватка удерживается из фрибета. Все купоны участвуют в рейтинге.</p><p>До шести разных матчей текущей недели. Ординар — один прогноз. Экспресс — должны пройти все. В системе сумма делится между комбинациями, остаток по рублю идёт первым.</p><p>П1 и П2 — хозяева и гости. Х — ничья. ТБ и ТМ — больше и меньше. ИТ — голы одной команды. Ф — прибавка к счёту команды. Ровно по линии — возврат.</p><p>Основное время с добавленными минутами. Отмена, перенос или отсутствие результата 48 часов — коэффициент 1. Купон относится к неделе приёма. Итоги приходят после расчёта всех купонов недели.</p><p>Досрочный расчёт доступен по части купонов с live-исходами. Предложение учитывает изменение цен и скидку 8%. Итог после принятия фиксируется. Дополнительные рынки доступны при наличии коэффициентов и статистики. Жёлтые и угловые считаются по итоговой статистике поставщика.</p><p>Данные SStats могут запаздывать. Live проверяется повторно через 3 секунды. В группе видны купоны и прибыль.</p>`)
  if(op==='tab'){tab=+v;window.scrollTo(0,0);refresh(false,true)}
  if(op==='league')league=+v
  if(op==='mode')mode=v

@@ -29,9 +29,9 @@ class Plinko(TestCase):
     def test_centre_and_payout_is_whole(self):
         s = self.state()
         with patch('casino.randbelow', side_effect=[0, 1] * 6):
-            casino.step(s, 'plinko', 50, 'low')
-        self.assertEqual(s['history'][0]['pay'], 20)
-        self.assertEqual(s['balance'], 970)
+            casino.step(s, 'plinko', 100, 'low')
+        self.assertEqual(s['history'][0]['pay'], 40)
+        self.assertEqual(s['balance'], 940)
 
     def test_checks(self):
         self.assertRaises(ValueError, casino.step, self.state(), 'plinko', 100, 'mega')

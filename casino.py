@@ -1,14 +1,15 @@
-"""Private, non-transferable arcade points. All outcomes are server-side."""
+"""Casino on wallet rubles (since 13.0). All outcomes are server-side; RTP is about 96%."""
 from contextlib import closing
 from math import comb
 from secrets import randbelow
 import json
 import time
 
+import bank
 from bank import day, need
 
 ROUTES = ((80, 120), (60, 160), (40, 240))
-STAKES = (50, 100, 250, 500)
+STAKES = (100, 250, 500, 1000)
 # Plinko: 12 rows of pegs, 13 pockets. Multipliers are tenths and mirror around the centre.
 # Return to player is about 96% for every risk level (binomial pocket odds).
 PLINKO_ROWS = 12
@@ -31,7 +32,7 @@ def step(state, action, arg, risk=None):
     if not game:
         need(action in GAMES and type(arg) is int and arg in STAKES)
         need(action != 'plinko' or risk in PLINKO, 'Выбери риск')
-        need(arg <= state['balance'], 'Недостаточно фишек')
+        need(arg <= state['balance'], 'Не хватает ₽ в кошельке')
         state['balance'] -= arg
         game = dict(mode=action, stake=arg, path=[], pay=arg)
         state['round'] = game
@@ -70,27 +71,35 @@ def step(state, action, arg, risk=None):
     state['round']=None
 
 
+LABELS = {'flight': 'Полёт', 'mine': 'Кирка', 'slots': 'Слоты', 'plinko': 'Плинко'}
+
+
 def transact(connect,auth,a):
-    key,uid,_,_=auth(a['auth'])
+    key,uid,name,_=auth(a['auth'])
     action=a.get('action','view')
     with closing(connect()) as db,db:
-        # Looking at the table only reads; a play takes the write lock up front.
-        db.execute('BEGIN' if action=='view' else 'BEGIN IMMEDIATE')
+        db.execute('BEGIN IMMEDIATE')
         row=db.execute('SELECT chat FROM rooms WHERE key=?',(key,)).fetchone()
         need(row,'Открой /casino в группе')
         chat=row[0]
-        today=day(time.time())
+        t=int(time.time())
+        today=day(t)
+        bank.ensure(db,chat,uid,name)
+        bank.daily(db,chat,uid,t)
         row=db.execute('SELECT stamp,balance,rev,body FROM arcade13 WHERE chat=? AND uid=?',(chat,uid)).fetchone()
-        stamp,balance,rev,body=row or (today,5000,0,'{"round":null,"history":[]}')
+        stamp,_,rev,body=row or (today,0,0,'{"round":null,"history":[]}')
         s=json.loads(body)
-        s['balance']=balance
-        if stamp!=today:
-            s['balance']=max(balance,5000-(s['round'] or {}).get('stake',0))
+        s['balance']=bank.first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',chat,uid)
         if action!='view':
             need(type(a.get('rev')) is int and a['rev']==rev,'Раунд изменился. Обнови стол')
+            before=s['balance']
             step(s,action,a.get('arg'),a.get('risk'))
             rev+=1
-        if row is None or stamp!=today or action!='view':
-            db.execute('INSERT OR REPLACE INTO arcade13 VALUES(?,?,?,?,?,?)',
-                       (chat,uid,today,s['balance'],rev,json.dumps(s)))
-        return dict(s,rev=rev,plinko=PLINKO)
+            delta=s['balance']-before
+            if delta:
+                g=s['round'] or s['history'][0]
+                what='ставка' if s['round'] else 'итог '+format(delta,'+d')
+                bank.log(db,chat,uid,t,'casino',abs(delta),delta,'Казино · '+LABELS.get(g['mode'],'')+' · '+what)
+            db.execute('INSERT OR REPLACE INTO arcade13 VALUES(?,?,?,?,?,?)',(chat,uid,today,0,rev,json.dumps(s)))
+        s['balance']=bank.first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',chat,uid)
+        return dict(s,rev=rev,plinko=PLINKO,stakes=STAKES)

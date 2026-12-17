@@ -440,7 +440,7 @@ def command(db,c,u,n,cmd):
         line=[x for x in feed.line() if (x['s']=='Live')==(cmd=='live')]
         return header+('\n'.join((datetime.fromtimestamp(x['t'],MSK).strftime('%d.%m %H:%M') if cmd=='matches' else ':'.join(map(str,x['score'])))+f" · {x['h']} — {x['a']}" for x in line[:12]) or 'Сейчас в списке нет матчей. '+feed.status())
     r=next(x for x in board(db,c,w) if x['u']==u)
-    return header+f"{r['n']} · {r['rank']}\nБаланс · {money(balance(db,c,u,w))} · в игре {money(r['held'])}\nКупонов {r['count']} · прибыль {money(r['profit'])}\nЛимит недели · {money(bank.base(db,c,u,w))}. Обмен /bank\n/live · /matches · /bets · /sporttop · /sportall"
+    return header+f"{r['n']} · {r['rank']}\nБаланс · {money(balance(db,c,u,w))} · в игре {money(r['held'])}\nКупонов {r['count']} · прибыль {money(r['profit'])}\nФрибет недели · {money(bank.base(db,c,u,w))}. Кошелёк /bank\n/live · /matches · /bets · /sporttop · /sportall"
 class Reject(Exception):
     def __init__(self,msg,**extra):
         super().__init__(msg);self.extra=extra
@@ -499,7 +499,7 @@ async def place(connect,c,u,b):
         check(s<=balance(db,c,u,w),'Недостаточно виртуальных ₽')
         check(not db.execute('SELECT 1 FROM sp_slip WHERE c=? AND u=? AND t>?',(c,u,t-3)).fetchone(),'Подожди 3 секунды')
         own=max(0,s-bank.weekly(db,c,u,w))
-        check(b.get('fromSafe',0)==own,'Проверь сумму из сейфа и открой купон заново')
+        check(b.get('fromSafe',0)==own,'Проверь сумму из кошелька и открой купон заново')
         bank.collect(db,t)
         sid=db.execute('INSERT INTO sp_slip(c,u,w,t,nonce,k,stake,legs) VALUES(?,?,?,?,?,?,?,?)',(c,u,w,t,b['nonce'],k,s,json.dumps(legs,ensure_ascii=False))).lastrowid
         bank.fund(db,c,u,w,t,sid)

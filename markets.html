@@ -37,7 +37,7 @@ dialog::backdrop{background:#04030cc4}dialog h2{margin:0 0 6px}input{width:100%;
 </style></head><body>
 <header><button data-a="back">‹ Клуб</button><b>P28 <em>Прогнозы</em></b><button data-a="rules">?</button></header>
 <section class="hero"><svg viewBox="0 0 120 120" fill="none" stroke="#d8ccff" stroke-width="1.4"><circle cx="70" cy="56" r="34"/><path d="M40 98h60M52 90h36l-6 8H58Z"/><path d="M56 44q10-12 24 0" stroke-dasharray="3 4"/><circle cx="62" cy="56" r="3" fill="#d8ccff"/><circle cx="80" cy="50" r="2" fill="#d8ccff"/></svg>
-<span class="tag">Сейф · игровые ₽</span><h1 id="safe">—</h1><small id="held"></small></section>
+<span class="tag">Кошелёк · игровые ₽</span><h1 id="safe">—</h1><small id="held"></small></section>
 <div class="tabs" id="tabs"></div><main id="main"><p class="blank">Загружаем рынки…</p></main>
 <dialog id="sheet"></dialog><div id="note" hidden></div>
 <script>
@@ -91,7 +91,7 @@ function mine(){
   return `<article><div class="between"><small>${b.kind==='poly'?'Polymarket':'Группа'} · ${new Date(b.t*1000).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</small>${st}</div><p style="margin:6px 0"><b>${esc(b.q)}</b></p><small>${esc(b.side)} · ${money(b.stake)}${b.odds?' · ×'+b.odds.toFixed(2)+' → '+money(Math.floor(b.stake*b.odds)):''}</small></article>`}).join('')
 }
 function render(){
- $('safe').textContent=money(d.safe);$('held').textContent=d.held?'В открытых прогнозах · '+money(d.held):'Ставки списываются из сейфа клуба'
+ $('safe').textContent=money(d.safe);$('held').textContent=d.held?'В открытых прогнозах · '+money(d.held):'Ставки списываются из кошелька клуба'
  const names=['Топ','Группа · '+d.own.filter(m=>m.status==='open').length,'Мои']
  $('tabs').innerHTML=names.map((n,i)=>`<button class="${tab===i?'on':''}" data-a="tab:${i}">${n}</button>`).join('')
  let h=''
@@ -117,7 +117,7 @@ function betSheet(){
  sheet.innerHTML=`<div class="between"><h2>Прогноз</h2><button data-a="x">✕</button></div><p><b>${esc(bet.q)}</b></p>
  <div class="between"><span class="big">${esc(bet.label)}</span><b>${bet.kind==='poly'?'×'+bet.odds.toFixed(2):'тотализатор'}</b></div>
  ${bet.note?'<p class="minus">'+esc(bet.note)+'</p>':''}
- <small>Сумма · от ${d.min} ₽, в сейфе ${money(d.safe)}</small><input id="stake" type="number" inputmode="numeric" value="${bet.stake}">
+ <small>Сумма · от ${d.min} ₽, в кошельке ${money(d.safe)}</small><input id="stake" type="number" inputmode="numeric" value="${bet.stake}">
  <div class="chips">${[100,500,1000,5000,10000].map(v=>`<button data-a="sum:${v}">${money(v)}</button>`).join('')}</div>
  <p>${bet.kind==='poly'?'Выплата при угадывании · <b>'+money(est)+'</b>':'Если итог такой и банк не изменится · ≈ <b>'+money(est)+'</b>'}</p>
  <button class="primary" data-a="send" ${busy?'disabled':''}>Подтвердить · ${money(bet.stake)}</button>`
@@ -163,7 +163,7 @@ document.addEventListener('click',e=>{
  if(op==='cat'){cat=x;shown=20;render();return}
  if(op==='sort'){sort=x;shown=20;render();return}
  if(op==='more'){shown+=20;render();return}
- if(op==='rules')return (sheet.innerHTML=`<div class="between"><h2>Как это работает</h2><button data-a="x">✕</button></div><p>Только игровые рубли клуба, без реальных денег и вывода.</p><p><b>Polymarket.</b> До 100 самых торгуемых рынков Polymarket по темам: Россия, спорт, политика, экономика и всё интересное. Обновляются сами раз в 3 минуты, вопросы переводятся на русский автоматически, оригинал — мелким шрифтом. Вероятность берётся с Polymarket, коэффициент = 1 / вероятность минус 5%. Ставка фиксируется на момент подтверждения. Когда Polymarket объявляет итог, выплата приходит в сейф. Если рынок отменён или решён 50/50 — возврат.</p><p><b>Рынки группы.</b> Любой задаёт вопрос и варианты. Ставки идут в общий банк, угадавшие делят его пропорционально ставкам. Итог объявляет автор. Если автор тоже поставил, итог решает голосование: 3 голоса за вариант решают сразу, иначе через сутки побеждает лидер, а при ничьей ставки возвращаются. Админ может объявить итог или отменить рынок.</p><p>Админ добавляет рынки Polymarket командой /admin market &lt;ссылка&gt;.</p>`,sheet.showModal())
+ if(op==='rules')return (sheet.innerHTML=`<div class="between"><h2>Как это работает</h2><button data-a="x">✕</button></div><p>Только игровые рубли клуба, без реальных денег и вывода.</p><p><b>Polymarket.</b> До 100 самых торгуемых рынков Polymarket по темам: Россия, спорт, политика, экономика и всё интересное. Обновляются сами раз в 3 минуты, вопросы переводятся на русский автоматически, оригинал — мелким шрифтом. Вероятность берётся с Polymarket, коэффициент = 1 / вероятность минус 5%. Ставка фиксируется на момент подтверждения. Когда Polymarket объявляет итог, выплата приходит в кошелёк. Если рынок отменён или решён 50/50 — возврат.</p><p><b>Рынки группы.</b> Любой задаёт вопрос и варианты. Ставки идут в общий банк, угадавшие делят его пропорционально ставкам. Итог объявляет автор. Если автор тоже поставил, итог решает голосование: 3 голоса за вариант решают сразу, иначе через сутки побеждает лидер, а при ничьей ставки возвращаются. Админ может объявить итог или отменить рынок.</p><p>Админ добавляет рынки Polymarket командой /admin market &lt;ссылка&gt;.</p>`,sheet.showModal())
  if(op==='pbet'){const m=[...d.pinned,...d.top].find(m=>m.id===x);if(!m)return;const i=+y
   bet={kind:'poly',id:x,side:i,q:m.title||m.ru||m.q,label:m.outcomes[i],odds:m.odds[i],stake:bet?.stake||1000,nonce:nonce()};return betSheet()}
  if(op==='obet'){const m=d.own.find(m=>m.id===+x),i=+y,total=m.pool.reduce((a,b)=>a+b,0)
@@ -180,7 +180,7 @@ document.addEventListener('click',e=>{
  if(op==='voidok')return act({op:'void',id:+x},'Рынок отменён')
  if(op==='resolve'){const m=d.own.find(m=>m.id===+x);sheet.innerHTML=`<div class="between"><h2>Итог рынка</h2><button data-a="x">✕</button></div><p><b>${esc(m.q)}</b></p><small>Выбери, что произошло. Выплаты уйдут сразу, отменить нельзя.</small><div class="outs many" style="margin-top:10px">${m.options.map((o,i)=>`<button class="out" data-a="resok:${m.id}:${i}"><span>${esc(o)}</span><b>${money(m.pool[i])}</b></button>`).join('')}</div>`;return sheet.showModal()}
  if(op==='vote')return act({op:'vote',id:+x,result:+y},'Голос учтён')
- if(op==='resok')return act({op:'resolve',id:+x,result:+y},'Итог объявлен, выплаты в сейфах')
+ if(op==='resok')return act({op:'resolve',id:+x,result:+y},'Итог объявлен, выплаты в кошельках')
 })
 load();timer=setInterval(()=>{if(!document.hidden&&!sheet.open)load()},30000)
 </script></body></html>

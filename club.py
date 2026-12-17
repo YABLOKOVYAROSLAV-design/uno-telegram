@@ -12,7 +12,8 @@ import mafia
 
 GAMES = {'durak':('Дурак',2,6),'poker':('Покер',2,9),'21':('21 очко',1,6),
          'nard':('Нарды',2,2),'city':('Кварталы',2,6),'mafia':('Мафия',4,10)}
-MONEY = {'durak':'Козыри','poker':'Фишки','21':'Жетоны'}
+# Tables with a buy-in. Since 13.0 every buy-in and payout goes through the wallet (b11_user.safe) in rubles.
+MONEY = {'durak':'₽','poker':'₽','21':'₽'}
 RANKS='23456789TJQKA'
 SUITS='♠♥♦♣'
 
@@ -860,15 +861,20 @@ def muted(db,chat):
 
 def account(db,chat,k,p,name):
     db.execute("""INSERT INTO club_players(chat,game,uid,name,balance) VALUES(?,?,?,?,?)
-      ON CONFLICT(chat,game,uid) DO UPDATE SET name=excluded.name""",(chat,k,p,name,10000 if k in MONEY else 0))
+      ON CONFLICT(chat,game,uid) DO UPDATE SET name=excluded.name""",(chat,k,p,name,0))
 
 def wallet(db,chat,k,p):
-    row=db.execute('SELECT balance,bonus FROM club_players WHERE chat=? AND game=? AND uid=?',(chat,k,p)).fetchone()
-    return row or (10000,'')
+    """(rubles in the player's wallet, ''). The same wallet pays every table."""
+    return (bank.first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',chat,p),'')
 
-def transfer(db,chat,k,p,n):
-    cur=db.execute('UPDATE club_players SET balance=balance+? WHERE chat=? AND game=? AND uid=? AND balance+?>=0',(n,chat,k,p,n))
-    require(cur.rowcount==1,'Недостаточно валюты у одного из участников')
+def transfer(db,chat,k,p,n,label=None):
+    """Move n rubles between the wallet and a table: minus is a buy-in, plus a payout or refund."""
+    if not n:return
+    name=bank.first(db,'SELECT name FROM club_players WHERE chat=? AND game=? AND uid=?',chat,k,p) or 'Игрок'
+    bank.ensure(db,chat,p,name)
+    title=label or GAMES[k][0]+(' · взнос' if n<0 else ' · выплата')
+    try:bank.log(db,chat,p,int(time.time()),'table',abs(n),n,title)
+    except ValueError:require(False,'Недостаточно ₽ в кошельке у одного из участников')
 
 def nameplate(n):return TITLES[min(len(TITLES)-1,n)]
 
@@ -884,8 +890,8 @@ def settle_club(db,chat,key,s):
         lost=int(s['loser']==q)
         db.execute("""UPDATE club_players SET games=games+1,wins=wins+?,losses=(CASE WHEN day=? THEN losses ELSE 0 END)+?,day=?
          WHERE chat=? AND game=? AND uid=?""",(int(q in s['winners']),today(),lost,today(),chat,k,q))
-        transfer(db,chat,k,q,s['paid'][q])
-        lines.append(('★ ' if q in s['winners'] else '')+s['names'][q]+(f"  {changes[q]:+} {MONEY[k]}" if k in MONEY else ''))
+        transfer(db,chat,k,q,s['paid'][q],GAMES[k][0]+' · итог '+format(changes[q],'+d')+' ₽' if k in MONEY else None)
+        lines.append(('★ ' if q in s['winners'] else '')+s['names'][q]+(f"  {changes[q]:+} ₽" if k in MONEY else ''))
     if k=='poker':
         lines=['P28  /  Покер · '+('Делёж' if len(s['winners'])>1 else 'Победа')+' · '+', '.join(s['names'][q] for q in s['winners']),s['why']]
         if s.get('hands10'):
@@ -896,7 +902,7 @@ def settle_club(db,chat,key,s):
         if not s.get('hands10') and s['board']:lines.append('Стол · '+' '.join(map(label,s['board'])))
         for q in sorted(s['ps'],key=lambda x:-s['paid'][x]):
             result=None if s.get('hands10') else s.get('five',{}).get(q)
-            lines.append(s['names'][q]+' · '+s['outcomes'][q]+f" · {s['paid'][q]-s['stake']:+} фишек"+(' · '+result['title']+'  '+' '.join(map(label,result['cards'])) if result else ''))
+            lines.append(s['names'][q]+' · '+s['outcomes'][q]+f" · {s['paid'][q]-s['stake']:+} ₽"+(' · '+result['title']+'  '+' '.join(map(label,result['cards'])) if result else ''))
     if k=='city':
         lines[0]+=' · '+mapdata(s)['name']
         lines.append('Звания сегодня')
@@ -913,13 +919,6 @@ def settle_club(db,chat,key,s):
 def transition(db,chat,key,s,p,name,a,photo=""):
     k=s['k'];op=a['op'];ps=s['ps'];money=k in MONEY
     cost=s['stake']*s.get('series10',1)
-    if op=='bonus':
-        require(money and s['phase']=='lobby','Пополнение доступно до партии')
-        account(db,chat,k,p,name)
-        balance,last=wallet(db,chat,k,p)
-        require(balance<min(stakes(k)) and last!=today(),'Резерв доступен раз в день, если не хватает на минимальный взнос')
-        db.execute('UPDATE club_players SET balance=balance+1000,bonus=? WHERE chat=? AND game=? AND uid=?',(today(),chat,k,p))
-        return s
     require(op in legal(s,p),'Действие недоступно. Проверьте очередь.')
     if op=='clear':
         return table(k,s['rev'],s['button'])
@@ -966,7 +965,7 @@ def transition(db,chat,key,s,p,name,a,photo=""):
     elif op=='ready':
         if p in s['ready']:s['ready'].remove(p)
         else:
-            require(not money or wallet(db,chat,k,p)[0]>=cost,'Недостаточно средств. Уменьшите взнос.')
+            require(not money or wallet(db,chat,k,p)[0]>=cost,'Не хватает ₽ в кошельке. Уменьшите взнос.')
             s['ready'].append(p)
     elif op=='start':
         for q in ps:transfer(db,chat,k,q,-cost)
@@ -1017,7 +1016,7 @@ def transition(db,chat,key,s,p,name,a,photo=""):
         settle_club(db,chat,key,s)
     return s
 
-def stakes(k):return [500,1000,2000,5000] if k=='poker' else [50,100,250,500]
+def stakes(k):return [500,1000,2000,5000] if k=='poker' else [100,250,500,1000]
 
 def view(db,chat,s,p):
     k=s['k'];done=s['phase']=='done'
@@ -1035,7 +1034,6 @@ def view(db,chat,s,p):
     if k in MONEY:
         n,last=wallet(db,chat,k,p)
         v.update(balance=n,unitName=MONEY[k],stakes=stakes(k),skins=[it for it, in db.execute('SELECT item FROM club_skins WHERE chat=? AND uid=? AND game=?',(chat,p,k))])
-        if n<min(stakes(k)) and last!=today() and s['phase']=='lobby':v['ops']['bonus']='Резерв +1 000'
     if k=='city':
         v['custom11']={q:bank.persona(db,chat,q).get('piece') for q in s['ps']}
         v.update(selectedMap=chosen(s),edition=mapdata(s))
@@ -1092,12 +1090,13 @@ def transact(connect,auth,a):
             require(game in MONEY and item in ('velvet','aura','spark','back'),'Стиль недоступен')
             require(not db.execute('SELECT 1 FROM club_skins WHERE chat=? AND uid=? AND game=? AND item=?',(chat,p,game,item)).fetchone(),'Уже в коллекции')
             account(db,chat,game,p,name)
-            transfer(db,chat,game,p,-500)
-            bank.assets(db,chat,p,game,-500)
+            transfer(db,chat,game,p,-500,'Стиль стола · '+GAMES[game][0])
             db.execute('INSERT INTO club_skins VALUES (?,?,?,?)',(chat,p,game,item))
             return dict(ok=True)
         if k=='home':
             require(op=='view','Неизвестный запрос')
+            bank.ensure(db,chat,p,name)
+            bank.daily(db,chat,p,int(time.time()))
             tables=dict((x,json.loads(y)) for x,y in db.execute('SELECT game,body FROM club_tables WHERE chat=?',(chat,)))
             u=json.loads(row[1]);tables['uno']=dict(ps=u['players'],phase=u['phase'],photos=u.get('avatars',{}),names=u['names'])
             return dict(tables={x:dict(n=len(y['ps']),phase=y['phase'],mine=p in y['ps'],guests=[[y['names'].get(q,''),y.get('photos',{}).get(q,'')] for q in y['ps'][:5]]) for x,y in tables.items()},

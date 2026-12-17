@@ -25,6 +25,9 @@ class Timer(TestCase):
             club.schema(db); sport.schema(db); bank.schema(db)
             db.execute("CREATE TABLE rooms(key TEXT PRIMARY KEY,chat INTEGER UNIQUE,state TEXT NOT NULL)")
             db.execute("INSERT INTO rooms VALUES('room',-1,'{}')")
+            for p in ('1', '2', '3'):
+                bank.ensure(db, -1, p, 'P' + p)
+                bank.log(db, -1, p, 0, 'award', 50000, 50000, 'test')
 
     def act(self, k, p, op='view', **extra):
         v = club.transact(self.connect, lambda raw: ('room', p, 'P' + p, ''), dict(auth='x', k=k, op=op, **extra))

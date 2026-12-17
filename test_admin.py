@@ -57,16 +57,20 @@ class Admin(TestCase):
         self.assertIn('Ответьте', self.cmd('/admin give 10', target=None))
         self.assertIn('сумму', self.cmd('/admin give -10'))
 
-    def test_chips(self):
-        self.cmd('/admin chips poker 500')
-        with closing(self.connect()) as db:
-            self.assertEqual(club.wallet(db, CHAT, 'poker', '1')[0], 10500)
-        self.assertIn('Недостаточно', self.cmd('/admin chips poker -20000'))
-        self.assertIn('Укажите игру', self.cmd('/admin chips nard 5'))
+    def test_chips_retired(self):
+        self.assertIn('/admin give', self.cmd('/admin chips poker 500'))
+
+    def test_balance(self):
+        self.cmd('/admin give 3000')
+        text = self.cmd('/admin balance')
+        self.assertIn('Кошелёк · 3 000 ₽', text)
+        self.assertIn('Фрибет недели · 100 000 ₽', text)
 
     def test_reset_refunds(self):
         with closing(self.connect()) as db, db:
             for q in ('1', '2'):
+                bank.ensure(db, CHAT, q, q)
+                bank.log(db, CHAT, q, 0, 'award', 10000, 10000, 'test')
                 club.account(db, CHAT, 'durak', q, q)
                 club.transfer(db, CHAT, 'durak', q, -100)
             s = dict(club.table('durak', 9), phase='game', ps=['1', '2'], names={'1': 'A', '2': 'B'}, stake=100)
