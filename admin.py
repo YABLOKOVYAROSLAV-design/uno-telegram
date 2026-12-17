@@ -8,10 +8,11 @@ from contextlib import closing
 
 import bank
 import club
+import markets
 from game import lobby
 
-GAMES = {'uno': 'Уно', **{k: v[0] for k, v in club.GAMES.items()}, 'sport': 'Футбол'}
-ALIASES = {'nardy': 'nard', 'monopoly': 'city', 'футбол': 'sport'}
+GAMES = {'uno': 'Уно', **{k: v[0] for k, v in club.GAMES.items()}, 'sport': 'Футбол', 'markets': 'Прогнозы'}
+ALIASES = {'nardy': 'nard', 'monopoly': 'city', 'футбол': 'sport', 'market': 'markets', 'прогнозы': 'markets'}
 
 HELP = """Админ-команды. Ответьте на сообщение игрока, если команда про него.
 /admin balance — счета игрока
@@ -20,6 +21,8 @@ HELP = """Админ-команды. Ответьте на сообщение и
 /admin chips poker 1000 — добавить валюту игры (durak, poker, 21), минус списывает
 /admin reset durak — сбросить зависший стол, взносы вернутся игрокам
 /admin notify — итоги в чат по играм; /admin notify poker off — выключить, on — включить
+/admin market <ссылка polymarket> [название] — добавить рынок Polymarket в прогнозы группы
+/admin market off <номер> — убрать его
 /admin id — ваш Telegram id"""
 
 
@@ -58,6 +61,13 @@ def run(connect, chat, actor, text, target=None, wake=None, message_id=None):
         return f'Команда только для админов бота. Ваш id: {actor}. Добавьте его в переменную ADMIN_IDS на сервере.'
     if sub == 'help':
         return HELP
+    if sub == 'market':
+        # Talks to Polymarket, so it runs outside the database transaction.
+        if len(args) >= 3 and args[1].lower() in ('off', 'del', 'убрать'):
+            return markets.unpin(connect, chat, args[2])
+        if len(args) < 2:
+            return 'Пришлите ссылку: /admin market https://polymarket.com/event/... [название]'
+        return markets.pin(connect, chat, actor, args[1], ' '.join(text.split()[3:]))
     try:
         with closing(connect()) as db, db:
             db.execute('BEGIN IMMEDIATE')
@@ -118,7 +128,7 @@ def handle(db, chat, actor, sub, args, target, nonce=None):
         return f'{name} · {GAMES[k]} {n:+} → {money(club.wallet(db, chat, k, u)[0])} {club.MONEY[k].lower()}'
 
     if sub == 'reset':
-        k = game_arg(args[0] if args else '', [g for g in GAMES if g != 'sport'])
+        k = game_arg(args[0] if args else '', [g for g in GAMES if g not in ('sport', 'markets')])
         if k == 'uno':
             row = db.execute('SELECT state FROM rooms WHERE chat=?', (chat,)).fetchone()
             if not row:

@@ -852,7 +852,7 @@ def schema(db):
     """)
 
 # Games whose results the bot posts to the group. A row in club_quiet turns them off.
-NOTIFY=('uno',*GAMES,'sport')
+NOTIFY=('uno',*GAMES,'sport','markets')
 def quiet(db,chat,k):
     return db.execute('SELECT 1 FROM club_quiet WHERE chat=? AND game=?',(chat,k)).fetchone() is not None
 def muted(db,chat):

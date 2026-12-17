@@ -1,0 +1,136 @@
+"""Prediction markets. Run with python -m unittest test_markets."""
+from contextlib import closing
+from pathlib import Path
+from unittest import TestCase
+from unittest.mock import patch
+import json
+import sqlite3
+import tempfile
+import time
+
+import bank
+import club
+import markets
+import sport
+
+
+def gamma(i, yes=0.6, vol=1000, event=None, closed=False, uma=''):
+    return dict(id=str(i), question=f'Question {i}?', slug=f'q-{i}', outcomes='["Yes", "No"]', outcomePrices=json.dumps([str(yes), str(round(1 - yes, 4))]),
+                endDate='2027-01-01T00:00:00Z', volume24hr=vol, closed=closed, acceptingOrders=not closed, umaResolutionStatus=uma,
+                events=[dict(id=event or f'e{i}')])
+
+
+class Feed:
+    def __init__(self, rows):
+        self.rows = {r['id']: r for r in rows}
+
+    def __call__(self, path, **params):
+        if path == '/markets' and 'slug' in params:
+            return [r for r in self.rows.values() if r['slug'] == params['slug']]
+        if path == '/markets':
+            return sorted(self.rows.values(), key=lambda r: -r['volume24hr'])
+        return self.rows[path.split('/')[-1]]
+
+
+class Markets(TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        self.connect = lambda: sqlite3.connect(Path(tmp.name) / 'm.sqlite')
+        with closing(self.connect()) as db, db:
+            club.schema(db); sport.schema(db); bank.schema(db); markets.schema(db)
+            db.execute("CREATE TABLE rooms(key TEXT PRIMARY KEY,chat INTEGER UNIQUE,state TEXT NOT NULL)")
+            db.execute("INSERT INTO rooms VALUES('room',-1,'{}')")
+            for u in ('1', '2', '3'):
+                bank.ensure(db, -1, u, 'P' + u)
+                db.execute('UPDATE b11_user SET safe=100000 WHERE u=?', (u,))
+
+    def safe(self, u):
+        with closing(self.connect()) as db:
+            return bank.first(db, 'SELECT safe FROM b11_user WHERE c=-1 AND u=?', u)
+
+    def view(self, u='1'):
+        with closing(self.connect()) as db:
+            return markets.view(db, -1, u, 'P' + u)
+
+    def messages(self):
+        with closing(self.connect()) as db:
+            return [t for t, in db.execute("SELECT text FROM club_messages WHERE game='markets'")]
+
+    def test_top_twenty_two_per_event(self):
+        rows = [gamma(i, vol=1000 - i, event='big' if i < 5 else None) for i in range(30)] + [gamma(99, yes=0.995, vol=5000)]
+        markets.refresh(self.connect, Feed(rows))
+        top = self.view()['top']
+        self.assertEqual(len(top), 20)
+        self.assertEqual([x['id'] for x in top[:3]], ['0', '1', '5'])  # two from the big event, the near-certain one skipped
+        self.assertEqual(top[0]['outcomes'], ['Да', 'Нет'])
+        self.assertEqual(top[0]['odds'][0], markets.odds(0.6))
+
+    def bet(self, feed, mid='0', side=0, stake=1000, odds=0, nonce='aaaaaaaaaaaa', u='2'):
+        return markets.bet_poly(self.connect, -1, u, 'P' + u, dict(m=mid, side=side, stake=stake, odds=odds, nonce=nonce), markets.one(mid, feed))
+
+    def test_poly_bet_and_settle(self):
+        feed = Feed([gamma(0, yes=0.5)])
+        markets.refresh(self.connect, feed)
+        k = self.bet(feed, odds=markets.odds(0.5))
+        self.assertEqual(k, 1.9)
+        self.assertEqual(self.safe('2'), 99000)
+        self.assertEqual(self.bet(feed, odds=1.9), 'same')  # repeated nonce
+        # Price drops before the next bet: rejected with the new odds.
+        feed.rows['0'] = gamma(0, yes=0.6)
+        with self.assertRaises(markets.Reject) as e:
+            self.bet(feed, odds=1.9, nonce='bbbbbbbbbbbb')
+        self.assertEqual(e.exception.extra['odds'], markets.odds(0.6))
+        feed.rows['0'] = gamma(0, yes=1, closed=True, uma='resolved')
+        markets.refresh(self.connect, feed)
+        self.assertEqual(self.safe('2'), 99000 + 1900)
+        self.assertEqual(self.view('2')['mine'][0]['pay'], 1900)
+        self.assertIn('+900 ₽', self.messages()[0])
+
+    def test_poly_void_refunds(self):
+        feed = Feed([gamma(0, yes=0.5)])
+        markets.refresh(self.connect, feed)
+        self.bet(feed, side=1, odds=1.9)
+        feed.rows['0'] = gamma(0, yes=0.5, closed=True, uma='resolved')
+        markets.refresh(self.connect, feed)
+        self.assertEqual(self.safe('2'), 100000)
+
+    def test_unknown_market_rejected(self):
+        feed = Feed([gamma(i, vol=100 - i) for i in range(25)])
+        markets.refresh(self.connect, feed)
+        with self.assertRaises(markets.Reject):
+            self.bet(feed, mid='24', odds=0)  # not in the top and not pinned
+        self.assertIn('Добавлено', markets.pin(self.connect, -1, '9', 'https://polymarket.com/event/x/q-24', 'Свой заголовок', feed))
+        self.assertEqual(self.view()['pinned'][0]['title'], 'Свой заголовок')
+        self.assertTrue(self.bet(feed, mid='24', odds=0))
+
+    def test_group_market(self):
+        mid = markets.act(self.connect, -1, '1', 'P1', dict(op='create', q='Гоша опоздает?', options=['Да', 'Нет'], hours=1))['ok']
+        own = lambda u, **b: markets.act(self.connect, -1, u, 'P' + u, dict(id=mid, **b))
+        with self.assertRaises(markets.Reject):
+            own(u='1', op='bet', side=0, stake=500, nonce='a' * 12)  # the author cannot bet
+        own(u='2', op='bet', side=0, stake=1000, nonce='b' * 12)
+        own(u='3', op='bet', side=1, stake=3000, nonce='c' * 12)
+        with self.assertRaises(markets.Reject):
+            own(u='3', op='bet', side=0, stake=100, nonce='d' * 12)  # one side per player
+        with self.assertRaises(markets.Reject):
+            own(u='1', op='resolve', result=0)  # betting still open
+        own(u='1', op='close')
+        with self.assertRaises(markets.Reject):
+            own(u='2', op='resolve', result=0)  # only the author
+        own(u='1', op='resolve', result=0)
+        self.assertEqual((self.safe('2'), self.safe('3')), (99000 + 4000, 97000))
+        text = '\n'.join(self.messages())
+        self.assertIn('Гоша опоздает?', text)
+        self.assertIn('P2 · +3 000 ₽', text)
+
+    def test_group_market_void(self):
+        mid = markets.act(self.connect, -1, '1', 'P1', dict(op='create', q='Будет снег?', options=['Да', 'Нет', 'Дождь'], hours=24))['ok']
+        markets.act(self.connect, -1, '2', 'P2', dict(op='bet', id=mid, side=2, stake=700, nonce='e' * 12))
+        markets.act(self.connect, -1, '1', 'P1', dict(op='void', id=mid))
+        self.assertEqual(self.safe('2'), 100000)
+        self.assertEqual(self.view()['own'][0]['status'], 'void')
+
+    def test_slug(self):
+        self.assertEqual(markets.slug_of('https://polymarket.com/event/fed-cut/fed-cut-march'), ('market', 'fed-cut-march'))
+        self.assertEqual(markets.slug_of('polymarket.com/event/fed-cut'), ('event', 'fed-cut'))
+        self.assertEqual(markets.slug_of('fed-cut-march'), ('market', 'fed-cut-march'))
