@@ -1364,23 +1364,61 @@ def send_file(chat, path, caption):
         return json.load(response)["result"]
 
 
-def admin_backup(user):
-    """Runs in its own thread: copy, check, compress and DM the database to an admin."""
-    path = None
+backup_lock = threading.Lock()
+
+
+def admin_backup(user, title="копия базы"):
+    """Runs in its own thread: copy, check, compress and DM the database to admins. Returns the ids it reached."""
+    users = [user] if isinstance(user, str) else list(user)
+    path, sent = None, []
     try:
-        path, size = admin.snapshot(connect, Path(DB).resolve().parent / "p28-backups" / "admin")
-        if path.stat().st_size > 49 * 2**20:
-            telegram("sendMessage", {"chat_id": user, "text": "Копия базы больше 50 МБ, Telegram её не примет."})
-            return
-        send_file(user, path, f"P28 · копия базы · {size // 1024} КБ без сжатия. Проверка SQLite пройдена.")
-        print("Admin backup sent", user, size, flush=True)
+        with backup_lock:
+            path, size = admin.snapshot(connect, Path(DB).resolve().parent / "p28-backups" / "admin")
+            for u in users:
+                try:
+                    if path.stat().st_size > 49 * 2**20:
+                        telegram("sendMessage", {"chat_id": u, "text": "Копия базы больше 50 МБ, Telegram её не примет."})
+                    else:
+                        send_file(u, path, f"P28 · {title} · {size // 1024} КБ без сжатия. Проверка SQLite пройдена.")
+                    sent.append(u)
+                    print("Admin backup sent", u, size, flush=True)
+                except Exception as e:
+                    print("Admin backup failed", u, type(e).__name__, e, flush=True)
+                    try: telegram("sendMessage", {"chat_id": u, "text": "Не удалось отправить копию базы: " + type(e).__name__ + ". Сначала напишите боту в личку /start."})
+                    except Exception: pass
     except Exception as e:
         print("Admin backup failed", type(e).__name__, e, flush=True)
-        try: telegram("sendMessage", {"chat_id": user, "text": "Не удалось отправить копию базы: " + type(e).__name__ + ". Сначала напишите боту в личку /start."})
-        except Exception: pass
+        for u in users:
+            try: telegram("sendMessage", {"chat_id": u, "text": "Не удалось сделать копию базы: " + type(e).__name__})
+            except Exception: pass
     finally:
         if path:
             path.unlink(missing_ok=True)
+    return sent
+
+
+def weekly_backups():
+    """Every Monday after BACKUP_HOUR (Moscow) DM every admin a compressed copy of the database.
+    Who got which week is kept next to the database, so a restart neither repeats nor skips the week."""
+    state_file = Path(DB).resolve().parent / "p28-backups" / "admin-weekly.json"
+    while True:
+        try:
+            now = sport.datetime.now(sport.MSK)
+            week = admin.week_of(now)
+            try: state = json.loads(state_file.read_text())
+            except (OSError, ValueError): state = {}
+            due = admin.weekly_due(state, now, admin.backup_hour())
+            if due:
+                sent = admin_backup(due, "еженедельная копия базы · " + now.date().isoformat())
+                for u in due:
+                    admin.weekly_mark(state, week, u, u in sent)
+                state_file.parent.mkdir(parents=True, exist_ok=True)
+                tmp = state_file.with_suffix(".tmp")
+                tmp.write_text(json.dumps(state))
+                tmp.replace(state_file)
+        except Exception as e:
+            print("Weekly backup failed", type(e).__name__, e, flush=True)
+        time.sleep(600)
 
 
 ROUTES11={'casino':'casino','wallet':'bank','bank':'bank','exchange':'exchange','missions':'missions','card':'card','transactions':'transactions','shop':'shop','rich':'rich','profile':'profile','settings':'settings','achievements':'achievements'}
@@ -1532,6 +1570,7 @@ if __name__=="__main__":
     print("P28 CLUB 11.3 | SQLite",DB,"| Volume",os.getenv("RAILWAY_VOLUME_MOUNT_PATH","not detected"),flush=True)
     threading.Thread(target=bank.rate_worker,args=(connect,),daemon=True).start()
     threading.Thread(target=backups,daemon=True).start()
+    if DB!=":memory:":threading.Thread(target=weekly_backups,daemon=True).start()
     threading.Thread(target=markets.worker,args=(connect,),daemon=True).start()
     threading.Thread(target=poll,daemon=True).start()
     web.run_app(app(),host="0.0.0.0",port=int(os.environ.get("PORT","8080")),access_log=None)

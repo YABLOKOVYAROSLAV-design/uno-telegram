@@ -106,3 +106,43 @@ class Snapshot(TestCase):
         with closing(sqlite3.connect(base / 'back.sqlite')) as db:
             self.assertEqual(db.execute('SELECT x FROM t').fetchall(), [('сейф',)])
         self.assertEqual([p.name for p in (base / 'out').iterdir()], [path.name])  # the raw copy is removed
+
+
+class Weekly(TestCase):
+    def setUp(self):
+        env = patch.dict('os.environ', {'ADMIN_IDS': '7, 8'})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_monday_after_the_hour_then_once_a_week(self):
+        from datetime import datetime
+        mon4, mon5 = datetime(2026, 12, 14, 4), datetime(2026, 12, 14, 5)
+        self.assertEqual(admin.weekly_due({}, mon4, 5), [])
+        self.assertEqual(admin.weekly_due({}, mon5, 5), ['7', '8'])
+        state = {}
+        for u in ('7', '8'):
+            admin.weekly_mark(state, admin.week_of(mon5), u, True)
+        self.assertEqual(admin.weekly_due(state, datetime(2026, 12, 20, 23), 5), [])  # Sunday, same week
+        self.assertEqual(admin.weekly_due(state, datetime(2026, 12, 21, 6), 5), ['7', '8'])
+        # A server that was down on Monday catches up later that week.
+        self.assertEqual(admin.weekly_due({}, datetime(2026, 12, 17, 1), 5), ['7', '8'])
+
+    def test_failed_dm_is_retried_a_few_times(self):
+        from datetime import datetime
+        now = datetime(2026, 12, 14, 6)
+        state = {}
+        for _ in range(admin.TRIES - 1):
+            admin.weekly_mark(state, admin.week_of(now), '8', False)
+            self.assertIn('8', admin.weekly_due(state, now, 5))
+        admin.weekly_mark(state, admin.week_of(now), '8', False)
+        self.assertNotIn('8', admin.weekly_due(state, now, 5))
+
+    def test_hour_setting(self):
+        from datetime import datetime
+        with patch.dict('os.environ', {'BACKUP_HOUR': 'off'}):
+            self.assertIsNone(admin.backup_hour())
+            self.assertEqual(admin.weekly_due({}, datetime(2026, 12, 14, 12), admin.backup_hour()), [])
+        with patch.dict('os.environ', {'BACKUP_HOUR': '3'}):
+            self.assertEqual(admin.backup_hour(), 3)
+        with patch.dict('os.environ', {'BACKUP_HOUR': '99'}):
+            self.assertEqual(admin.backup_hour(), 5)
