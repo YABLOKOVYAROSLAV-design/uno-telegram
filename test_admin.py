@@ -106,3 +106,36 @@ class Snapshot(TestCase):
         with closing(sqlite3.connect(base / 'back.sqlite')) as db:
             self.assertEqual(db.execute('SELECT x FROM t').fetchall(), [('сейф',)])
         self.assertEqual([p.name for p in (base / 'out').iterdir()], [path.name])  # the raw copy is removed
+
+
+class Daily(TestCase):
+    def setUp(self):
+        env = patch.dict('os.environ', {'ADMIN_IDS': '7, 8'})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_waits_for_the_hour_then_sends_once_a_day(self):
+        self.assertEqual(admin.daily_due({}, '2026-12-17', 5, 4), [])
+        self.assertEqual(admin.daily_due({}, '2026-12-17', 5, 5), ['7', '8'])
+        state = {}
+        admin.daily_mark(state, '2026-12-17', '7', True)
+        admin.daily_mark(state, '2026-12-17', '8', True)
+        self.assertEqual(admin.daily_due(state, '2026-12-17', 5, 23), [])
+        self.assertEqual(admin.daily_due(state, '2026-12-18', 5, 6), ['7', '8'])
+
+    def test_failed_dm_is_retried_a_few_times(self):
+        state = {}
+        for _ in range(admin.TRIES - 1):
+            admin.daily_mark(state, '2026-12-17', '8', False)
+            self.assertIn('8', admin.daily_due(state, '2026-12-17', 5, 6))
+        admin.daily_mark(state, '2026-12-17', '8', False)
+        self.assertNotIn('8', admin.daily_due(state, '2026-12-17', 5, 6))
+
+    def test_hour_setting(self):
+        with patch.dict('os.environ', {'BACKUP_HOUR': 'off'}):
+            self.assertIsNone(admin.daily_hour())
+            self.assertEqual(admin.daily_due({}, '2026-12-17', admin.daily_hour(), 12), [])
+        with patch.dict('os.environ', {'BACKUP_HOUR': '3'}):
+            self.assertEqual(admin.daily_hour(), 3)
+        with patch.dict('os.environ', {'BACKUP_HOUR': '99'}):
+            self.assertEqual(admin.daily_hour(), 5)
