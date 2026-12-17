@@ -208,10 +208,11 @@ class Feed:
         self.account='ожидание'
         self.session=None
     def touch(self):self.active=time.time()+180
-    async def get(self,path,**params):
+    async def get(self,path,urgent=False,**params):
         now=time.time()
         while self.calls and self.calls[0]<=now-60:self.calls.popleft()
-        if not KEY or now<self.until or len(self.calls)>=90:return
+        # Background polling stops at 70 calls a minute so confirming a coupon always has room.
+        if not KEY or now<self.until or len(self.calls)>=(90 if urgent else 70):return
         self.calls.append(now)
         try:
             async with self.session.get('https://api.sstats.net/'+path,params=dict(params,apikey=KEY),allow_redirects=False) as r:
@@ -246,9 +247,9 @@ class Feed:
                 prices=[x['o'].get(n) for n in (8250,8256,8253)]
                 ticks=ticks9.setdefault(i,deque(maxlen=50))
                 if any(prices) and (not ticks or ticks[-1][1]!=prices):ticks.append([int(start),prices])
-    async def one(self,i):
+    async def one(self,i,urgent=False):
         start=time.time()
-        data=await self.get('pari/match/'+str(i))
+        data=await self.get('pari/match/'+str(i),urgent)
         if data:
             try:x=parse(data,start)
             except (TypeError,KeyError,ValueError):return None
@@ -440,7 +441,9 @@ def command(db,c,u,n,cmd):
         return header+('\n'.join((datetime.fromtimestamp(x['t'],MSK).strftime('%d.%m %H:%M') if cmd=='matches' else ':'.join(map(str,x['score'])))+f" · {x['h']} — {x['a']}" for x in line[:12]) or 'Сейчас в списке нет матчей. '+feed.status())
     r=next(x for x in board(db,c,w) if x['u']==u)
     return header+f"{r['n']} · {r['rank']}\nБаланс · {money(balance(db,c,u,w))} · в игре {money(r['held'])}\nКупонов {r['count']} · прибыль {money(r['profit'])}\nЛимит недели · {money(bank.base(db,c,u,w))}. Обмен /bank\n/live · /matches · /bets · /sporttop · /sportall"
-class Reject(Exception):pass
+class Reject(Exception):
+    def __init__(self,msg,**extra):
+        super().__init__(msg);self.extra=extra
 def check(ok,msg='Проверь купон'):
     if not ok:raise Reject(msg)
 def existing(db,c,u,b):
@@ -464,15 +467,28 @@ async def place(connect,c,u,b):
         check(not db.execute('SELECT 1 FROM sp_slip WHERE c=? AND u=? AND t>?',(c,u,now-3)).fetchone(),'Подожди 3 секунды')
     check(all(playable(feed.events[i],now) for i in ids),'Приём приостановлен. Обнови линию')
     if any(feed.events[i]['s']=='Live' for i in ids):await asyncio.sleep(3)
-    fresh=await asyncio.gather(*(feed.one(i) for i in ids))
+    fresh=list(await asyncio.gather(*(feed.one(i,True) for i in ids)))
+    miss=[j for j,x in enumerate(fresh) if not x]
+    if miss:
+        # One retry for matches the API did not answer, then give up with the match named.
+        await asyncio.sleep(0.6)
+        for j,x in zip(miss,await asyncio.gather(*(feed.one(ids[j],True) for j in miss))):fresh[j]=x
     t=int(time.time())
     check(scope11(b,t)==w and week(t)==week(now),'Началась новая неделя')
-    legs=[]
+    legs=[];changes=[]
     for p,x in zip(picks,fresh):
-        check(x and playable(x,t) and feed.events.get(p['id'],{}).get('o',{}).get(p['mid'])==p['price'] and feed.events[p['id']]['score']==x['score'] and feed.events[p['id']]['s']==x['s'],'Нет свежего подтверждения от SStats')
+        known=feed.events[p['id']];title=known['h']+' — '+known['a']
+        check(x,'SStats не ответил по матчу «'+title+'». Попробуй ещё раз через минуту')
         mid=p['mid']
-        check(type(mid)==int and mid in x['o'] and x['o'][mid]==p['price'] and x['score']==p['score'] and x['s']==p['s'] and x['t']==p['t'],'Линия изменилась. Выбери исход заново')
-        legs.append(dict(league=L[x['l']],id=x['id'],t=x['t'],title=x['h']+' — '+x['a'],mid=mid,label=MARKETS[mid][3],price=x['o'][mid],live=x['s']=='Live',dm10=b.get('dm10') is True))
+        check(type(mid)==int and mid in MARKETS and type(p.get('price')) in (int,float))
+        check(playable(x,t) and x['score']==p['score'] and x['s']==p['s'] and x['t']==p['t'],'Матч «'+title+'» начался или сменился счёт. Выбери исход заново')
+        price=x['o'].get(mid)
+        # A higher price is accepted at the new value, as bookmakers do; a lower or closed market needs the player's OK.
+        if price is None or price<p['price']:
+            changes.append(dict(id=p['id'],mid=mid,price=price))
+            continue
+        legs.append(dict(league=L[x['l']],id=x['id'],t=x['t'],title=x['h']+' — '+x['a'],mid=mid,label=MARKETS[mid][3],price=price,live=x['s']=='Live',dm10=b.get('dm10') is True))
+    if changes:raise Reject('Коэффициенты изменились. Проверь купон и подтверди ещё раз',changes=changes)
     check(payout(s,k,[dict(l,r=1) for l in legs])<=10**12,'Слишком большой коэффициент')
     with closing(connect()) as db,db:
         db.execute('BEGIN IMMEDIATE')
@@ -554,7 +570,7 @@ def install(app,connect,auth):
             response=web.json_response(out,headers={'Cache-Control':'no-store'})
             response.enable_compression()
             return response
-        except Reject as e:return web.json_response({'error':str(e)},status=409)
+        except Reject as e:return web.json_response({'error':str(e),**e.extra},status=409)
         except Exception as e:
             print('Sport',type(e).__name__,flush=True)
             return web.json_response({'error':'Открой раздел заново через /sport в группе'},status=400)
