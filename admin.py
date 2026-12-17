@@ -22,8 +22,22 @@ HELP = """Админ-команды. Ответьте на сообщение и
 /admin notify — итоги в чат по играм; /admin notify poker off — выключить, on — включить
 /admin market <ссылка polymarket> [название] — добавить рынок Polymarket в прогнозы группы
 /admin market off <номер> — убрать его
+/admin panel — админка: игроки, столы, экономика, сервис
 /admin backup — прислать копию базы вам в личку
 /admin id — ваш Telegram id"""
+
+
+def log_schema(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS admin_log(id INTEGER PRIMARY KEY,c INTEGER,actor TEXT,t INTEGER,action TEXT,
+        target TEXT,target_n TEXT,amount INTEGER,detail TEXT,tx INTEGER,undone INTEGER DEFAULT 0)""")
+    db.execute('CREATE INDEX IF NOT EXISTS admin_log_c ON admin_log(c,id)')
+
+
+def record(db, c, actor, action, detail='', target=None, target_n=None, amount=None, tx=None):
+    """Admin action log, shown in the admin panel. tx is the wallet entry a give/take created, for undo."""
+    log_schema(db)
+    db.execute('INSERT INTO admin_log(c,actor,t,action,target,target_n,amount,detail,tx) VALUES(?,?,?,?,?,?,?,?,?)',
+               (c, actor, int(time.time()), action, target, target_n, amount, (detail or '')[:200], tx))
 
 
 def admins():
@@ -131,6 +145,8 @@ def run(connect, chat, actor, text, target=None, wake=None, message_id=None):
             db.execute('BEGIN IMMEDIATE')
             nonce = f'admin:{message_id}' if message_id is not None else None
             reply = handle(db, chat, actor, sub, args[1:], target, nonce)
+            if sub == 'reset' or (sub == 'notify' and args[1:]):
+                record(db, chat, actor, sub, reply)
             db.commit()
             print('Admin', actor, chat, ' '.join(args)[:120], flush=True)
     except sqlite3.IntegrityError:
@@ -172,6 +188,8 @@ def handle(db, chat, actor, sub, args, target, nonce=None):
         delta = n if sub == 'give' else -n
         bank.ensure(db, chat, u, name)
         bank.log(db, chat, u, int(time.time()), 'award', delta, delta, 'Админ · ' + reason, nonce)
+        tx = db.execute('SELECT max(id) FROM b11_tx WHERE c=? AND u=?', (chat, u)).fetchone()[0]
+        record(db, chat, actor, sub, reason, u, name, delta, tx)
         safe = bank.first(db, 'SELECT safe FROM b11_user WHERE c=? AND u=?', chat, u)
         return f'{name} · {delta:+,} ₽ · {reason}\nВ кошельке {money(safe)} ₽'.replace(',', ' ')
 

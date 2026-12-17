@@ -1,0 +1,159 @@
+<!doctype html><html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>P28 Админка</title><script>const launchHash=location.hash</script><script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{color-scheme:dark;--acc:#f2c46d;--plus:#5fe3a1;--minus:#ff7d8e;--dim:#a8adbf;--edge:#ffffff17}
+body{margin:auto;max-width:680px;color:#f4f1ea;font:15px -apple-system,system-ui,sans-serif;padding:12px 14px calc(96px + env(safe-area-inset-bottom));font-variant-numeric:tabular-nums;
+ background:radial-gradient(ellipse at 70% 0,#3a2c12,transparent 420px),#0d0c0a;background-attachment:fixed}
+button,input,textarea{font:inherit;color:inherit;background:#2a2720;border:0;border-radius:13px;font-weight:650;padding:11px 12px;min-height:43px;cursor:pointer}
+button:active{transform:scale(.97)}button:disabled{opacity:.5}.primary{background:var(--acc);color:#241a06;width:100%}.danger{background:#5a2330;color:#ffd5dc;width:100%}
+.wide{width:100%}header,.row,.between,nav{display:flex;align-items:center;gap:8px}.between,header{justify-content:space-between}
+header b{font-size:19px;letter-spacing:-.5px}header em{color:var(--acc);font-style:normal}
+small,.dim{font-size:12px;color:var(--dim)}h1{font-size:30px;margin:4px 0;letter-spacing:-1px}h2{font-size:17px;margin:20px 0 8px}h3{font-size:15px;margin:14px 0 6px}
+.hero{margin:12px 0;padding:16px;border-radius:22px;border:1px solid #7a6a3a;background:radial-gradient(circle at 92% 20%,#b08a3a66,transparent 45%),linear-gradient(140deg,#2c2513,#15130c)}
+.hero .tag{font-size:10px;letter-spacing:1.6px;text-transform:uppercase;color:#f3dca5}
+article{border:1px solid var(--edge);background:linear-gradient(150deg,#1d1b16,#13120f);padding:13px;border-radius:18px;margin:9px 0;overflow-wrap:anywhere}
+button.card{display:block;width:100%;text-align:left;font-weight:400;padding:13px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.grid>div{background:#ffffff0b;border-radius:14px;padding:10px 12px}
+.grid b{display:block;font-size:17px;white-space:nowrap}.big{font-size:22px;font-weight:800;white-space:nowrap}
+.pill{font-size:11px;padding:3px 8px;border-radius:9px;background:#ffffff14;white-space:nowrap}.pill.gold{background:#4a3c15;color:#ffe4a3}.pill.bad{background:#4b1f2a;color:#ffc6d0}.pill.ok{background:#1f4b37;color:#bff7d8}
+.plus{color:var(--plus)}.minus{color:var(--minus)}.blank{padding:30px 10px;text-align:center;color:var(--dim)}
+.meta{display:flex;gap:6px 12px;flex-wrap:wrap;margin-top:6px}
+.line{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid #ffffff0d}.line:last-child{border:0}.line b{white-space:nowrap}
+.flow i{display:block;height:5px;border-radius:4px;margin-top:5px;background:var(--plus)}.flow i.neg{background:var(--minus)}
+.chart{width:100%;height:120px;margin-top:10px}
+.switch{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #ffffff0d}
+.switch button{min-height:34px;padding:6px 12px;font-size:13px}.switch .on{background:#1f4b37;color:#bff7d8}
+nav{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:min(100%,680px);background:#14120ef5;padding:8px 10px calc(9px + env(safe-area-inset-bottom));border-top:1px solid var(--edge)}
+nav button{flex:1;background:none;color:var(--dim);font-size:13px;padding:8px 4px}nav button.on{background:#3a3016;color:var(--acc)}
+dialog{background:#17150f;color:inherit;border:1px solid #5a4c26;border-radius:24px;width:min(96%,560px);max-height:88dvh;padding:16px}
+dialog::backdrop{background:#050403c4}dialog h2{margin:0 0 6px}input,textarea{width:100%;margin:6px 0 10px;background:#2a2720;font-size:16px;font-weight:500}textarea{min-height:110px;resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#note{position:fixed;left:0;right:0;margin:auto;bottom:110px;max-width:90%;width:max-content;background:#fff;color:#241a06;border-radius:15px;font-weight:700;padding:12px 15px;z-index:9;pointer-events:none}
+#note[hidden]{display:none}.stack>*+*{margin-top:8px}
+</style></head><body>
+<header><button data-a="back">‹ Клуб</button><b>P28 <em>Админка</em></b><button data-a="reload" aria-label="Обновить">↻</button></header>
+<main id="main"><p class="blank">Загружаем…</p></main>
+<nav id="nav"></nav><dialog id="sheet"></dialog><div id="note" hidden></div>
+<script>
+const tg=window.Telegram?.WebApp,$=id=>document.getElementById(id),sheet=$('sheet')
+tg?.ready?.();tg?.expand?.()
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const rub=n=>Math.round(n||0).toLocaleString('ru-RU')+' ₽',signed=n=>(n>0?'+':n<0?'−':'')+rub(Math.abs(n))
+const cls=n=>n>0?'plus':n<0?'minus':''
+const when=t=>t?new Date(t*1000).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'—'
+const ago=s=>s==null?'':s<90?'только что':s<5400?Math.round(s/60)+' мин':s<129600?Math.round(s/3600)+' ч':Math.round(s/86400)+' дн'
+const nonce=()=>Array.from(crypto.getRandomValues(new Uint32Array(3))).join('-')
+const TABS=[['players','Игроки'],['tables','Столы'],['economy','Экономика'],['service','Сервис']]
+const PHASE={lobby:'Лобби',game:'Идёт игра',play:'Идёт игра',done:'Итоги',over:'Итоги'}
+const ACTION={give:'Начисление',take:'Списание',undo:'Отмена',reset:'Сброс стола',notify:'Итоги в чат',announce:'Объявление',backup:'Копия базы'}
+let d=null,tab='players',busy=false,who=null,pending=null
+function say(t){const n=$('note');n.textContent=t;n.hidden=false;clearTimeout(say.t);say.t=setTimeout(()=>n.hidden=true,2800)}
+async function api(body){
+ const r=await fetch('/admin-api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:tg?.initData,...body}),signal:AbortSignal.timeout(20000)})
+ return r.json()
+}
+async function load(){
+ if(busy)return
+ try{const v=await api({op:'view'});if(v.error){$('main').innerHTML='<div class="hero"><span class="tag">Доступ</span><h1>Закрыто</h1><p>'+esc(v.error)+'</p><small>Ваш id: '+esc(tg?.initDataUnsafe?.user?.id||'—')+'. Его нужно добавить в переменную ADMIN_IDS на сервере.</small></div>';$('nav').innerHTML='';return}
+  d=v;render()}
+ catch{if(!d)$('main').innerHTML='<p class="blank">Нет связи. Повторяем…</p>'}
+}
+function render(){
+ $('nav').innerHTML=TABS.map(([k,t])=>`<button data-a="tab:${k}" class="${k===tab?'on':''}">${t}</button>`).join('')
+ const keep=$('ann')?.value
+ $('main').innerHTML={players,tables,economy,service}[tab]()
+ if(keep&&$('ann'))$('ann').value=keep
+}
+function players(){
+ const p=d.players,e=d.economy
+ return `<section class="hero"><span class="tag">Игроки группы · ${p.length}</span><h1>${rub(e.wallets)}</h1><small>во всех кошельках · ещё ${rub(e.ingame)} в игре</small></section>`+
+ (p.length?p.map(x=>`<button class="card" data-a="player:${esc(x.id)}" style="border:1px solid var(--edge);background:linear-gradient(150deg,#1d1b16,#13120f);border-radius:18px;margin:9px 0">
+  <div class="between"><b>${esc(x.n)}</b><span class="row"><span class="pill gold">${esc(x.level)}</span>${x.late?'<span class="pill bad">Просрочка</span>':''}</span></div>
+  <div class="between" style="margin-top:6px"><span class="big">${rub(x.safe)}</span><small>${x.seen?'был '+when(x.seen):'ещё не играл'}</small></div>
+  <div class="meta"><small>В игре ${rub(x.ingame)}</small><small>Вклад ${rub(x.vault)}</small><small class="${x.debt?'minus':''}">Долг ${rub(x.debt)}</small><small>Фрибет ${rub(x.freebet)}</small></div></button>`).join(''):'<p class="blank">В группе ещё никто не открывал клуб</p>')
+}
+function tables(){
+ const list=d.tables.filter(t=>t.players.length||t.phase!=='lobby')
+ return `<h2>Столы группы</h2><small>Сброс закрывает стол. Взносы идущей партии возвращаются игрокам в кошелёк.</small>`+
+ (list.length?list.map(t=>`<article><div class="between"><b>${esc(t.title)}</b><span class="pill ${t.phase==='game'||t.phase==='play'?'ok':''}">${PHASE[t.phase]||esc(t.phase)}</span></div>
+  <div class="meta"><small>${t.players.length?esc(t.players.join(', ')):'никого'}</small>${t.pot?'<small>Банк стола '+rub(t.pot)+'</small>':''}${t.turn?'<small>Ходит '+esc(t.turn)+'</small>':''}${t.idle!=null?'<small>Без движения '+ago(t.idle)+'</small>':''}</div>
+  <button class="wide" style="margin-top:10px" data-a="reset:${t.k}">Сбросить стол</button></article>`).join(''):'<p class="blank">Все столы пустые</p>')+
+ (d.tables.length>list.length?`<small>Пустые: ${esc(d.tables.filter(t=>!list.includes(t)).map(t=>t.title).join(', '))}</small>`:'')
+}
+function chart(points){
+ if(points.length<2)return ''
+ const v=points.map(p=>p.v),lo=Math.min(...v),hi=Math.max(...v),span=hi-lo||1,W=300,H=100
+ const xy=v.map((y,i)=>[i*W/(v.length-1),H-6-(y-lo)/span*(H-16)])
+ const line=xy.map(([x,y],i)=>(i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)).join('')
+ return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${line}L${W} ${H}L0 ${H}Z" fill="#f2c46d22"/><path d="${line}" fill="none" stroke="#f2c46d" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+ <div class="between"><small>${esc(points[0].d.slice(5).split('-').reverse().join('.'))}</small><small>мин ${rub(lo)} · макс ${rub(hi)}</small><small>сегодня</small></div>`
+}
+function economy(){
+ const e=d.economy,top=Math.max(1,...e.flow.map(f=>Math.max(f.plus,-f.minus)))
+ return `<section class="hero"><span class="tag">Всего ₽ в клубе</span><h1>${rub(e.total)}</h1><small>кошельки + в игре + вклады · кошельки за 30 дней:</small>${chart(e.chart)}</section>
+ <div class="grid"><div><small>Кошельки</small><b>${rub(e.wallets)}</b></div><div><small>В игре</small><b>${rub(e.ingame)}</b></div><div><small>Вклады</small><b>${rub(e.vault)}</b></div><div><small>Кредиты клуба</small><b>${rub(e.loans)}</b></div><div><small>Займы между игроками</small><b>${rub(e.peers)}</b></div><div><small>Казино за неделю</small><b class="${cls(e.casino)}">${signed(e.casino)}</b><small>${e.rounds} раундов · ${e.casino>=0?'клуб в плюсе':'игроки в плюсе'}</small></div></div>
+ <h2>Откуда пришло и куда ушло · эта неделя</h2><small>Итог недели: в кошельки ${e.made>=0?'пришло':'ушло'} <b class="${cls(e.made)}">${signed(e.made)}</b></small>
+ <article>${e.flow.length?e.flow.map(f=>`<div class="line flow" style="display:block"><div class="between"><span>${esc(f.title)}</span><b class="${cls(f.net)}">${signed(f.net)}</b></div><small>пришло ${rub(f.plus)} · ушло ${rub(-f.minus)}</small><i style="width:${Math.round(Math.abs(f.net)/top*100)}%" class="${f.net<0?'neg':''}"></i></div>`).join(''):'<p class="blank">На этой неделе движений не было</p>'}</article>
+ <h2>Долги</h2><article>${e.debts.length?e.debts.map(x=>`<div class="line"><span>${esc(x.who)}<br><small>${esc(x.kind)} · срок ${when(x.due)}</small></span><span style="text-align:right"><b>${rub(x.amount)}</b>${x.late?'<br><span class="pill bad">просрочен</span>':''}</span></div>`).join(''):'<p class="blank">Долгов нет</p>'}</article>`
+}
+function service(){
+ const s=d.service,mb=s.size==null?'—':(s.size/1048576).toFixed(1)+' МБ'
+ return `<h2>База данных</h2><article><div class="grid"><div><small>Размер базы</small><b>${mb}</b></div><div><small>Автокопия на сервере</small><b>${s.backup?when(s.backup):'—'}</b></div></div>
+  <button class="primary" style="margin-top:10px" data-a="backup">Прислать копию базы в личку</button><small>Перед этим напишите боту в личку /start</small></article>
+ <h2>Объявление в чат</h2><article><textarea id="ann" maxlength="1500" placeholder="Например: в пятницу в 21:00 турнир по покеру"></textarea><button class="primary" data-a="announce">Отправить в чат группы</button></article>
+ <h2>Итоги в чат</h2><article>${s.notify.map(n=>`<div class="switch"><span>${esc(n.title)}</span><button data-a="notify:${n.k}:${n.on?0:1}" class="${n.on?'on':''}">${n.on?'Вкл':'Выкл'}</button></div>`).join('')}</article>
+ <h2>Журнал админов</h2><article>${s.log.length?s.log.map(x=>`<div class="line"><span>${esc(ACTION[x.action]||x.action)}${x.target?' · '+esc(x.target):''}<br><small>${esc(x.actor)} · ${when(x.t)}${x.detail?' · '+esc(x.detail):''}</small></span><span style="text-align:right">${x.amount!=null?'<b class="'+cls(x.amount)+'">'+signed(x.amount)+'</b>':''}${x.undo?'<br><button style="min-height:32px;padding:5px 10px;font-size:12px;margin-top:4px" data-a="undo:'+x.id+'">Отменить</button>':x.undone?'<br><small>отменено</small>':''}</span></div>`).join(''):'<p class="blank">Пока пусто</p>'}</article>`
+}
+function playerSheet(p){
+ who=p
+ const x=d.players.find(q=>q.id===p.id)||{}
+ sheet.innerHTML=`<div class="between"><h2>${esc(p.n)}</h2><button data-a="x">✕</button></div><small>id ${esc(p.id)} · ${esc(x.level||'')}</small>
+ <div class="grid" style="margin-top:10px"><div><small>Кошелёк</small><b>${rub(p.safe)}</b></div><div><small>В игре</small><b>${rub(x.ingame)}</b></div><div><small>Вклад</small><b>${rub(x.vault)}</b></div><div><small>Долг</small><b class="${x.debt?'minus':''}">${rub(x.debt)}</b></div><div><small>Фрибет недели</small><b>${rub(x.freebet)}</b></div><div><small>Капитал</small><b>${rub(x.capital)}</b></div></div>
+ <h3>Начислить или списать</h3><input id="amt" inputmode="numeric" placeholder="Сумма, ₽"><input id="why" maxlength="60" placeholder="Причина, её увидит игрок в истории">
+ <div class="two"><button class="primary" data-a="money:1">＋ Начислить</button><button class="danger" data-a="money:-1">− Списать</button></div>
+ ${p.loans.length?'<h3>Кредиты и займы</h3><article>'+p.loans.map(l=>`<div class="line"><span>${l.kind==='bank'?'Кредит клуба':l.kind==='took'?'Взял у '+esc(l.who):'Дал '+esc(l.who)}<br><small>срок ${when(l.due)}</small></span><b>${rub(l.amount)}</b></div>`).join('')+'</article>':''}
+ ${p.slips.length?'<h3>Купоны в игре</h3><article>'+p.slips.map(s=>`<div class="line"><span>${esc(s.title||'Купон №'+s.id)}<br><small>${when(s.t)}${s.odds?' · ×'+s.odds.toFixed(2):''}</small></span><b>${rub(s.stake)}</b></div>`).join('')+'</article>':''}
+ ${p.bets.length?'<h3>Прогнозы в игре</h3><article>'+p.bets.map(s=>`<div class="line"><span>${esc(s.q||'Рынок')}<br><small>${when(s.t)}${s.odds?' · ×'+Number(s.odds).toFixed(2):''}</small></span><b>${rub(s.stake)}</b></div>`).join('')+'</article>':''}
+ <h3>История кошелька</h3><article>${p.history.length?p.history.map(h=>`<div class="line"><span>${esc(h.label)}<br><small>${when(h.t)}</small></span><b class="${cls(h.delta)}">${signed(h.delta)}</b></div>`).join(''):'<p class="blank">Операций нет</p>'}</article>
+ ${p.history.length===40?`<button class="wide" data-a="older:${p.history[39].id}">Предыдущие операции</button>`:''}`
+ if(!sheet.open)sheet.showModal()
+}
+function confirmSheet(title,text,ok,label,danger){
+ pending=ok
+ sheet.innerHTML=`<h2>${esc(title)}</h2><p>${text}</p><button class="${danger?'danger':'primary'}" data-a="confirm">${esc(label)}</button><button class="wide" style="margin-top:8px" data-a="${who&&tab==='players'?'back2':'x'}">Назад</button>`
+ if(!sheet.open)sheet.showModal()
+}
+async function act(body){
+ if(busy)return;busy=true
+ try{const v=await api(body);if(v.error)say(v.error);else{const p=v.player;delete v.player;d=v;say(v.done||'Готово');render();if(p&&who)playerSheet(p);else{who=null;sheet.close()}}}catch{say('Нет связи')}
+ busy=false
+}
+document.addEventListener('click',async e=>{
+ const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return
+ const [op,x,y]=a.split(':')
+ if(op==='back')return location.replace('/club'+launchHash)
+ if(op==='reload')return load().then(()=>say('Обновлено'))
+ if(!d)return
+ if(op==='x'){who=null;return sheet.close()}
+ if(op==='back2')return who&&playerSheet(who)
+ if(op==='tab'){tab=x;render();window.scrollTo(0,0);return}
+ if(op==='player'||op==='older'){try{const v=await api({op:'player',u:op==='player'?x:who.id,before:op==='older'?+x:0});if(v.error)return say(v.error)
+  if(op==='older')v.player.history=[...who.history,...v.player.history];playerSheet(v.player)}catch{say('Нет связи')};return}
+ if(op==='money'){const n=+($('amt').value||'').replace(/\D/g,''),why=$('why').value.trim();if(!n)return say('Укажите сумму')
+  const amount=n*+x,p=who,body={op:'money',u:p.id,amount,reason:why,nonce:nonce()}
+  return confirmSheet(amount>0?'Начислить?':'Списать?',`${esc(p.n)} · <b class="${cls(amount)}">${signed(amount)}</b><br><small>${esc(why||(amount>0?'Начисление':'Списание'))} · запись появится в истории игрока</small>`,()=>act(body),amount>0?'Начислить':'Списать',amount<0)}
+ if(op==='reset'){const t=d.tables.find(t=>t.k===x);who=null
+  return confirmSheet('Сбросить стол «'+t.title+'»?',(t.pot?'Взносы ('+rub(t.pot)+') вернутся игрокам: '+esc(t.players.join(', '))+'.':'Игроки встанут из-за стола.')+' Партия закончится без результата.',()=>act({op:'reset',game:x}),'Сбросить',true)}
+ if(op==='undo'){const l=d.service.log.find(l=>l.id===+x);who=null
+  return confirmSheet('Отменить операцию?',esc(l.target)+' · <b class="'+cls(-l.amount)+'">'+signed(-l.amount)+'</b><br><small>Сумма вернётся обратно, в истории игрока появится строка об отмене</small>',()=>act({op:'undo',id:+x}),'Отменить операцию',l.amount>0)}
+ if(op==='notify')return act({op:'notify',game:x,on:y==='1'})
+ if(op==='backup')return act({op:'backup'})
+ if(op==='announce'){const text=$('ann').value.trim();if(text.length<2)return say('Напишите текст');who=null
+  return confirmSheet('Отправить в чат?','<small>Сообщение от бота в группе:</small><br>'+esc(text).replace(/\n/g,'<br>'),()=>act({op:'announce',text}),'Отправить')}
+ if(op==='confirm'&&pending){const f=pending;pending=null;return f()}
+})
+tg?.BackButton?.onClick?.(()=>sheet.open?sheet.close():location.replace('/club'+launchHash));tg?.BackButton?.show?.()
+load();setInterval(()=>{if(!document.hidden&&!sheet.open&&!busy)load()},30000)
+</script></body></html>

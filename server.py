@@ -1,5 +1,5 @@
 from datetime import date, timedelta
-import club,sport,bank,admin,markets
+import club,sport,bank,admin,markets,panel
 import hashlib
 import gzip
 from functools import lru_cache
@@ -195,6 +195,7 @@ def setup():
         markets.schema(db)
         bank.schema(db)
         casino.schema(db)
+        panel.schema(db)
         db.executescript("""
         CREATE TABLE IF NOT EXISTS frames(chat INTEGER,match INTEGER,rev INTEGER,data BLOB,PRIMARY KEY(chat,match,rev));
         CREATE TABLE IF NOT EXISTS details(chat INTEGER,uid TEXT,data TEXT,PRIMARY KEY(chat,uid));
@@ -242,7 +243,7 @@ def auth(raw):
     photo = user.get("photo_url", "")
     if not isinstance(photo, str) or not photo.startswith("https://") or len(photo) > 4000:
         photo = ""
-    return re.sub(r"(?:_film_[0-9]+|_p28_(?:home|city|durak|poker|nard|mafia|21|casino|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements|uno|sport|sportlive|markets))$","",pairs["start_param"]), str(user["id"]), user["first_name"], photo
+    return re.sub(r"(?:_film_[0-9]+|_p28_(?:home|city|durak|poker|nard|mafia|21|casino|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements|uno|sport|sportlive|markets|admin))$","",pairs["start_param"]), str(user["id"]), user["first_name"], photo
 
 
 def metrics(s,p,a,penalty,before,victim):
@@ -974,14 +975,17 @@ async def index(request):
 
 SPORT=Path(__file__).with_name("sport.html").read_bytes()
 MARKETS=Path(__file__).with_name("markets.html").read_bytes()
+PANEL=Path(__file__).with_name("admin.html").read_bytes()
 async def portal(request):
+    if request.path=="/admin" or (request.path=="/" and request.query.get("tgWebAppStartParam","").endswith("_p28_admin")):
+        return send_page(request,PANEL)
     if request.path=="/sport" or (request.path=="/" and request.query.get("tgWebAppStartParam","").endswith(("_p28_sport","_p28_sportlive"))):
         return send_page(request,SPORT)
     if request.path=="/markets" or (request.path=="/" and request.query.get("tgWebAppStartParam","").endswith("_p28_markets")):
         return send_page(request,MARKETS)
     # Direct group and replay links can skip loading the club UI.
     query=request.query.get("tgWebAppStartParam","")
-    direct=request.path=="/" and re.fullmatch(r"[a-zA-Z0-9_-]+",query) and not re.search(r"_p28_(home|city|durak|poker|nard|mafia|21|casino|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements|markets)$",query)
+    direct=request.path=="/" and re.fullmatch(r"[a-zA-Z0-9_-]+",query) and not re.search(r"_p28_(home|city|durak|poker|nard|mafia|21|casino|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements|markets|admin)$",query)
     return send_page(request,HTML if direct else CLUB)
 
 notices={}
@@ -1015,8 +1019,16 @@ async def clubpost(request):
             notices[room].discard(ev)
             if not notices[room]:notices.pop(room,None)
 
+def panel_wake(chat,game):
+    """After a reset from the admin panel, open views of that table reload at once."""
+    try:
+        key=key_for_chat(chat)
+        if game=='uno':wake_views(key)
+        for ev in notices.get((key,game),()):ev.set()
+    except Exception:pass
+
 def club_link(username,key,k,text):
-    return {'text':text,'reply_markup':{'inline_keyboard':[[{'text':'Открыть клуб' if k=='home' else 'Открыть футбол' if k.startswith('sport') else 'Открыть прогнозы' if k=='markets' else 'За стол','url':f'https://t.me/{username}?startapp={key}_p28_{k}'}]]}}
+    return {'text':text,'reply_markup':{'inline_keyboard':[[{'text':'Открыть админку' if k=='admin' else 'Открыть клуб' if k=='home' else 'Открыть футбол' if k.startswith('sport') else 'Открыть прогнозы' if k=='markets' else 'За стол','url':f'https://t.me/{username}?startapp={key}_p28_{k}'}]]}}
 
 def report10(db,username,chat,key,k,text):
     m=re.match(r"^\[P28:(\d+)\]",text) if k=='sport' else None
@@ -1335,7 +1347,11 @@ def app():
     service.router.add_get("/club",portal)
     service.router.add_get("/sport",portal)
     service.router.add_get("/markets",portal)
+    service.router.add_get("/admin",portal)
     markets.install(service,connect,auth)
+    panel.install(service,connect,auth,DB,
+        backup=lambda u:threading.Thread(target=admin_backup,args=(u,),daemon=True).start(),
+        wake=panel_wake)
     sport.install(service,connect,auth)
     service.router.add_post("/bank-api",bankpost)
     service.router.add_post("/table",clubpost)
@@ -1507,7 +1523,11 @@ def poll():
                         reply=m.get("reply_to_message",{}).get("from",{})
                         target=(str(reply["id"]),reply.get("first_name","Игрок")) if reply.get("id") and not reply.get("is_bot") else None
                         actor=str(m["from"]["id"])
-                        if re.match(r"^\S+\s+backup\s*$",m.get("text",""),re.I) and actor in admin.admins():
+                        if re.match(r"^\S+\s+panel\s*$",m.get("text",""),re.I) and actor in admin.admins() and m["chat"]["type"] in ("group","supergroup"):
+                            with closing(connect()) as db, db:
+                                db.execute("INSERT OR IGNORE INTO rooms VALUES(?,?,?)",(secrets.token_urlsafe(20),chat,json.dumps(lobby())))
+                            msg.update(club_link(username,key_for_chat(chat),"admin","Админка группы: игроки, столы, экономика, сервис.\nОткроется только у админов из ADMIN_IDS."))
+                        elif re.match(r"^\S+\s+backup\s*$",m.get("text",""),re.I) and actor in admin.admins():
                             threading.Thread(target=admin_backup,args=(actor,),daemon=True).start()
                             msg["text"]="Готовлю копию базы. Пришлю файлом в личку через минуту."
                         elif m["chat"]["type"] in ("group","supergroup"):
