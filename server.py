@@ -1353,6 +1353,36 @@ def telegram(method, data):
         raise
 
 
+def send_file(chat, path, caption):
+    """sendDocument with a multipart body (Bot API limit 50 MB)."""
+    boundary = secrets.token_hex(16)
+    head = "".join(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n' for k, v in (("chat_id", chat), ("caption", caption)))
+    file_head = f'--{boundary}\r\nContent-Disposition: form-data; name="document"; filename="{Path(path).name}"\r\nContent-Type: application/gzip\r\n\r\n'
+    body = head.encode() + file_head.encode() + Path(path).read_bytes() + f"\r\n--{boundary}--\r\n".encode()
+    request = Request("https://api.telegram.org/bot"+TOKEN+"/sendDocument", body, {"Content-Type": "multipart/form-data; boundary="+boundary})
+    with urlopen(request, timeout=120) as response:
+        return json.load(response)["result"]
+
+
+def admin_backup(user):
+    """Runs in its own thread: copy, check, compress and DM the database to an admin."""
+    path = None
+    try:
+        path, size = admin.snapshot(connect, Path(DB).resolve().parent / "p28-backups" / "admin")
+        if path.stat().st_size > 49 * 2**20:
+            telegram("sendMessage", {"chat_id": user, "text": "Копия базы больше 50 МБ, Telegram её не примет."})
+            return
+        send_file(user, path, f"P28 · копия базы · {size // 1024} КБ без сжатия. Проверка SQLite пройдена.")
+        print("Admin backup sent", user, size, flush=True)
+    except Exception as e:
+        print("Admin backup failed", type(e).__name__, e, flush=True)
+        try: telegram("sendMessage", {"chat_id": user, "text": "Не удалось отправить копию базы: " + type(e).__name__ + ". Сначала напишите боту в личку /start."})
+        except Exception: pass
+    finally:
+        if path:
+            path.unlink(missing_ok=True)
+
+
 ROUTES11={'casino':'casino','wallet':'bank','bank':'bank','exchange':'exchange','missions':'missions','card':'card','transactions':'transactions','shop':'shop','rich':'rich','profile':'profile','settings':'settings','achievements':'achievements'}
 COMMANDS11={
 'casino':'Казино · игровые фишки','club':'Открыть клуб','help':'Все команды','bank':'Личный банк','wallet':'Все счета','exchange':'Обмен игровых валют',
@@ -1438,7 +1468,11 @@ def poll():
                     if match[1].lower()=="admin":
                         reply=m.get("reply_to_message",{}).get("from",{})
                         target=(str(reply["id"]),reply.get("first_name","Игрок")) if reply.get("id") and not reply.get("is_bot") else None
-                        if m["chat"]["type"] in ("group","supergroup"):
+                        actor=str(m["from"]["id"])
+                        if re.match(r"^\S+\s+backup\s*$",m.get("text",""),re.I) and actor in admin.admins():
+                            threading.Thread(target=admin_backup,args=(actor,),daemon=True).start()
+                            msg["text"]="Готовлю копию базы. Пришлю файлом в личку через минуту."
+                        elif m["chat"]["type"] in ("group","supergroup"):
                             msg["text"]=admin.run(connect,chat,str(m["from"]["id"]),m.get("text",""),target,lambda c=chat:wake_views(key_for_chat(c)),f'{chat}:{m.get("message_id")}')
                         else:
                             msg["text"]=f'Ваш Telegram id: {m["from"]["id"]}. Админ-команды работают в группе.'

@@ -87,3 +87,22 @@ class Admin(TestCase):
         self.cmd('/admin notify poker on')
         with closing(self.connect()) as db:
             self.assertEqual(club.muted(db, CHAT), [])
+
+
+class Snapshot(TestCase):
+    def test_backup_is_checked_gzipped_copy(self):
+        import gzip
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        base = Path(tmp.name)
+        connect = lambda: sqlite3.connect(base / 'live.sqlite')
+        with closing(connect()) as db, db:
+            db.execute('CREATE TABLE t(x)')
+            db.execute("INSERT INTO t VALUES('сейф')")
+        path, size = admin.snapshot(connect, base / 'out')
+        self.assertTrue(path.name.endswith('.sqlite.gz'))
+        self.assertGreater(size, 0)
+        (base / 'back.sqlite').write_bytes(gzip.decompress(path.read_bytes()))
+        with closing(sqlite3.connect(base / 'back.sqlite')) as db:
+            self.assertEqual(db.execute('SELECT x FROM t').fetchall(), [('сейф',)])
+        self.assertEqual([p.name for p in (base / 'out').iterdir()], [path.name])  # the raw copy is removed

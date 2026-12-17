@@ -23,11 +23,32 @@ HELP = """Админ-команды. Ответьте на сообщение и
 /admin notify — итоги в чат по играм; /admin notify poker off — выключить, on — включить
 /admin market <ссылка polymarket> [название] — добавить рынок Polymarket в прогнозы группы
 /admin market off <номер> — убрать его
+/admin backup — прислать копию базы вам в личку
 /admin id — ваш Telegram id"""
 
 
 def admins():
     return {x for x in re.split(r'[\s,;]+', os.environ.get('ADMIN_IDS', '')) if x.isdigit()}
+
+
+def snapshot(connect, folder):
+    """A checked, gzipped copy of the live database. Returns (path, size of the database in bytes)."""
+    import gzip
+    import shutil
+    from pathlib import Path
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    raw = folder / 'admin-backup.sqlite'
+    with closing(connect()) as source, closing(sqlite3.connect(raw)) as copy:
+        source.backup(copy, pages=256)
+        if copy.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
+            raise ValueError('Копия не прошла проверку SQLite')
+    out = folder / ('p28-' + time.strftime('%Y-%m-%d-%H%M') + '.sqlite.gz')
+    with open(raw, 'rb') as src, gzip.open(out, 'wb', 6) as dst:
+        shutil.copyfileobj(src, dst)
+    size = raw.stat().st_size
+    raw.unlink()
+    return out, size
 
 
 def game_arg(raw, allowed):
