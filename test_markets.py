@@ -106,8 +106,6 @@ class Markets(TestCase):
     def test_group_market(self):
         mid = markets.act(self.connect, -1, '1', 'P1', dict(op='create', q='Гоша опоздает?', options=['Да', 'Нет'], hours=1))['ok']
         own = lambda u, **b: markets.act(self.connect, -1, u, 'P' + u, dict(id=mid, **b))
-        with self.assertRaises(markets.Reject):
-            own(u='1', op='bet', side=0, stake=500, nonce='a' * 12)  # the author cannot bet
         own(u='2', op='bet', side=0, stake=1000, nonce='b' * 12)
         own(u='3', op='bet', side=1, stake=3000, nonce='c' * 12)
         with self.assertRaises(markets.Reject):
@@ -122,6 +120,35 @@ class Markets(TestCase):
         text = '\n'.join(self.messages())
         self.assertIn('Гоша опоздает?', text)
         self.assertIn('P2 · +3 000 ₽', text)
+
+    def test_author_bets_group_votes(self):
+        mid = markets.act(self.connect, -1, '1', 'P1', dict(op='create', q='Аня придёт?', options=['Да', 'Нет'], hours=1))['ok']
+        own = lambda u, **b: markets.act(self.connect, -1, u, 'P' + u, dict(id=mid, **b))
+        own('1', op='bet', side=0, stake=2000, nonce='a' * 12)   # the author bets: outcome goes to a vote
+        own('2', op='bet', side=1, stake=2000, nonce='b' * 12)
+        with self.assertRaises(markets.Reject):
+            own('2', op='vote', result=1)                         # betting still open
+        own('1', op='close')
+        with self.assertRaises(markets.Reject):
+            own('1', op='resolve', result=0)                      # the author no longer decides alone
+        with self.assertRaises(markets.Reject):
+            own('1', op='void')                                   # nor cancels during the vote
+        own('1', op='vote', result=0); own('2', op='vote', result=1); own('3', op='vote', result=1)
+        own('2', op='vote', result=0)                             # votes can change
+        self.assertEqual(self.view()['own'][0]['votes'], [2, 1])
+        own('4', op='vote', result=0)                             # third vote for one option settles it
+        self.assertEqual((self.safe('1'), self.safe('2')), (102000, 98000))
+        self.assertIn('голосование', '\n'.join(self.messages()))
+
+    def test_vote_window_ends(self):
+        with closing(self.connect()) as db, db:
+            db.execute("INSERT INTO pm_own(c,author,aname,q,options,ends,t,vote) VALUES(-1,'1','P1','Q?','[\"Да\",\"Нет\"]',?,0,1)", (int(time.time()) - 3600,))
+        markets.act(self.connect, -1, '2', 'P2', dict(op='vote', id=1, result=1))
+        markets.act(self.connect, -1, '3', 'P3', dict(op='vote', id=1, result=1))
+        with closing(self.connect()) as db, db:
+            markets.settle(db, time.time() + markets.VOTE_HOURS * 3600)
+        self.assertEqual(self.view()['own'][0]['status'], 'resolved')
+        self.assertTrue(any('Приём ставок закрыт' in m for m in self.messages()))
 
     def test_group_market_void(self):
         mid = markets.act(self.connect, -1, '1', 'P1', dict(op='create', q='Будет снег?', options=['Да', 'Нет', 'Дождь'], hours=24))['ok']

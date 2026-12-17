@@ -4,7 +4,8 @@ Two kinds of markets:
 * Polymarket markets. The top 20 by 24h volume load on their own; an admin can pin more.
   A bet is taken at fixed odds from the Polymarket price and settles when Polymarket resolves.
 * Group markets. Any member asks a question; bets go into a pool that the winners split
-  (parimutuel). The author resolves the market and cannot bet on it.
+  (parimutuel). The author resolves the market. If the author bets too, the group decides the
+  outcome by vote instead: QUORUM votes for one option settle it, otherwise the leader after VOTE_HOURS.
 
 Money moves only through the bank ledger (safe), like football and the casino.
 """
@@ -27,6 +28,8 @@ MIN_STAKE = 100
 MAX_STAKE = 1_000_000
 HOURS = [1, 3, 6, 12, 24, 72, 168]
 CYCLE = 180
+QUORUM = 3             # votes that settle a group market once its author has a stake
+VOTE_HOURS = 24
 STALE = 900              # a price older than this is not bet on
 YES = {'Yes': 'Да', 'No': 'Нет'}
 
@@ -52,9 +55,14 @@ def schema(db):
         status TEXT DEFAULT 'open',result INTEGER,t INTEGER,done INTEGER);
     CREATE TABLE IF NOT EXISTS pm_bet(id INTEGER PRIMARY KEY,c INTEGER,u TEXT,n TEXT,kind TEXT,m TEXT,side INTEGER,stake INTEGER,
         odds REAL,t INTEGER,pay INTEGER,done INTEGER,nonce TEXT,UNIQUE(c,u,nonce));
+    CREATE TABLE IF NOT EXISTS pm_vote(m INTEGER,u TEXT,n TEXT,side INTEGER,t INTEGER,PRIMARY KEY(m,u));
     CREATE INDEX IF NOT EXISTS pm_open ON pm_bet(kind,m,pay);
     CREATE INDEX IF NOT EXISTS pm_mine ON pm_bet(c,u,id);
     """)
+    have = {r[1] for r in db.execute('PRAGMA table_info(pm_own)')}
+    for col in ('vote', 'asked'):
+        if col not in have:
+            db.execute(f'ALTER TABLE pm_own ADD COLUMN {col} INTEGER DEFAULT 0')
 
 
 def admins():
@@ -279,10 +287,30 @@ def settle(db, now):
     # Polymarket bets on a market that stayed closed and unresolved for 30 days are refunded.
     for mid, in db.execute("SELECT id FROM pm_poly WHERE status='closed' AND ends>0 AND ends<?", (now - 30 * 86400,)).fetchall():
         db.execute("UPDATE pm_poly SET status='void' WHERE id=?", (mid,))
+    # Group markets decided by vote: call for votes when betting closes, settle when the window ends.
+    for mid, c, q, options in db.execute("SELECT id,c,q,options FROM pm_own WHERE status='open' AND vote=1 AND asked=0 AND ends<=?", (now,)).fetchall():
+        db.execute('UPDATE pm_own SET asked=1 WHERE id=?', (mid,))
+        notify(db, c, f'P28  /  Прогнозы\nПриём ставок закрыт: «{q[:200]}»\nАвтор тоже ставил, поэтому итог решает группа. Голосуйте в «Прогнозах» → «Группа»: {QUORUM} голоса за вариант решают сразу, иначе через {VOTE_HOURS} ч побеждает лидер')
+    for mid, c, q in db.execute("SELECT id,c,q FROM pm_own WHERE status='open' AND vote=1 AND ends<?", (now - VOTE_HOURS * 3600,)).fetchall():
+        tally = votes(db, mid)
+        top = max(tally.values(), default=0)
+        leaders = [k for k, v in tally.items() if v == top]
+        if top >= 2 and len(leaders) == 1:
+            notify(db, c, 'P28  /  Прогнозы · голосование\n' + resolve_own(db, mid, leaders[0], now))
+        else:
+            void_own(db, mid, now)
+            notify(db, c, f'P28  /  Прогнозы\nПо рынку «{q[:200]}» группа не договорилась. Ставки вернулись')
     # Group markets the author forgot: refunded a week after closing.
-    for mid, c, q in db.execute("SELECT id,c,q FROM pm_own WHERE status='open' AND ends<?", (now - 7 * 86400,)).fetchall():
+    for mid, c, q in db.execute("SELECT id,c,q FROM pm_own WHERE status='open' AND vote=0 AND ends<?", (now - 7 * 86400,)).fetchall():
         void_own(db, mid, now)
         notify(db, c, f'P28  /  Прогнозы\nРынок «{q[:200]}» не получил итога за неделю. Ставки вернулись')
+
+
+def votes(db, mid):
+    tally = {}
+    for side, in db.execute('SELECT side FROM pm_vote WHERE m=?', (mid,)):
+        tally[side] = tally.get(side, 0) + 1
+    return tally
 
 
 def own_pool(db, mid, count):
@@ -343,11 +371,15 @@ def view(db, c, u, n):
     pinned = [poly_row(r[:-1], r[-1]) for r in db.execute(
         f"SELECT {','.join('p.' + x for x in POLY.split(','))},g.title FROM pm_pin g JOIN pm_poly p ON p.id=g.id WHERE g.c=? AND p.status IN ('open','closed') ORDER BY g.t DESC", (c,))]
     own = []
-    for mid, author, aname, q, options, ends, status, result, t in db.execute(
-            "SELECT id,author,aname,q,options,ends,status,result,t FROM pm_own WHERE c=? AND (status='open' OR done>?) ORDER BY status<>'open',ends", (c, time.time() - 3 * 86400)).fetchall():
+    for mid, author, aname, q, options, ends, status, result, t, vote in db.execute(
+            "SELECT id,author,aname,q,options,ends,status,result,t,vote FROM pm_own WHERE c=? AND (status='open' OR done>?) ORDER BY status<>'open',ends", (c, time.time() - 3 * 86400)).fetchall():
         options = json.loads(options)
         bets = db.execute("SELECT n,side,sum(stake) FROM pm_bet WHERE kind='own' AND m=? GROUP BY u,side ORDER BY sum(stake) DESC", (str(mid),)).fetchall()
+        ballots = db.execute('SELECT u,n,side FROM pm_vote WHERE m=?', (mid,)).fetchall()
         own.append(dict(id=mid, author=author, aname=aname, q=q, options=options, ends=ends, status=status, result=result, t=t,
+                        vote=bool(vote), until=ends + VOTE_HOURS * 3600, quorum=QUORUM,
+                        votes=[sum(1 for x in ballots if x[2] == i) for i in range(len(options))],
+                        voters=[dict(n=x[1], side=x[2]) for x in ballots], myvote=next((x[2] for x in ballots if x[0] == u), None),
                         pool=own_pool(db, mid, len(options)), bets=[dict(n=a, side=b, stake=s) for a, b, s in bets]))
     mine = []
     for bid, kind, m, side, stake, k, t, pay in db.execute(
@@ -416,23 +448,36 @@ def act(connect, c, u, n, b):
             return dict(ok=mid)
         mid = b.get('id')
         check(type(mid) == int, 'Выбери рынок')
-        row = db.execute('SELECT author,q,options,ends,status FROM pm_own WHERE id=? AND c=?', (mid, c)).fetchone()
+        row = db.execute('SELECT author,q,options,ends,status,vote FROM pm_own WHERE id=? AND c=?', (mid, c)).fetchone()
         check(row, 'Рынок не найден')
-        author, q, options, ends, status = row
+        author, q, options, ends, status, vote = row
         options = json.loads(options)
-        boss = u == author or u in admins()
+        admin = u in admins()
+        boss = u == author or admin
         if op == 'bet':
             side, stake, nonce = b.get('side'), b.get('stake'), b.get('nonce')
             check(type(side) == int and 0 <= side < len(options) and type(stake) == int and isinstance(nonce, str) and re.fullmatch('[a-zA-Z0-9-]{12,64}', nonce), 'Проверь ставку')
             if db.execute('SELECT 1 FROM pm_bet WHERE c=? AND u=? AND nonce=?', (c, u, nonce)).fetchone():
                 return dict(ok=True)
-            check(u != author, 'Автор рынка не ставит на свой рынок')
             check(status == 'open' and now < ends, 'Приём ставок закрыт')
             check(MIN_STAKE <= stake <= MAX_STAKE, f'Ставка от {MIN_STAKE} до {money(MAX_STAKE)}')
             other = db.execute("SELECT side FROM pm_bet WHERE kind='own' AND m=? AND u=? LIMIT 1", (str(mid), u)).fetchone()
             check(not other or other[0] == side, 'Ты уже ставишь на другой вариант этого рынка')
             take(db, c, u, n, int(now), stake, 'Прогноз группы №' + str(mid), nonce)
             db.execute("INSERT INTO pm_bet(c,u,n,kind,m,side,stake,t,nonce) VALUES(?,?,?,'own',?,?,?,?,?)", (c, u, n, str(mid), side, stake, int(now), nonce))
+            if u == author and not vote:
+                # The author has a stake now, so the outcome moves to a group vote.
+                db.execute('UPDATE pm_own SET vote=1 WHERE id=?', (mid,))
+                notify(db, c, f'P28  /  Прогнозы\n{n} ставит на свой рынок «{q[:200]}». Итог решит голосование группы')
+            return dict(ok=True)
+        if op == 'vote':
+            result = b.get('result')
+            check(vote and status == 'open', 'Итог этого рынка объявляет автор')
+            check(now >= ends, 'Голосование начнётся после закрытия приёма ставок')
+            check(type(result) == int and 0 <= result < len(options), 'Выбери исход')
+            db.execute('INSERT OR REPLACE INTO pm_vote VALUES(?,?,?,?,?)', (mid, u, n, result, int(now)))
+            if votes(db, mid).get(result, 0) >= QUORUM:
+                notify(db, c, 'P28  /  Прогнозы · голосование\n' + resolve_own(db, mid, result, now))
             return dict(ok=True)
         check(boss, 'Это может только автор рынка')
         check(status == 'open', 'Рынок уже закрыт')
@@ -440,12 +485,14 @@ def act(connect, c, u, n, b):
             db.execute('UPDATE pm_own SET ends=? WHERE id=?', (int(min(ends, now)), mid))
             return dict(ok=True)
         if op == 'void':
+            check(admin or not vote or now < ends, 'Когда идёт голосование, отменить рынок может только админ')
             void_own(db, mid, now)
             notify(db, c, f'P28  /  Прогнозы\nРынок «{q}» отменён. Ставки вернулись')
             return dict(ok=True)
         if op == 'resolve':
             result = b.get('result')
             check(type(result) == int and 0 <= result < len(options), 'Выбери исход')
+            check(admin or not vote, 'Автор тоже ставил, поэтому итог решает голосование группы')
             check(now >= ends, 'Итог можно объявить после окончания приёма ставок. Закрой приём раньше, если событие уже случилось')
             notify(db, c, 'P28  /  Прогнозы\n' + resolve_own(db, mid, result, now))
             return dict(ok=True)
@@ -468,7 +515,7 @@ def install(app, connect, auth):
                 fresh = await asyncio.to_thread(one, str(b.get('m')))
                 got = await asyncio.to_thread(bet_poly, connect, c, u, n, b, fresh)
                 out = {'placed': got}
-            elif op in ('create', 'bet', 'close', 'void', 'resolve'):
+            elif op in ('create', 'bet', 'close', 'void', 'resolve', 'vote'):
                 out = await asyncio.to_thread(act, connect, c, u, n, b)
             else:
                 check(op == 'view', 'Неизвестный запрос')

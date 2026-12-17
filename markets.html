@@ -73,13 +73,17 @@ function poly(m){
  <div class="meta"><small>${m.top?'Топ-'+m.top+' Polymarket':'Закреплено в группе'}</small><small>Объём 24ч · ${usd(m.vol)}</small>${m.ends?`<small>До ${date(m.ends)}</small>`:''}${closed?'<span class="pill">Ждём итога</span>':''}</div></article>`
 }
 function own(m){
- const total=m.pool.reduce((a,b)=>a+b,0),open=m.status==='open',taking=open&&m.ends>Date.now()/1000,mine=m.author===d.me,boss=mine||d.admin
+ const now=Date.now()/1000,total=m.pool.reduce((a,b)=>a+b,0),open=m.status==='open',taking=open&&m.ends>now,mine=m.author===d.me,voting=open&&!taking&&m.vote
  const outs=m.options.map((o,i)=>{const share=total?m.pool[i]/total:0,x=m.pool[i]?total/m.pool[i]:0
-  return `<button class="out pool ${m.result===i?'win':''}" style="--w:${Math.round(share*100)}%" data-a="obet:${m.id}:${i}" ${taking&&!mine?'':'disabled'}><span>${esc(o)} · ${money(m.pool[i])}</span><b>${x?'×'+x.toFixed(2):'—'}</b></button>`}).join('')
- const state=m.status==='resolved'?'<span class="pill ok">Итог · '+esc(m.options[m.result])+'</span>':m.status==='void'?'<span class="pill bad">Отменён · ставки вернулись</span>':taking?'<span class="pill">Приём · '+left(m.ends)+'</span>':'<span class="pill">Ждём итога от автора</span>'
- const ctl=open&&boss?`<div class="chips" style="margin-top:9px">${taking?`<button data-a="close:${m.id}">Закрыть приём</button>`:`<button data-a="resolve:${m.id}">Объявить итог</button>`}<button data-a="void:${m.id}">Отменить</button></div>`:''
+  return `<button class="out pool ${m.result===i?'win':''}" style="--w:${Math.round(share*100)}%" data-a="obet:${m.id}:${i}" ${taking?'':'disabled'}><span>${esc(o)} · ${money(m.pool[i])}</span><b>${x?'×'+x.toFixed(2):'—'}</b></button>`}).join('')
+ const state=m.status==='resolved'?'<span class="pill ok">Итог · '+esc(m.options[m.result])+'</span>':m.status==='void'?'<span class="pill bad">Отменён · ставки вернулись</span>':taking?'<span class="pill">Приём · '+left(m.ends)+'</span>':m.vote?'<span class="pill">Голосование · '+left(m.until)+'</span>':'<span class="pill">Ждём итога от автора</span>'
+ const ballot=voting?`<h3 style="margin:12px 0 6px">Что произошло? Голос группы</h3><div class="outs many">${m.options.map((o,i)=>`<button class="out ${m.myvote===i?'win':''}" data-a="vote:${m.id}:${i}"><span>${esc(o)}</span><b>${m.votes[i]} / ${m.quorum}</b></button>`).join('')}</div>
+  <small>${m.quorum} голоса за вариант решают итог сразу. Через ${left(m.until)} побеждает лидер, при ничьей ставки вернутся.${m.voters.length?' Голоса: '+m.voters.map(v=>esc(v.n)+' → '+esc(m.options[v.side])).join(', '):''}</small>`:''
+ const canVoid=open&&(d.admin||mine&&(!m.vote||taking)),canResolve=open&&!taking&&(d.admin||mine&&!m.vote)
+ const ctl=open&&(mine||d.admin)&&(taking||canResolve||canVoid)?`<div class="chips" style="margin-top:9px">${taking?`<button data-a="close:${m.id}">Закрыть приём</button>`:''}${canResolve?`<button data-a="resolve:${m.id}">Объявить итог</button>`:''}${canVoid?`<button data-a="void:${m.id}">Отменить</button>`:''}</div>`:''
+ const hint=taking?(m.vote?'<small>Автор тоже ставит — итог решит голосование группы.</small>':mine?'<small>Ты автор. Если поставишь сам, итог будет решать голосование группы, а не ты.</small>':'<small>Итог объявит автор. Если автор поставит сам, итог решит голосование.</small>'):''
  return `<article><div class="between"><small>№${m.id} · ${esc(m.aname)}</small>${state}</div><p style="margin:6px 0 10px"><b>${esc(m.q)}</b></p><div class="outs many">${outs}</div>
- <div class="meta"><small>Банк · ${money(total)}</small>${m.bets.length?'<small>'+m.bets.map(b=>esc(b.n)+' → '+esc(m.options[b.side])+' '+money(b.stake)).join(' · ')+'</small>':'<small>Ставок пока нет</small>'}</div>${mine&&taking?'<small>Ты автор: ставить не можешь, итог объявляешь ты.</small>':''}${ctl}</article>`
+ <div class="meta"><small>Банк · ${money(total)}</small>${m.bets.length?'<small>'+m.bets.map(b=>esc(b.n)+' → '+esc(m.options[b.side])+' '+money(b.stake)).join(' · ')+'</small>':'<small>Ставок пока нет</small>'}</div>${hint}${ballot}${ctl}</article>`
 }
 function mine(){
  if(!d.mine.length)return '<p class="blank">Ставок пока нет. Выбери исход на вкладке «Топ» или «Группа».</p>'
@@ -97,7 +101,7 @@ function render(){
   h+='<small>Коэффициент = 1 / вероятность Polymarket за вычетом 5%. Ставка фиксируется по коэффициенту на момент подтверждения, расчёт — когда Polymarket объявит итог.</small>'
  }else if(tab===1){
   h='<button class="primary" data-a="new">＋ Новый рынок</button>'+(d.own.length?d.own.map(own).join(''):'<p class="blank">Рынков пока нет. Задай вопрос группе — например, «Гоша опоздает в пятницу?»</p>')
-  h+='<small>Тотализатор: все ставки складываются в банк, после итога его делят угадавшие пропорционально ставкам. Автор рынка не ставит и объявляет итог.</small>'
+  h+='<small>Тотализатор: все ставки складываются в банк, после итога его делят угадавшие пропорционально ставкам. Итог объявляет автор, а если автор тоже ставил — голосование группы.</small>'
  }else h=mine()
  $('main').innerHTML=h
 }
@@ -132,7 +136,7 @@ function create(){
  <small>Варианты · от 2 до 4</small>${draft.options.map((o,i)=>`<div class="row"><input data-o="${i}" maxlength="30" value="${esc(o)}">${draft.options.length>2?`<button data-a="rmopt:${i}">✕</button>`:''}</div>`).join('')}
  ${draft.options.length<4?'<button data-a="addopt" style="width:100%">＋ Вариант</button>':''}
  <h2>Приём ставок</h2><div class="chips">${d.hours.map(h=>`<button class="${draft.hours===h?'on':''}" data-a="hours:${h}">${h<24?h+' ч':h/24+' дн'}</button>`).join('')}</div>
- <p><small>После окончания приёма ты объявляешь итог. Сам ставить на свой рынок не сможешь. Если итога не будет неделю, ставки вернутся.</small></p>
+ <p><small>После окончания приёма ты объявляешь итог. Можешь поставить и сам — тогда итог решит голосование группы. Если итога не будет неделю, ставки вернутся.</small></p>
  <button class="primary" data-a="create">Открыть рынок</button>`
  if(!sheet.open)sheet.showModal()
  $('q').oninput=e=>draft.q=e.target.value
@@ -149,7 +153,7 @@ document.addEventListener('click',e=>{
  if(op==='back')return location.replace('/club'+launchHash)
  if(op==='x')return sheet.close()
  if(op==='tab'){tab=+x;render();window.scrollTo(0,0);return}
- if(op==='rules')return (sheet.innerHTML=`<div class="between"><h2>Как это работает</h2><button data-a="x">✕</button></div><p>Только игровые рубли клуба, без реальных денег и вывода.</p><p><b>Топ Polymarket.</b> 20 самых торгуемых рынков Polymarket обновляются сами. Вероятность берётся с Polymarket, коэффициент = 1 / вероятность минус 5%. Ставка фиксируется на момент подтверждения. Когда Polymarket объявляет итог, выплата приходит в сейф. Если рынок отменён или решён 50/50 — возврат.</p><p><b>Рынки группы.</b> Любой задаёт вопрос и варианты. Ставки идут в общий банк, угадавшие делят его пропорционально ставкам. Автор не ставит и объявляет итог; админ может объявить или отменить за него.</p><p>Админ добавляет рынки Polymarket командой /admin market &lt;ссылка&gt;.</p>`,sheet.showModal())
+ if(op==='rules')return (sheet.innerHTML=`<div class="between"><h2>Как это работает</h2><button data-a="x">✕</button></div><p>Только игровые рубли клуба, без реальных денег и вывода.</p><p><b>Топ Polymarket.</b> 20 самых торгуемых рынков Polymarket обновляются сами. Вероятность берётся с Polymarket, коэффициент = 1 / вероятность минус 5%. Ставка фиксируется на момент подтверждения. Когда Polymarket объявляет итог, выплата приходит в сейф. Если рынок отменён или решён 50/50 — возврат.</p><p><b>Рынки группы.</b> Любой задаёт вопрос и варианты. Ставки идут в общий банк, угадавшие делят его пропорционально ставкам. Итог объявляет автор. Если автор тоже поставил, итог решает голосование: 3 голоса за вариант решают сразу, иначе через сутки побеждает лидер, а при ничьей ставки возвращаются. Админ может объявить итог или отменить рынок.</p><p>Админ добавляет рынки Polymarket командой /admin market &lt;ссылка&gt;.</p>`,sheet.showModal())
  if(op==='pbet'){const m=[...d.pinned,...d.top].find(m=>m.id===x);if(!m)return;const i=+y
   bet={kind:'poly',id:x,side:i,q:m.title||m.q,label:m.outcomes[i],odds:m.odds[i],stake:bet?.stake||1000,nonce:nonce()};return betSheet()}
  if(op==='obet'){const m=d.own.find(m=>m.id===+x),i=+y,total=m.pool.reduce((a,b)=>a+b,0)
@@ -165,6 +169,7 @@ document.addEventListener('click',e=>{
  if(op==='void')return (sheet.innerHTML=`<h2>Отменить рынок?</h2><p>Все ставки вернутся участникам.</p><button class="primary" data-a="voidok:${x}">Отменить рынок</button><button data-a="x" style="width:100%;margin-top:8px">Назад</button>`,sheet.showModal())
  if(op==='voidok')return act({op:'void',id:+x},'Рынок отменён')
  if(op==='resolve'){const m=d.own.find(m=>m.id===+x);sheet.innerHTML=`<div class="between"><h2>Итог рынка</h2><button data-a="x">✕</button></div><p><b>${esc(m.q)}</b></p><small>Выбери, что произошло. Выплаты уйдут сразу, отменить нельзя.</small><div class="outs many" style="margin-top:10px">${m.options.map((o,i)=>`<button class="out" data-a="resok:${m.id}:${i}"><span>${esc(o)}</span><b>${money(m.pool[i])}</b></button>`).join('')}</div>`;return sheet.showModal()}
+ if(op==='vote')return act({op:'vote',id:+x,result:+y},'Голос учтён')
  if(op==='resok')return act({op:'resolve',id:+x,result:+y},'Итог объявлен, выплаты в сейфах')
 })
 load();timer=setInterval(()=>{if(!document.hidden&&!sheet.open)load()},30000)
