@@ -37,3 +37,26 @@ class Plinko(TestCase):
         self.assertRaises(ValueError, casino.step, self.state(), 'plinko', 100, 'mega')
         self.assertRaises(ValueError, casino.step, self.state(), 'plinko', 75, 'low')
         self.assertRaises(ValueError, casino.step, dict(self.state(), balance=40), 'plinko', 50, 'low')
+
+class Arcade18(TestCase):
+    def test_dice(self):
+        for risk,total in [('seven',3456),('pair',3456),('high',3450)]:
+            payouts=[]
+            for x in range(6):
+                for y in range(6):
+                    state=dict(balance=100,round=None,history=[])
+                    with patch('casino.randbelow',side_effect=[x,y]):
+                        casino.step(state,'dice',100,risk)
+                    payouts.append(state['balance'])
+            self.assertEqual(sum(payouts),total)
+
+    def test_tower(self):
+        for steps in range(1,7):
+            state=dict(balance=100,round=None,history=[])
+            casino.step(state,'tower',100)
+            with patch('casino.randbelow',return_value=1):
+                for _ in range(steps):
+                    casino.step(state,'climb',0)
+            if steps<6:
+                casino.step(state,'take',None)
+            self.assertEqual(state['balance'],96*3**steps//2**steps)

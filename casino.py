@@ -18,7 +18,7 @@ PLINKO = {risk: half + half[-2::-1] for risk, half in {
     'mid': [300, 100, 40, 20, 10, 6, 3],
     'high': [1600, 240, 80, 20, 6, 2, 2],
 }.items()}
-GAMES = ('flight', 'mine', 'slots', 'plinko')
+GAMES = ('flight', 'mine', 'slots', 'plinko', 'dice', 'tower')
 
 
 def schema(db):
@@ -36,7 +36,12 @@ def step(state, action, arg, risk=None):
         state['balance'] -= arg
         game = dict(mode=action, stake=arg, path=[], pay=arg)
         state['round'] = game
-        if action == 'slots':
+        if action == 'dice':
+            need(risk in ('seven','pair','high'), 'Выбери прогноз')
+            x,y=randbelow(6)+1,randbelow(6)+1
+            hit={'seven':x+y==7,'pair':x==y,'high':x+y>7}[risk]
+            game.update(path=[x,y],risk=risk,pay=arg*(230 if risk=='high' else 576)//100 if hit else 0)
+        elif action == 'slots':
             reels = [randbelow(5) for _ in range(3)]
             game.update(path=reels, pay=arg*{1:12,2:1,3:0}[len(set(reels))])
         elif action == 'plinko':
@@ -47,6 +52,13 @@ def step(state, action, arg, risk=None):
             return
     elif action == 'take':
         need(game['path'], 'Сначала сделай ход')
+    elif game['mode']=='tower' and action=='climb':
+        need(type(arg) is int and 0<=arg<3)
+        game['path'].append(arg)
+        k=len(game['path'])
+        game['pay']=game['stake']*96*3**k//(100*2**k) if randbelow(3)!=arg else 0
+        if game['pay'] and k<6:
+            return
     elif game['mode']=='flight' and action=='route':
         need(type(arg) is int and 0<=arg<3)
         chance, factor = ROUTES[arg]
@@ -71,7 +83,7 @@ def step(state, action, arg, risk=None):
     state['round']=None
 
 
-LABELS = {'flight': 'Полёт', 'mine': 'Кирка', 'slots': 'Слоты', 'plinko': 'Плинко'}
+LABELS = {'dice':'Кости','tower':'Башня','flight': 'Полёт', 'mine': 'Кирка', 'slots': 'Слоты', 'plinko': 'Плинко'}
 
 
 def transact(connect,auth,a):
