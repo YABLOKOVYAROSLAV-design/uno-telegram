@@ -1,0 +1,109 @@
+<style id="club-depth">
+body {
+ --rim:inset 0 1px #ffffff38,inset 0 -2px #0003,0 3px #040914,0 9px 18px #02051055;
+ --brass:#ffda91;
+}
+body[data-phase=home],body:has(.hero):not([data-phase]) {
+ background:radial-gradient(ellipse at 10% 0%,#174045,transparent 56%),linear-gradient(150deg,#111d30,#080d19 80%) fixed!important;
+}
+body #head .logo,body .h17 b {color:var(--brass);text-shadow:0 2px #0008}
+body #root .home17 .grid {gap:12px}
+body #root .home17 .tile {
+ border:1px solid #ffffff26;border-top-color:#ffffff54;border-radius:21px;
+ background:linear-gradient(125deg,#ffffff12,transparent 33%,#0001 68%),
+ radial-gradient(ellipse at 80% 16%,var(--tone),transparent 82%),
+ linear-gradient(30deg,#080e1b 8%,#263349)!important;
+ box-shadow:inset 0 -3px #0004,0 3px color-mix(in srgb,var(--tone),black 48%),0 10px 16px #02041177;
+ isolation:isolate;overflow:hidden;
+}
+.home17 .tile .art17,.home17 .tile>svg {
+ transform:perspective(420px) translate(-2%,5%) rotateX(-7deg) rotateY(-10deg) scale(.88);
+ filter:drop-shadow(3px 9px 5px #0006);
+ transition:transform .28s ease;
+}
+.home17 .tile b {text-shadow:0 2px 6px #000c;letter-spacing:-.035em}
+.home17 .tile .cap {color:#fff9dc;border:1px solid #fff3;background:#07102255;border-radius:9px;padding:2px 6px}
+body .home17 :is(.oracle16,.now17),body .purse17,body .go17,
+body :is(.primary,.acts .main,#playControl button,#actions button,.buy17,.out,.odds button):enabled {
+ box-shadow:var(--rim);
+}
+body :is(dialog,.sheet,.hero,.biz,.q,.stad11,.vault11,.passport9) {
+ border-radius:20px;border-color:#adbedd36;
+ box-shadow:inset 0 1px #ffffff1a,0 9px 22px #03081750;
+}
+body dialog::backdrop {background:#020814b8}
+body :is(.hero,.vault11,.passport9) {
+ background-image:radial-gradient(ellipse at 95% 0%,#2c79754d,transparent 70%),linear-gradient(128deg,#1d3043,#101928);
+}
+body :is(.biz .art,.shirt,.coin17,.ic,.oracle16>span,.avatar,.ava,.die,.disc9) {
+ filter:drop-shadow(0 3px 1px #0005) drop-shadow(0 5px 5px #0003);
+}
+body :is(.bar,.meter,.placesMeter) {box-shadow:inset 0 2px 4px #0006}
+body :is(.bar,.meter)>i {box-shadow:inset 0 2px #fff4}
+body :is(.felt,.felt17,.wood,.board,#scene) {
+ box-shadow:inset 0 0 0 2px #f6cf862e,inset 0 5px 16px #03081388,0 2px #a37b48,0 6px #211923,0 13px 22px #0005;
+}
+body :is(.lot,.chip,.dice18 .d18):not(.on,.dest,.from,.chosen,.picked) {
+ box-shadow:inset 0 1px #fff6,inset 0 -2px #0003,0 2px #0006,0 4px 5px #0004;
+}
+body #table .deck {box-shadow:0 2px #faf2da,0 3px #655962,0 5px #f2e7d4,0 6px #675d60,0 8px #fff4db,2px 13px 11px #0009}
+#table .card,#hand .card,.hand .pc,.cards .pc {
+ box-shadow:inset 0 1px #fff8,0 2px #dad4c9,0 3px #706a70,1px 6px 8px #0006;
+}
+#hand .card:is(.ready,.match),.hand .pc.can {
+ box-shadow:0 0 0 2px #90ffe4,0 3px #45ab98,0 6px 11px #22f7bd4d;
+}
+#hand .card.sel,.hand .pc.picked {
+ box-shadow:0 0 0 3px #ffe095,0 4px #ac7433,0 8px 14px #0008;
+}
+#hand .card .face,#table .card .face {text-shadow:0 1px #fff7,1px 3px 2px #0003}
+body #choices button {box-shadow:inset 0 3px #fff5,inset 0 -5px #0003,0 5px 8px #0006}
+body #players .current,body .players .seat.active {outline:2px solid #ffdc92;outline-offset:-2px}
+@media (prefers-reduced-motion:no-preference) {
+ .home17 .tile,body .oracle16,body .biz,#choices button,.home17 .now17 {
+ transition:transform .22s ease,box-shadow .22s ease;
+ transform:perspective(600px) rotateX(var(--pitch,0deg)) rotateY(var(--yaw,0deg));
+ }
+ .home17 .tile:is(:hover,:focus-visible,:active) .art17 {
+ transform:perspective(420px) translate(-2%,5%) rotateX(5deg) rotateY(5deg) scale(.94);
+ }
+ body :is(.home17 button,#choices button,.primary,.acts .main,.out,.odds button,#actions button,#playControl button):enabled:active {
+ translate:0 2px;scale:.98;
+ }
+ body dialog[open] {animation:panelRise .23s ease-out}
+ @keyframes panelRise {from{opacity:0;translate:0 14px;scale:.97}}
+}
+</style>
+<script>
+(()=>{
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ const targets='.home17 .tile,.oracle16,.biz,#choices button,.home17 .now17';
+ let active,frame;
+ function reset(){
+  cancelAnimationFrame(frame);
+  if(active){
+   active.style.removeProperty('--pitch');
+   active.style.removeProperty('--yaw');
+   active=null;
+  }
+ }
+ function tilt(e){
+  if(reduced.matches||!e.isPrimary)return;
+  const item=e.target.closest?.(targets);
+  if(item!==active)reset();
+  if(!item)return;
+  active=item;
+  cancelAnimationFrame(frame);
+  frame=requestAnimationFrame(()=>{
+   const rect=item.getBoundingClientRect();
+   const angle=n=>Math.max(-6,Math.min(6,n*12))+'deg';
+   item.style.setProperty('--pitch',angle(.5-(e.clientY-rect.top)/rect.height));
+   item.style.setProperty('--yaw',angle((e.clientX-rect.left)/rect.width-.5));
+  });
+ }
+ document.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')tilt(e)},{passive:true});
+ document.addEventListener('pointerdown',tilt,{passive:true});
+ for(const type of ['pointerup','pointercancel','pointerleave','scroll'])document.addEventListener(type,reset,{passive:true});
+ window.addEventListener('blur',reset);
+})();
+</script>

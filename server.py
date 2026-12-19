@@ -24,7 +24,16 @@ from game import TITLES, act, deal, lobby, require, today, paired, balance, pend
 
 TOKEN = os.environ.get("BOT_TOKEN", "")
 DB = os.environ.get("DB_PATH", "uno.sqlite")
-HTML = Path(__file__).with_name("index.html").read_bytes()
+DEPTH = Path(__file__).with_name("depth.html").read_bytes()
+
+
+def game_page(filename):
+    page = Path(__file__).with_name(filename).read_bytes()
+    end = b"</body>" if b"</body>" in page else b"</html>"
+    return page.replace(end, DEPTH + end, 1)
+
+
+HTML = game_page("index.html")
 
 
 # One process owns the Telegram poller and the room notification registry.
@@ -959,7 +968,7 @@ async def post(request):
         return web.json_response({"error":str(e)},status=400)
 
 
-CLUB = Path(__file__).with_name("club.html").read_bytes().replace(b"__LOTS__",json.dumps(club.LOTS,ensure_ascii=False).encode())
+CLUB = game_page("club.html").replace(b"__LOTS__",json.dumps(club.LOTS,ensure_ascii=False).encode())
 
 @lru_cache(maxsize=2)
 def compressed(page):
@@ -975,10 +984,10 @@ def send_page(request, page):
 async def index(request):
     return send_page(request,HTML)
 
-SPORT=Path(__file__).with_name("sport.html").read_bytes()
-STOCKS=Path(__file__).with_name("stocks.html").read_bytes()
-MARKETS=Path(__file__).with_name("markets.html").read_bytes()
-BUSINESS=Path(__file__).with_name("business.html").read_bytes()
+SPORT=game_page("sport.html")
+STOCKS=game_page("stocks.html")
+MARKETS=game_page("markets.html")
+BUSINESS=game_page("business.html")
 PANEL=Path(__file__).with_name("admin.html").read_bytes()
 async def portal(request):
     if request.path=="/admin" or (request.path=="/" and request.query.get("tgWebAppStartParam","").endswith("_p28_admin")):
