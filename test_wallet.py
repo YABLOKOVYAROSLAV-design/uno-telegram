@@ -129,6 +129,26 @@ class Wallet(TestCase):
         self.assertTrue(any(x['label'].startswith('Казино · Слоты') for x in b['history']))
         self.assertRaises(ValueError,play,'slots',100000,9)
 
+    def test_tower_removed(self):
+        import casino,json
+        with closing(self.connect()) as db,db:
+            casino.schema(db)
+        def play(action='view',arg=None,rev=None):
+            return casino.transact(self.connect,lambda u: ('room',u,'Player',''),
+                                   dict(auth='1',action=action,arg=arg,rev=rev))
+        start=play()
+        self.assertRaises(ValueError,play,'tower',100,start['rev'])
+        # A tower round left open before the update: two floors climbed, 216 on the table.
+        with closing(self.connect()) as db,db:
+            bank.log(db,-1,'1',self.clock.return_value,'casino',100,-100,'Казино · Башня · ставка')
+            body=dict(round=dict(mode='tower',stake=100,path=[0,1],pay=216),history=[])
+            db.execute('INSERT OR REPLACE INTO arcade13 VALUES(-1,?,?,0,?,?)',('1',bank.day(self.clock.return_value),start['rev'],json.dumps(body)))
+        s=play('climb',0,start['rev'])
+        self.assertIsNone(s['round'])
+        self.assertEqual(s['balance'],start['balance']-100+216)
+        self.assertEqual(play()['balance'],start['balance']+116)
+        self.assertTrue(any(x['label']=='Казино · Башня · игра закрыта, возврат' for x in self.request('1')['history']))
+
     def test_daily_bonus_once(self):
         self.assertEqual(self.request('2')['safe'],1000)
         self.assertEqual(self.request('2')['safe'],1000)
