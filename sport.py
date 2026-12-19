@@ -302,6 +302,11 @@ class Feed:
                         if not hasattr(self,'reported_slips'):self.reported_slips={};self.audit_due=0
                         if now>=self.audit_due and now<1797863400:
                             self.audit_due=now+60
+                            for raw,pay in db.execute("SELECT legs,pay FROM sp_slip WHERE id=49 AND legs LIKE '%Le Havre%'"):
+                                results=[l.get('r') for l in json.loads(raw)]
+                                if getattr(self,'last49',None)!=(results,pay):
+                                    print('SlipResult 49',results,pay,flush=True)
+                                    self.last49=(results,pay)
                             for sid,raw,pay in db.execute('SELECT id,legs,pay FROM sp_slip WHERE t>=? AND t<? AND legs LIKE ?', (1797690600-604800,1797698700,'%Thaon%')):
                                 parts=json.loads(raw)
                                 for part in parts:
@@ -402,6 +407,14 @@ def verified_leg(leg):
     return (leg.get('league')=='Кубок Франции' and leg.get('title')=='Thaon — Quevilly'
             and leg['t']==1797690600 and leg['mid']==8253)
 
+# Coupe de France, 19 Dec 2026 17:00 UTC. Match report supplied
+# by the operator (bookmaker-ratings.ru), goals at 60, 61 and 89.
+def racing_ft(leg, event, now):
+    return (leg.get('league')=='Кубок Франции' and leg.get('title')=='Racing Paris — Le Havre'
+            and leg['t']==1797699600 and leg['mid'] in (8250,8253,8256)
+            and now>=1797707700 and event and event['t']==leg['t']
+            and event['s']=='Finished' and event['score']==[1,2])
+
 def settle(db,t):
     pending={}
     for id,c,u,w,k,s,raw in db.execute('SELECT id,c,u,w,k,stake,legs FROM sp_slip WHERE pay IS NULL').fetchall():
@@ -409,6 +422,9 @@ def settle(db,t):
         for leg in legs:
             if 'r' in leg:continue
             i=leg['id'];x=feed.events.get(i)
+            if i not in feed.regular and racing_ft(leg,x,t):
+                leg.update(result=[1,2],basis=[1,2],r=grade(leg['mid'],1,2))
+                continue
             if verified_leg(leg) and t>=1797698700 and i not in feed.regular and (not x or (x['t']==leg['t'] and x['score']==[2,1] and x['s']=='Finished')):
                 leg.update(result=[2,1],basis=[2,1],r=grade(leg['mid'],2,1))
                 continue

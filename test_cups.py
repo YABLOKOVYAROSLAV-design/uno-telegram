@@ -79,3 +79,23 @@ class Cups(TestCase):
             raw,pay=db.execute('SELECT legs,pay FROM sp_slip').fetchone()
             self.assertEqual(json.loads(raw)[0]['r'],-1)
             self.assertIsNone(pay)
+
+    def test_racing_regulation(self):
+        leg=dict(league='Кубок Франции',title='Racing Paris — Le Havre',id=9002,t=1797699600,mid=8253,price=1.8)
+        event=dict(t=leg['t'],s='Finished',score=[1,2],l=66,sec=5700)
+        now=leg['t']+9000
+        self.assertFalse(sport.racing_ft(leg,dict(event,score=[2,1]),now))
+        self.assertFalse(sport.racing_ft(leg,dict(event,s='Live'),now))
+        with closing(sqlite3.connect(':memory:')) as db,db:
+            club.schema(db);sport.schema(db);bank.schema(db)
+            sport.feed.events[9002]=event
+            legs=[dict(price=p,r=1) for p in (1.27,1.8,1.93,2.12,1.88)]+[dict(id=9003,t=now,mid=8250,price=2.1)]
+            legs[1]=leg
+            db.execute("INSERT INTO sp_slip(c,u,w,t,nonce,k,stake,legs) VALUES(-1,'1',-1,0,'n',4,20000,?)",(json.dumps(legs),))
+            sport.settle(db,now)
+            raw,pay=db.execute('SELECT legs,pay FROM sp_slip').fetchone()
+            legs=json.loads(raw)
+            self.assertEqual(legs[1]['r'],1)
+            self.assertIsNone(pay)
+            legs[-1]['r']=-1
+            self.assertEqual(sport.payout(20000,4,legs),67175)
