@@ -42,11 +42,30 @@ def publish(code,value,stamp,src,rate=1,contract=''):
 def rows(data,key):
     return [dict(zip(data[key]['columns'],r)) for r in data[key]['data']]
 
+import ssl
+moex_context=None
+async def moex_data(session,url):
+    global moex_context
+    async def read(context):
+        async with session.get(url,ssl=context,allow_redirects=False) as r:
+            r.raise_for_status()
+            return await r.json(content_type=None)
+    try:return await read(moex_context or True)
+    except aiohttp.ClientConnectorCertificateError:
+        # Restrict the extra authority to ISS requests. Fetch via normal Web PKI.
+        ctx=ssl.create_default_context()
+        async with session.get('https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt') as r:
+            r.raise_for_status()
+            pem=(await r.read()).decode('ascii').strip()
+            if pem.count('BEGIN CERTIFICATE')!=1:raise ValueError('root')
+            ctx.load_verify_locations(cadata=pem)
+        data=await read(ctx)
+        moex_context=ctx
+        return data
+
 async def moex(session,fut):
     path='futures/markets/forts/boards/RFUD' if fut else 'stock/markets/shares/boards/TQBR'
-    async with session.get('https://iss.moex.com/iss/engines/'+path+'/securities.json?iss.meta=off') as r:
-        r.raise_for_status()
-        data=await r.json(content_type=None)
+    data=await moex_data(session,'https://iss.moex.com/iss/engines/'+path+'/securities.json?iss.meta=off')
     meta={v['SECID']:v for v in rows(data,'securities')}
     choices={}
     for v in rows(data,'marketdata'):
@@ -64,7 +83,7 @@ async def moex(session,fut):
             continue
         if not p or not stamp:continue
         when=datetime.fromisoformat(stamp).replace(tzinfo=MSK)
-        if v.get('TIME'):
+        if v.get('TIME') and len(v['TIME'])==8:
             clock=datetime.strptime(v['TIME'],'%H:%M:%S').time()
             when=datetime.combine(when.date(),clock,MSK)
         if sym not in choices or (v.get('VOLTODAY') or 0)>choices[sym][0]:
@@ -107,7 +126,7 @@ async def refresh():
                     if v[0] in ('Мир','Фонды') or k in US:
                         await get(foreign,k)
                         await asyncio.sleep(.2)
-            print('StockFeed',len(cache),sum(available(q,time.time()) for q in cache.values()),'FX',bool(fx),sorted(errors),flush=True)
+            print('StockFeed',list(sorted(set(BOOK)-set(cache))),len(cache),sum(available(q,time.time()) for q in cache.values()),'FX',bool(fx),sorted(errors),flush=True)
             await asyncio.sleep(90)
 
 def available(q,now):
