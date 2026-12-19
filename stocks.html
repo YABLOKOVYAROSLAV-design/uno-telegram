@@ -1,0 +1,76 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
+<title>P28 Биржа</title><script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:680px;background:#080f1c;color:#eef6ff;font:15px system-ui;font-variant-numeric:tabular-nums;padding:14px 14px calc(38px + env(safe-area-inset-bottom))}button,input,dialog{font:inherit;color:inherit;background:#152338;border:1px solid #253951;border-radius:14px;padding:11px;min-height:44px}button{cursor:pointer;font-weight:650}button:disabled{opacity:.5}header,section,nav,.row,.line{display:flex;align-items:center;justify-content:space-between;gap:7px}article{margin:16px 0;padding:19px;border-radius:22px;background:radial-gradient(ellipse at top right,#116555,transparent 70%),linear-gradient(120deg,#172941,#0f2931);border:1px solid #23605e}h1{margin:5px 0;font-size:clamp(23px,7vw,36px);letter-spacing:-.04em}small,p{color:#abc0d5;font-size:13px}small{display:block;font-weight:450;margin-top:3px}.up,em{color:#7df2bf;font-style:normal}.down,#err{color:#ff93a8}section{margin-top:17px;border-top:1px solid #fff2;padding-top:10px}nav button{flex:1;padding:9px 4px;font-size:14px}.on,#confirm{background:#89f4c9;color:#092524}input{width:100%;margin:12px 0;font-size:16px}#cats{display:flex;overflow:auto;gap:6px;scrollbar-width:none}#cats button{font-size:13px;white-space:nowrap;min-height:38px;padding:7px 11px}.line{width:100%;text-align:left;background:none;border:0;border-bottom:1px solid #1d2b40;border-radius:0;padding:14px 0}.line span:last-child{text-align:right;white-space:nowrap}.line svg{width:22%;height:38px}.line span:first-child{width:40%;overflow-wrap:anywhere}dialog{background:#101d31;width:min(95%,460px);max-height:92dvh;padding:18px}dialog::backdrop{background:#030712bd}dialog svg{width:100%;height:125px;margin:12px 0}#confirm{width:100%}#err{min-height:24px}summary{cursor:pointer;color:#abceda;padding:14px 0}#notice{position:sticky;top:3px;background:#16314a;border-radius:12px;text-align:center}#notice:not(:empty){padding:12px}
+</style></head><body>
+<header><button id="back">‹ Клуб</button><b>P28 <em>Биржа</em></b><small>СИМУЛЯТОР</small></header>
+<div id="notice" role="status">Загружаем портфель…</div>
+<article id="total"></article>
+<nav id="tabs"><button class="on">Рынок</button><button>Портфель</button><button>История</button></nav>
+<details><summary>Как устроены игровые цены?</summary><p>Все цены моделируются каждую минуту круглосуточно в игровых рублях. График и изменение за час. Реальные котировки, курсы валют, дивиденды и комиссии не используются. Стартовый миллион отдельный для каждой группы, без перевода в кошелёк клуба.</p><p>Одна единица равна одной игровой акции, паю или контракту. Фьючерсы закрываются по цене пятницы в 18:00 МСК. Блокируется полная стоимость контракта. Лонг приносит прибыль при росте цены, шорт — при падении. Без плеча.</p></details>
+<div id="filters"><input id="search" placeholder="Название или тикер" aria-label="Поиск"><div id="cats"></div></div>
+<main id="list"></main>
+<dialog id="order"><header><b id="name"></b><button id="cancel">✕</button></header><div id="plot"></div><nav id="ops"></nav><input id="qty" type="number" inputmode="numeric" min="1" value="1" aria-label="Количество"><div id="calc"></div><p id="err"></p><button id="confirm">Подтвердить</button></dialog>
+<script>
+const $=id=>document.getElementById(id),tg=window.Telegram?.WebApp,dlg=$('order'),money=n=>n.toLocaleString('ru-RU')+' ₽',dt=t=>new Date(t*60000).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'})
+let d,tab=0,cat='Все',code,op,busy=false
+tg?.ready();tg?.expand()
+$('back').onclick=()=>location.replace('/club'+location.hash)
+function graph(a){
+ const lo=Math.min(...a),range=Math.max(...a)-lo||1
+ return '<svg viewBox="0 0 240 96" preserveAspectRatio="none"><polyline fill="none" stroke="'+(a.at(-1)>=a[0]?'#72efbc':'#ff829c')+'" stroke-width="2" vector-effect="non-scaling-stroke" points="'+a.map((v,i)=>i*4+','+(91-86*(v-lo)/range)).join(' ')+'"/></svg>'
+}
+const px=k=>d.quotes[k].series.at(-1),delta=(k,p)=>p.sign*(px(k)*p.q-p.cost),tone=n=>n<0?'down':'up'
+function render(){
+ if(!d)return
+ let equity=d.cash
+ for(const [k,p] of Object.entries(d.positions))equity+=p.cost+delta(k,p)
+ $('total').innerHTML='<small>Стоимость портфеля · игровые ₽</small><h1>'+money(equity)+'</h1><b class="'+tone(equity-d.start)+'">'+money(equity-d.start)+' от старта</b><section><span>Свободно<br>'+money(d.cash)+'</span><small>'+dt(d.tick)+' МСК</small></section>'
+ $('filters').hidden=tab!==0
+ if(tab===2){$('list').innerHTML=d.history.map(h=>'<div class="line"><span>'+h.code+'<small>'+h.label+'</small></span><span>'+h.q+' × '+money(h.px)+'<small>'+dt(h.t)+' МСК</small></span></div>').join('')||'<p>Сделок пока нет</p>';return}
+ $('list').innerHTML=Object.entries(d.quotes).map(([k,v])=>{
+ const p=d.positions[k],a=v.series,n=tab&&p?delta(k,p):100*(px(k)/a[0]-1)
+ if(tab?!p:(cat!=='Все'&&cat!==v.cat)||!(k+' '+v.name).toLowerCase().includes($('search').value.toLowerCase().trim()))return ''
+ return '<button class="line" data-k="'+k+'"><span>'+k+'<small>'+v.name+'</small>'+(p?'<small>'+p.q+' шт. '+(p.sign<0?'· шорт':'')+'</small>':'')+'</span>'+graph(a)+'<span>'+money(px(k))+'<small class="'+tone(n)+'">'+(n>0?'+':'')+(tab?money(n):n.toFixed(2)+'%')+'</small></span></button>'
+ }).join('')||'<p>'+(tab?'Портфель пока пуст. Выбери инструмент на рынке.':'Ничего не найдено')+'</p>'
+}
+function calc(){
+ const q=+$('qty').value,p=d.positions[code],cost=q*px(code),closing=op==='close'
+ const sum=closing?(p.sign===1?cost:2*Math.floor(p.cost*q/p.q)-cost):cost
+ $('calc').textContent=(closing?'Вернётся на счёт ':'Будет списано ')+money(sum)
+ $('confirm').disabled=busy||!Number.isInteger(q)||q<1||q>100000||(closing?q>p.q:cost>d.cash)
+}
+function openOrder(k){
+ code=k
+ const v=d.quotes[k],p=d.positions[k],f=v.cat==='Фьючерсы'
+ $('name').textContent=k+' · '+v.name
+ $('plot').innerHTML='<h1>'+money(px(k))+'</h1><small>Игровая цена · 1 час</small>'+graph(v.series)+(p?'<p>В позиции '+p.q+' шт. · средняя '+money(Math.round(p.cost/p.q))+'</p>':'')+(f?'<p>Полное обеспечение · закрытие '+dt(d.end)+' МСК</p>':'')
+ const opts=p?[['close','Закрыть'],[p.sign<0?'short':'buy','Добавить']]:f?[['buy','Лонг'],['short','Шорт']]:[['buy','Купить']]
+ op=opts[0][0];$('qty').value=1;$('err').textContent=''
+ $('ops').innerHTML=opts.map(([id,n],i)=>'<button data-op="'+id+'" class="'+(i?'':'on')+'">'+n+'</button>').join('')
+ calc();dlg.showModal()
+}
+async function request(trade=false){
+ if(busy||(!trade&&dlg.open))return
+ busy=true;$('confirm').disabled=true
+ try{
+ const res=await fetch('/stocks-api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:tg?.initData,...(trade?{code,op,q:+$('qty').value,rev:d.rev,tick:d.tick}:{})}),signal:AbortSignal.timeout(12000)})
+ const data=await res.json()
+ if(data.error)throw Error(data.error)
+ if(!trade&&dlg.open)return
+ d=data;render();if(trade)dlg.close()
+ $('notice').textContent=trade?'Сделка исполнена':''
+ }catch(e){if(trade)dlg.close();$('notice').textContent=e.message+' · обновить ↻'}
+ finally{busy=false;if(dlg.open)calc()}
+}
+$('notice').onclick=()=>request()
+$('cancel').onclick=()=>dlg.close()
+$('list').onclick=e=>{let k=e.target.closest('button')?.dataset.k;if(k&&!busy)openOrder(k)}
+$('qty').oninput=calc
+$('ops').onclick=e=>{if(e.target.dataset.op){op=e.target.dataset.op;for(let b of $('ops').children)b.classList.toggle('on',b===e.target);calc()}}
+$('confirm').onclick=()=>request(true)
+$('search').oninput=render
+$('cats').innerHTML=['Все','Россия','Мир','Фьючерсы','Фонды'].map((n,i)=>'<button class="'+(i?'':'on')+'">'+n+'</button>').join('')
+for(let id of ['cats','tabs'])$(id).onclick=e=>{if(e.target.tagName!=='BUTTON')return;let buttons=[...$(id).children];buttons.forEach(b=>b.classList.toggle('on',b===e.target));if(id==='tabs')tab=buttons.indexOf(e.target);else cat=e.target.textContent;render()}
+request();setInterval(()=>{if(!document.hidden)request()},15000)
+</script></body></html>
