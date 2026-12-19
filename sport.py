@@ -435,7 +435,7 @@ def settle(db,t):
                     leg['result']=score;leg['basis']=selected;leg['r']=grade(leg['mid'],*selected)
                 elif t>=leg['t']+172800:leg['r']=0
                 else:pending[i]=leg['t']
-            elif (x and x['s'] in ('Cancelled','Canceled','Postponed','Abandoned')) or t>=leg['t']+172800:
+            elif (x and x['t']==leg['t'] and x['s'] in ('Cancelled','Canceled','Postponed','Abandoned')) or t>=leg['t']+172800:
                 leg['r']=0
             else:pending[i]=leg['t']
         new=json.dumps(legs,ensure_ascii=False)
@@ -448,7 +448,7 @@ def settle(db,t):
                 if any(l.get('dm10') for l in legs):db.execute('INSERT INTO sp_dm10(u,body) VALUES(?,?)',(u,'Купон №'+str(id)+' выиграл · '+money(pay)))
                 game_type='Свободный · ' if w<0 else ''
                 notify(db,c,f'⚽ {game_type}{name} · купон №{id}\nВыплата {money(pay)} · прибыль +{money(pay-s)}',True)
-        elif new!=raw:db.execute('UPDATE sp_slip SET legs=? WHERE id=?',(new,id))
+        elif new!=raw:db.execute('UPDATE sp_slip SET legs=? WHERE id=? AND pay IS NULL',(new,id))
     for c,w in db.execute('SELECT DISTINCT c,w FROM sp_slip WHERE w>0 AND w<? AND NOT EXISTS (SELECT 1 FROM sp_sent z WHERE z.c=sp_slip.c AND z.w=sp_slip.w)',(week(t),)).fetchall():
         if not db.execute('SELECT 1 FROM sp_slip WHERE c=? AND w=? AND pay IS NULL',(c,w)).fetchone():
             if db.execute('INSERT OR IGNORE INTO sp_sent VALUES(?,?)',(c,w)).rowcount:

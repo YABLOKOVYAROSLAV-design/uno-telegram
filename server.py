@@ -148,7 +148,7 @@ def backup():
     if DB==":memory:":return
     dest=Path(DB).resolve().parent/"p28-backups";dest.mkdir(exist_ok=True)
     file=dest/(today()+".sqlite")
-    if file.exists():return
+    if file.exists() and time.time()-file.stat().st_mtime<1800:return
     tmp=dest/"next.tmp"
     with closing(connect()) as source,closing(sqlite3.connect(tmp)) as copy:
         source.backup(copy,pages=128)
@@ -244,7 +244,11 @@ def setup():
 
 
 def auth(raw):
-    pairs = dict(parse_qsl(raw, strict_parsing=True))
+    require(bool(TOKEN), "Авторизация недоступна")
+    require(isinstance(raw, str) and len(raw)<=16384, "Некорректная авторизация")
+    fields = parse_qsl(raw, strict_parsing=True, max_num_fields=64)
+    pairs = dict(fields)
+    require(len(fields)==len(pairs), "Некорректная авторизация")
     signature = pairs.pop("hash", "")
     secret = hmac.digest(b"WebAppData", TOKEN.encode(), "sha256")
     body = "\n".join(f"{k}={v}" for k, v in sorted(pairs.items()))
@@ -772,6 +776,12 @@ def transition(s,p,name,a,db,chat):
         s["turnSince"]=time.time()
         s["reminded"]=False
 
+def public_uno_state(s,p):
+    view = {k:v for k,v in s.items() if k not in ("analytics","caughtCount","transfers","metrics","nominees","chainFrames","hands","deck","pile","forced","pending","expelled","expelled_names","viewers","waiting")}
+    view["events"]=[{k:v for k,v in e.items() if k not in ("drawn","slot") or e.get("p")==p} for e in s.get("events",[])]
+    return view
+
+
 def api(a):
     key, p, name, photo = auth(a["auth"])
     if a["op"]=="view" and a.get("wait") and isinstance(a.get("known"),int) and a.get("day")==today():
@@ -834,8 +844,7 @@ def api(a):
                 queue_result(db,chat,key,s)
             s["rev"] = rev + 1
             db.execute("UPDATE rooms SET state=? WHERE key=?", (json.dumps(s),key))
-        view = {k:v for k,v in s.items() if k not in ("analytics","caughtCount","transfers","metrics","nominees","chainFrames","hands","deck","pile","forced","pending","expelled","expelled_names","viewers","waiting")}
-        view["events"]=[{k:v for k,v in e.items() if k not in ("drawn","slot") or e["p"]==p} for e in s.get("events",[])]
+        view = public_uno_state(s,p)
         if s["phase"]=="done":
             view["records"]=dict(db.execute("SELECT uid,n FROM bigplays WHERE chat=?",(chat,)))
             highlight=db.execute("SELECT play FROM highlights WHERE chat=? AND day=?",(chat,s.get("day",today()))).fetchone()
