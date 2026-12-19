@@ -130,5 +130,16 @@ class Stability(unittest.TestCase):
             self.assertEqual(Counter(restored["deck"]+restored["pile"]+sum(restored["hands"].values(),[])),before)
             self.assertEqual(sum(before.values()),108)
 
+    def test_public_uno_state_privacy(self):
+        public=extract("server.py","public_uno_state",{})
+        state=dict(phase="game",rev=4,hands={"1":["r1"],"2":["g2"]},deck=["b3"],pile=["y4"],forced="b3",pending="2",chainFrames=[{"hands":{"2":["g2"]}}],events=[{"p":"2","drawn":"g2","slot":0,"text":"draw"},{"p":"1","drawn":"r1","slot":1}])
+        view=public(state,"1")
+        for key in ("hands","deck","pile","forced","pending","chainFrames"):
+            self.assertNotIn(key,view)
+        self.assertNotIn("drawn",view["events"][0])
+        self.assertNotIn("slot",view["events"][0])
+        self.assertEqual(view["events"][1]["drawn"],"r1")
+        self.assertEqual(state["events"][0]["drawn"],"g2")
+
 if __name__ == "__main__":
     unittest.main()
