@@ -1551,7 +1551,7 @@ def poll():
                             if cmd in ROUTES11 or cmd in ('week','month','top','games','online','help'):
                                 msg.update(extra11(db,chat,key,cmd,username))
                             elif cmd=="stocks":
-                                msg.update(club_link(username,key,"stocks","P28 Биржа · симулятор рынка • 1 000 000 игровых ₽"))
+                                msg.update(club_link(username,key,"stocks","P28 Биржа · рыночные цены · игровой кошелёк клуба"))
                             elif cmd=="markets":
                                 msg.update(club_link(username,key,"markets",markets.command(db,chat)))
                             elif cmd in sport.COMMANDS:
