@@ -148,7 +148,7 @@ def backup():
     if DB==":memory:":return
     dest=Path(DB).resolve().parent/"p28-backups";dest.mkdir(exist_ok=True)
     file=dest/(today()+".sqlite")
-    if file.exists():return
+    if file.exists() and time.time()-file.stat().st_mtime<1800:return
     tmp=dest/"next.tmp"
     with closing(connect()) as source,closing(sqlite3.connect(tmp)) as copy:
         source.backup(copy,pages=128)
@@ -244,7 +244,11 @@ def setup():
 
 
 def auth(raw):
-    pairs = dict(parse_qsl(raw, strict_parsing=True))
+    require(bool(TOKEN), "Авторизация недоступна")
+    require(isinstance(raw, str) and len(raw)<=16384, "Некорректная авторизация")
+    fields = parse_qsl(raw, strict_parsing=True, max_num_fields=64)
+    pairs = dict(fields)
+    require(len(fields)==len(pairs), "Некорректная авторизация")
     signature = pairs.pop("hash", "")
     secret = hmac.digest(b"WebAppData", TOKEN.encode(), "sha256")
     body = "\n".join(f"{k}={v}" for k, v in sorted(pairs.items()))
