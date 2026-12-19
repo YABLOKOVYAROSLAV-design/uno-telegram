@@ -549,17 +549,49 @@ function canStart(code){
  if(s.penalty)return code[1]===(s.penalty===2?'D':'F');
  return code[0]==='w'||code[0]===s.color||code[1]===s.top[1];
 }
+function handTools20(mine){
+ const msg=$('msg');
+ $('tools20')?.remove();
+ if(s.phase!=='game'||s.paused||s.visibleHands||!s.hand.length||!s.players.includes(s.me)||s.confirmEnd)return;
+ const tools=el('span','');tools.id='tools20';
+ const modes=['По цвету','По знаку','По ходу'];
+ const mode=Number(prefs.sort20)||0;
+ const sort=action(modes[mode],()=>{
+  savePref('sort20',(mode+1)%3);lastHandKey='';fan.scrollLeft=0;render();
+ });
+ sort.setAttribute('aria-label','Сортировка: '+modes[mode]+'. Переключить на '+modes[(mode+1)%3]);
+ if(mine&&!s.remaining&&!s.forced&&selected.length<2){
+  const counts=new Map();
+  for(const code of s.hand)counts.set(code[1],(counts.get(code[1])||0)+1);
+  const valid=s.hand.map((c,i)=>canStart(c)?i:-1).filter(i=>i>=0);
+  valid.sort((a,b)=>counts.get(s.hand[b][1])-counts.get(s.hand[a][1])||Number(s.hand[a][0]==='w')-Number(s.hand[b][0]==='w'));
+  if(valid.length>selected.length){
+   const hint=action(selected.length?'Другой ход':'Ход · '+valid.length,()=>{
+    selected=[valid[(valid.indexOf(selected[0])+1)%valid.length]];
+    chosenWild='';render();
+    fan.querySelector('.sel')?.scrollIntoView({block:'nearest',inline:'center'});
+   });
+   hint.setAttribute('aria-label',selected.length?'Следующая доступная карта':'Выбрать карту с наибольшим числом совпадений');tools.append(hint);
+  }
+ }
+ tools.append(sort);const turn=el('span',msg.textContent);turn.className='turn20';msg.replaceChildren(turn,tools);
+}
 function renderHand(mine){
  const order='rygbw', ranks='0123456789SRDCF';
  const indexes=s.hand.map((_,i)=>i).sort((a,b)=>{
   const left=s.hand[a],right=s.hand[b];
+  if(prefs.sort20===2&&mine){
+   const priority=Number(canStart(right))-Number(canStart(left));
+   if(priority)return priority;
+  }
+  if(prefs.sort20===1&&left[1]!==right[1])return ranks.indexOf(left[1])-ranks.indexOf(right[1]);
   return order.indexOf(left[0])-order.indexOf(right[0])||ranks.indexOf(left[1])-ranks.indexOf(right[1]);
  });
  for(const [offset,i] of indexes.entries()){
   const code=s.hand[i], e=card(code), position=selected.indexOf(i);
   e.dataset.idx=i;e.style.setProperty('--lean',(indexes.length>10?3:3+(offset-(indexes.length-1)/2)*1.1)+'deg');
   const prev=indexes[offset-1];
-  if(prev!==undefined&&s.hand[prev][0]!==code[0])e.classList.add('groupStart');
+  if(prev!==undefined&&(prefs.sort20===1?s.hand[prev][1]!==code[1]:s.hand[prev][0]!==code[0]))e.classList.add('groupStart');
   if('69'.includes(code[1]))e.classList.add('marked');
   const allowed=selected.length?code[1]===s.hand[selected[0]][1]:(!mine||canStart(code));
   e.disabled=mine?!allowed:(selected.length>0&&!allowed);
@@ -945,7 +977,7 @@ function render(){
  const t=el('table',''),head=t.insertRow();for(const h of ['Игрок','Победы','Очки','Звание сегодня'])head.append(el('th',h));for(const r of s.scores){const row=t.insertRow();for(const v of [r.name,r.wins,r.points,r.title+' ('+r.losses+')'])row.append(el('td',v))}$('scores').append(s.scores.length?t:el('p','Пока нет завершённых партий.'));
   renderPairScores();
  }
- $('mySeat').querySelectorAll(':scope > button').forEach(b=>b.remove());extensions(mine);studio();v5();
+ $('mySeat').querySelectorAll(':scope > button').forEach(b=>b.remove());extensions(mine);studio();v5();handTools20(mine);
 }
 const prefs=(()=>{try{return JSON.parse(localStorage.getItem('club-prefs')||'{}')||{}}catch{return {}}})();
 function applyPrefs(){

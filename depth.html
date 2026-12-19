@@ -77,7 +77,7 @@ body #players .current,body .players .seat.active {outline:2px solid #ffdc92;out
 <script>
 (()=>{
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
- const targets='.home17 .tile,.oracle16,.biz,#choices button,.home17 .now17';
+ const targets='.focus20,.home17 .tile,.oracle16,.biz,#choices button,.home17 .now17';
  let active,frame;
  function reset(){
   cancelAnimationFrame(frame);
@@ -107,3 +107,45 @@ body #players .current,body .players .seat.active {outline:2px solid #ffdc92;out
  window.addEventListener('blur',reset);
 })();
 </script>
+<style>
+.home17 .focus20{
+ position:relative;display:flex;align-items:center;text-align:left;overflow:hidden;
+ border:1px solid #85e5ce66;border-radius:22px;min-height:132px;padding:15px 19px;
+ background:repeating-radial-gradient(ellipse at 79% 58%,transparent 0 15px,#bcffe00d 16px 17px),radial-gradient(ellipse at 75% 20%,#2d8574,transparent 58%),linear-gradient(110deg,#081e26,#105446);
+ box-shadow:inset 0 1px #fff3,inset 0 -4px #04142266,0 6px 12px #02091388;
+}
+.focus20>span:first-child{display:grid;gap:4px;z-index:1}
+.focus20 small{font-size:11px;color:#a6f1dc;text-transform:uppercase;letter-spacing:1.2px;font-weight:650}
+.focus20 strong{font:850 clamp(23px,7vw,34px)/1.2 system-ui;letter-spacing:-.04em;color:#fff9ed}
+.focus20 b{justify-self:start;margin-top:6px;border-radius:12px;padding:7px 13px;background:linear-gradient(#ffebbc,#e8b968);box-shadow:0 3px #8c5c27;color:#342314;font:750 13px system-ui}
+.stage20{position:absolute;right:4%;top:19%;width:48%;height:72%;perspective:480px;pointer-events:none}
+.stage20>.art17,.stage20>svg{position:absolute;inset:0;transform-style:preserve-3d;z-index:0;transform:rotateX(calc(13deg + var(--pitch,0deg))) rotateY(calc(-19deg + var(--yaw,0deg)));transition:transform .28s}
+.stage20>svg{width:100%;height:100%}
+.stage20 .art17>:is(.pc,.uno17){position:absolute;box-shadow:0 2px #e6decb,0 4px #a4998d,2px 9px 10px #0006;transition:translate .25s}
+.stage20 .art17>:nth-child(1){translate:0 0 2px}
+.stage20 .art17>:nth-child(2){translate:0 0 16px}
+.stage20 .art17>:nth-child(3){translate:0 0 31px}
+.home17 .filter20{display:flex;gap:3px;padding:4px;border-radius:16px;background:#030e1caa;box-shadow:inset 0 1px 5px #0006}
+.filter20 button{flex:auto;border:0;background:transparent;color:#aec4d2;min-height:34px;padding:3px;font:650 clamp(10px,3vw,13px) system-ui;box-shadow:none;border-radius:12px}
+.filter20 button[aria-pressed=true]{color:#e2fff7;background:#23584e;box-shadow:inset 0 1px #fff3,0 2px 5px #0006}
+.home17 .tile[hidden]{display:none!important}
+.home17 #tiles9{margin-top:0}
+body .wood .point.dest:after{content:attr(data-die);font:bold 12px/19px system-ui;box-shadow:0 2px #26735e}
+body #play .status{border:1px solid #a7d7f326;border-radius:14px;padding:4px 8px;background:linear-gradient(110deg,#21304b,#101728)}
+body #play .status:has(.gold){background:linear-gradient(105deg,#16483f,#102729);border-color:#68ebbe60}
+body #play .act.sticky{border-radius:16px 16px 0 0;box-shadow:0 -4px 12px #0003}
+body #play .target16{box-shadow:var(--rim)}
+body #play .tower9{box-shadow:3px -2px #fde2a6,5px 2px 6px #0007}
+body #play .point.picked .stone:last-of-type{translate:0 -2px;box-shadow:0 0 0 2px #ffdc92,0 5px 6px #0007}
+body[data-phase=game] #msg:has(#tools20){display:flex;align-items:center;justify-content:space-between;gap:4px;height:auto;min-height:30px;text-align:left}
+#msg .turn20{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#tools20{display:flex;gap:4px;flex:none}
+#tools20 button{padding:3px 8px;min-height:28px;border:1px solid #8bcac345;background:#182e38;color:#b9ffea;border-radius:10px;font:700 12px system-ui}
+#tools20 button:first-child:not(:only-child){color:#ffe5a9;background:#493726;border-color:#ffc57666}
+@media(prefers-reduced-motion:no-preference){
+ .focus20:is(:hover,:active) .stage20 .art17>:last-child{translate:1px -5px 47px}
+ #play .target16:active{transform:perspective(350px) rotateX(10deg)}
+ #hand .card.sel .face{animation:mark20 .22s ease-out}
+ @keyframes mark20{from{scale:.85}to{scale:1}}
+}
+</style>
