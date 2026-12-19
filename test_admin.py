@@ -54,6 +54,8 @@ class Admin(TestCase):
         self.assertEqual(self.safe(), 3000)
         self.assertIn('недостаточно', self.cmd('/admin take 9000'))
         self.assertEqual(self.safe(), 3000)
+        with closing(self.connect()) as db:
+            self.assertEqual(bank.fund_total(db, CHAT), 2000)   # only the take that went through
         self.assertIn('Ответьте', self.cmd('/admin give 10', target=None))
         self.assertIn('сумму', self.cmd('/admin give -10'))
 

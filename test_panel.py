@@ -66,6 +66,10 @@ class Panel(TestCase):
         self.assertIn('Уно', [t['title'] for t in v['tables']])
         self.assertTrue(any(n['k'] == 'poker' and n['on'] for n in v['service']['notify']))
 
+    def _fund(self):
+        with closing(self.connect()) as db:
+            return bank.fund_total(db, CHAT)
+
     def test_give_take_and_undo(self):
         v = self.call('money', u='2', amount=5000, reason='Приз', nonce='a')
         self.assertEqual(v['player']['safe'], 5000)
@@ -75,10 +79,12 @@ class Panel(TestCase):
             self.call('money', u='2', amount=-9000, nonce='b')
         self.call('money', u='2', amount=-2000, reason='Штраф', nonce='c')
         self.assertEqual(self.safe('2'), 3000)
+        self.assertEqual(self._fund(), 2000)   # the fine goes to the club fund, the prize is not taken from it
         log = self.call()['service']['log']
         self.assertEqual([(x['action'], x['amount'], x['target']) for x in log], [('take', -2000, 'Петя'), ('give', 5000, 'Петя')])
         self.call('undo', id=log[0]['id'])  # the fine comes back
         self.assertEqual(self.safe('2'), 5000)
+        self.assertEqual(self._fund(), 0)      # and leaves it again when the fine is undone
         with self.assertRaisesRegex(ValueError, 'Уже отменено'):
             self.call('undo', id=log[0]['id'])
         with closing(self.connect()) as db, db:

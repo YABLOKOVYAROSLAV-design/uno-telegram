@@ -197,6 +197,8 @@ def money(db, c, actor, b):
         bank.log(db, c, u, int(time.time()), 'award', n, n, 'Админ · ' + reason, 'panel:' + nonce)
     except sqlite3.IntegrityError:
         raise ValueError('Это действие уже выполнено')
+    if n < 0:
+        admin.to_fund(db, c, u, int(time.time()), -n, 'Списание админом · ' + reason)
     tx = db.execute('SELECT max(id) FROM b11_tx WHERE c=? AND u=?', (c, u)).fetchone()[0]
     record(db, c, actor, 'give' if n > 0 else 'take', reason, u, name, n, tx)
     return f'{name} · {n:+,} ₽'.replace(',', ' ')
@@ -211,6 +213,9 @@ def undo(db, c, actor, b):
     safe = bank.first(db, 'SELECT safe FROM b11_user WHERE c=? AND u=?', c, u)
     need(n < 0 or safe >= n, f'Не отменить: в кошельке у {name} уже только {admin.money(safe)} ₽')
     bank.log(db, c, u, int(time.time()), 'award', -n, -n, 'Админ · отмена: ' + detail, f'undo:{b.get("id")}')
+    if n < 0:
+        # The take put the money in the fund: the undo takes it back out.
+        admin.to_fund(db, c, u, int(time.time()), n, 'Отмена списания · ' + detail)
     db.execute('UPDATE admin_log SET undone=1 WHERE id=?', (b.get('id'),))
     record(db, c, actor, 'undo', detail, u, name, -n)
     return f'Отменено · {name} · {-n:+,} ₽'.replace(',', ' ')
