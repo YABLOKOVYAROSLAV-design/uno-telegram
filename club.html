@@ -605,6 +605,7 @@ body.lite .bulbs17 em{animation:none}
 @media (prefers-reduced-motion:reduce){.bulbs17 em{animation:none}}
 
 /* 17 · lobby */
+.note17{color:#e8c98acc;font-size:12px;text-align:center}.rake17{display:block;text-align:center;color:#e8c98a;padding:4px 8px}
 .hero17{min-height:112px!important;padding:14px 18px!important}
 .hero17 h1{font-size:26px}
 .buy17{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:18px;background:linear-gradient(160deg,#3a1d16,#1d0f0c);border:1px solid #c9a35d88;box-shadow:inset 0 1px #fff2,0 6px 16px #0007}
@@ -941,6 +942,8 @@ function bankPage11(page='bank',notice=''){
  <div class="line11"><span>Долг<small>${b.debt?'В срок спишется из кошелька, нехватка — из фрибета':'Кредитов и займов нет'}</small></span><b class="${b.debt?'minus':'muted'}">${b.debt?'−'+cash11(b.debt):'0 ₽'}</b></div>
  <div class="line11"><span>Фрибет недели<small>Только ставки на футбол, обновляется в понедельник</small></span><b class="mint">${cash11(b.freebet)}</b></div>
  <div class="line11"><span>Бонус дня<small>Приходит в кошелёк при первом заходе за день</small></span><b class="mint">+${cash11(b.daily)}</b></div>
+ <div class="line11"><span>Налог на богатство<small>${b.tax?'Спишется в понедельник: 1% с капитала выше 100 000 ₽, 2% выше 300 000 ₽':'Не платите: капитал ниже 100 000 ₽. Кредит не считается'}</small></span><b class="${b.tax?'minus':'muted'}">${b.tax?'−'+cash11(b.tax):'0 ₽'}</b></div>
+ <div class="line11"><span>Фонд клуба<small>Комиссия столов ${b.rake}% и налог на богатство</small></span><b class="gold">${cash11(b.fund)}</b></div>
  ${act11('peers','Займы между игроками'+(b.peers.incoming?' · новых '+b.peers.incoming:''),'primary wide')}</div>${vault12(b.vault)}
 
 
@@ -1328,7 +1331,7 @@ function lobby(){
  const need=s.stake*(s.series10||1),short=s.stake&&need>s.balance
  const buy=s.stake?`<div class="buy17"><svg viewBox="0 0 44 44" class="coin17b">${chip17(22,24,18,'#b8243a','P28')}</svg><div><small>${room==='poker'?'Вход':'Взнос'}</small><b>${cash11(need)}</b></div><button class="purse17b" data-a="b11:open:bank"><small>У вас</small><b class="${short?'minus':''}">${cash11(s.balance)}</b></button></div>
  ${s.ops.stake?'<div class="chips17">'+s.stakes.map(x=>btn('stake:'+x,fmt(x),x===s.stake?'picked':'soft')).join('')+'</div>':''}
- ${short?'<small class="minus">Не хватает '+cash11(need-s.balance)+'. Выберите взнос меньше или пополните кошелёк.</small>':''}`:''
+ <small class="note17">Комиссия стола 2% с выигрыша идёт в Фонд клуба</small>${short?'<small class="minus">Не хватает '+cash11(need-s.balance)+'. Выберите взнос меньше или пополните кошелёк.</small>':''}`:''
  const cfg=config10()+(room==='durak'?durakOptions():'')
  const sum=fmtSum17()
  const least=+String(n).split('–')[0]||1
@@ -1434,9 +1437,10 @@ function propose(){
  <small>Только участки без залога и построек в районе.</small>${btn('propose','Отправить','primary')}`);
  $('who').onchange=()=>$('get').innerHTML=list($('who').value)
 }
+function rake17(v){const n=Object.values(v.rake11||{}).reduce((a,b)=>a+b,0);return n?'<small class="rake17">Комиссия стола 2% · '+cash11(n)+' → Фонд клуба. Суммы выше уже с её учётом.</small>':''}
 function results(){
  const replayButton=s.recordId?btn('rec:'+room+':'+s.recordId,'Повтор партии'):'';
- if(room==='poker')return '<div class="stack">'+tour10()+pokerReport(s)+outcomeLinks()+replayButton+'</div>';
+ if(room==='poker')return '<div class="stack">'+tour10()+pokerReport(s)+rake17(s)+outcomeLinks()+replayButton+'</div>';
  const order=s.ps.slice().sort((a,b)=>s.winners.includes(b)-s.winners.includes(a)||s.paid[b]-s.paid[a]||(s.worth?.[b]||0)-(s.worth?.[a]||0)||(room==='city'?s.out.indexOf(b)-s.out.indexOf(a):0));
  return `<div class="stack"><div class="hero" style="--tone:${info[room][2]};${room==='city'?cityScene():''}">${room==='city'?esc(s.edition.name)+' · ':art(room)}<span class="cap gold">Итоги · ${info[room][0]}</span><h1>${room==='mafia'?(s.side==='maf'?'Мафия захватила город':'Город победил'):s.winners.length?s.winners.map(name).join(', '):room==='21'&&s.ps.every(q=>!s.paid[q])?'Победа банка':'Ничья'}</h1>${money()}</div>
  ${room==='21'?`<p>Банк · ${s.bankValue}</p><div class="cards">${cards(s.bank)}</div>`:''}
@@ -1444,7 +1448,7 @@ function results(){
  ${room==='mafia'?'<div class="sheet stack"><b>Хроника</b>'+s.log.filter(x=>/^(Утро|День|Город|Мафия)/.test(x)).map(x=>'<p>'+esc(x)+'</p>').join('')+'</div>':''}
  ${room==='durak'&&s.cheat?'<div class="sheet"><b>Шулерство · прошло / разоблачено игроком</b>'+s.ps.map(q=>'<p>'+name(q)+' · '+(s.fair9?.[q]||[0,0]).join(' / ')+'</p>').join('')+'</div>':''}
  <div class="sheet">${order.map(q=>`<div class="slot">${ava(q)}<b>${name(q)}<br><small>${esc((room==='mafia'?roleName(s.roles?.[q])+(s.dead.includes(q)?' · выбыл':''):'')||s.combos?.[q]||(s.splits11?.[q]?'Две руки':s.totals?.[q])||(room==='city'?(s.out.includes(q)?(s.ps.length-s.out.indexOf(q))+'-е место · ':'')+s.ranking.find(x=>x.id===q)?.title:room==='durak'&&q===s.loser?'Дурак':''))}</small></b><span class="gold">${s.stake?(s.paid[q]>(s.fees11?.[q]||s.stake)?'+':'')+fmt(s.paid[q]-(s.fees11?.[q]||s.stake)):s.worth?.[q]!=null?fmt(s.worth[q])+' ₽':s.winners.includes(q)?'★':''}</span></div>${s.splits11?.[q]?'<p>Первая рука · '+s.sideTotals11[q]+'</p><div class="cards mini">'+cards(s.splits11[q])+'</div><p>Вторая рука · '+s.totals[q]+'</p>':''}${s.show?.[q]?'<div class="cards mini">'+cards(s.show[q])+'</div>':''}`).join('')}</div>
- ${tour10()}${s.previous?btn('past','Последние карты'):''}${outcomeLinks()}${replayButton}</div>`
+ ${rake17(s)}${tour10()}${s.previous?btn('past','Последние карты'):''}${outcomeLinks()}${replayButton}</div>`
 }
 function render(old){
  document.body.dataset.game=room;

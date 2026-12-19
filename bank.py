@@ -11,6 +11,8 @@ SEED=100000
 # Before 13.0 durak, poker and 21 had their own currencies; now every table plays in wallet rubles.
 UNITS={'poker':'Фишки','durak':'Козыри','21':'Жетоны'}
 DAILY=1000
+RAKE=2  # percent of what a winner takes from a table, goes to the club fund
+TAX=[(100000,1),(300000,2)]  # weekly: 1% of capital above 100 000, 2% above 300 000
 LABELS={'uno':'Уно','durak':'Дурак','poker':'Покер','21':'21','nard':'Нарды','city':'Кварталы','mafia':'Мафия'}
 TIERS=[(0,'Silver'),(100000,'Gold'),(500000,'Platinum'),(1000000,'Black'),(5000000,'Imperial'),(10000000,'Legend')]
 # Category, name, price, two palette colours. Cosmetics never change outcomes.
@@ -51,6 +53,11 @@ def schema(db):
     """)
     schema12(db)
     schema13(db)
+    db.executescript("""
+    CREATE TABLE IF NOT EXISTS b11_fund(id INTEGER PRIMARY KEY,c INTEGER,u TEXT,t INTEGER,kind TEXT,n INTEGER,label TEXT);
+    CREATE INDEX IF NOT EXISTS b11_fund_c ON b11_fund(c,id);
+    CREATE TABLE IF NOT EXISTS b11_taxweek(c INTEGER,w INTEGER,PRIMARY KEY(c,w));
+    """)
     db.execute('INSERT INTO b11_epoch SELECT ? WHERE NOT EXISTS(SELECT 1 FROM b11_epoch)',(week(time.time()),))
 def ensure(db,c,u,n):
     db.execute('INSERT INTO b11_user(c,u,n,card) VALUES(?,?,?,?) ON CONFLICT(c,u) DO UPDATE SET n=excluded.n WHERE n<>excluded.n',(c,u,' '.join(n.split())[:40] or 'Игрок',secrets.token_hex(5).upper()))
@@ -91,6 +98,7 @@ def finish(db,c,names,players,winners,g,rev,changes=None):
             award(db,c,u,'rare'+g,t,5000,'Победы в пять разных дней · '+LABELS[g])
 def settle(db,t):
     periodic(db,t)
+    tax_week(db,t)
     # A week is swept only after all of the player's tickets have settled.
     w=week(t)
     for c,u,old,profit in db.execute("""SELECT b.c,b.u,b.w,sum(b.pay-b.stake)
@@ -108,6 +116,46 @@ def settle(db,t):
             WHERE c=? AND w=? AND win=1 AND rivals<>'') GROUP BY u HAVING count(distinct d)>=3 ORDER BY score DESC""",(c,prev)).fetchall()
             for u,score in best:
                 if score==best[0][1]:award(db,c,u,'mvp'+str(prev),t,15000,'Игрок недели · '+day(prev))
+def rake(paid,fee):
+    """Club commission on a table payout: RAKE% of what the player takes, never more than the profit."""
+    return max(0,min(paid-fee,paid*RAKE//100))
+def to_fund(db,c,u,t,kind,n,label):
+    if n>0:db.execute('INSERT INTO b11_fund(c,u,t,kind,n,label) VALUES(?,?,?,?,?,?)',(c,u,t,kind,n,label))
+def fund_total(db,c):
+    return first(db,'SELECT coalesce(sum(n),0) FROM b11_fund WHERE c=?',c)
+def taxable(db,c,u):
+    """Wallet plus deposit minus the bank loan principal: borrowed money is not taxed."""
+    return first(db,"""SELECT p.safe+coalesce(v.amount,0)-coalesce(l.principal,0) FROM b11_user p
+        LEFT JOIN vault_save v ON v.c=p.c AND v.u=p.u LEFT JOIN vault_loan l ON l.c=p.c AND l.u=p.u AND l.active=1
+        WHERE p.c=? AND p.u=?""",c,u)
+def wealth_tax(capital):
+    out=0
+    for i,(cut,pct) in enumerate(TAX):
+        top=TAX[i+1][0] if i+1<len(TAX) else None
+        part=max(0,(min(capital,top) if top else capital)-cut)
+        out+=part*pct//100
+    return out
+def tax_week(db,t):
+    """Each Monday (Moscow) every player pays the wealth tax into the club fund, once per week.
+    The first run in a group only marks the week, so the tax starts from the next Monday."""
+    w=week(t)
+    for c, in db.execute('SELECT DISTINCT c FROM b11_user').fetchall():
+        started=first(db,'SELECT count(*) FROM b11_taxweek WHERE c=?',c)
+        if not db.execute('INSERT OR IGNORE INTO b11_taxweek VALUES(?,?)',(c,w)).rowcount or not started:continue
+        for u, in db.execute('SELECT u FROM b11_user WHERE c=?',(c,)).fetchall():
+            accrue(db,c,u,t)
+            n=wealth_tax(taxable(db,c,u))
+            if not n:continue
+            label='Налог на богатство · неделя с '+day(w)
+            wallet=min(n,first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,u))
+            if wallet:log(db,c,u,t,'tax',wallet,-wallet,label)
+            rest=n-wallet
+            if rest:
+                rest=min(rest,first(db,'SELECT amount FROM vault_save WHERE c=? AND u=?',c,u))
+                if rest:
+                    db.execute('UPDATE vault_save SET amount=amount-? WHERE c=? AND u=?',(rest,c,u))
+                    log(db,c,u,t,'tax',rest,0,label+' · со вклада '+str(rest)+' ₽')
+            to_fund(db,c,u,t,'tax',wallet+rest,label)
 def persona(db,c,u):
     row=db.execute('SELECT equip FROM b11_user WHERE c=? AND u=?',(c,u)).fetchone()
     return json.loads(row[0]) if row else {}
@@ -154,7 +202,7 @@ def state(db,c,u,t):
     games=first(db,"SELECT count(distinct g) FROM b11_games WHERE c=? AND u=? AND d=? AND rivals<>''",c,u,d)
     progress=dict(db.execute("SELECT g,count(distinct d) FROM b11_games WHERE c=? AND u=? AND win=1 AND rivals<>'' GROUP BY g",(c,u)))
     return dict(vault=v,capital=capital,name=n,card=card,safe=safe,balance=balance(db,c,u,w),freebet=weekly(db,c,u,w),ingame=play,debt=debt,
-      lendable=0 if debt else safe,peers=p,daily=DAILY,
+      lendable=0 if debt else safe,peers=p,daily=DAILY,fund=fund_total(db,c),tax=wealth_tax(taxable(db,c,u)),rake=RAKE,taxcuts=TAX,
       level=TIERS[tier][1],next=TIERS[tier+1] if tier+1<len(TIERS) else None,idx=tier,items=ITEMS,owned=json.loads(owned),equip=json.loads(equip),history=journal(db,c,u),
       rich=wealth(db,c)[:40],games=games,progress=progress,claimed=[k[len(d):] for k, in db.execute('SELECT reason FROM b11_award WHERE c=? AND u=? AND reason LIKE ?',(c,u,d+'%'))],week=w)
 

@@ -16,7 +16,7 @@ import club
 
 DAY = 86400
 CATS = {'games': 'Столы', 'casino': 'Казино', 'sport': 'Футбол', 'markets': 'Прогнозы',
-        'bonus': 'Бонусы и награды', 'admin': 'Начисления админов', 'bank': 'Вклады и кредиты', 'peers': 'Займы между игроками'}
+        'bonus': 'Бонусы и награды', 'tax': 'Налог на богатство', 'admin': 'Начисления админов', 'bank': 'Вклады и кредиты', 'peers': 'Займы между игроками'}
 PEERS = {'peer_in', 'peerpay', 'lend', 'received'}
 
 
@@ -46,6 +46,8 @@ def category(kind, label):
         return 'casino'
     if kind in ('award', 'merge', 'reserve'):
         return 'bonus'
+    if kind == 'tax':
+        return 'tax'
     if kind in PEERS:
         return 'peers'
     return 'bank'
@@ -152,7 +154,9 @@ def economy(db, c, now):
     debts += [dict(who=who.get(b, b), kind='Заём у ' + who.get(l, l), amount=min(a, o), due=d, late=d < now)
               for l, b, a, o, d in db.execute("SELECT lender,borrower,amount,owed,due FROM peer12 WHERE c=? AND status='live' ORDER BY due", (c,))]
     return dict(wallets=wallets, vault=vault, loans=loans, peers=peers, ingame=ingame, total=wallets + vault + ingame,
-                flow=flow, made=sum(x['net'] for x in flow), casino=-casino, rounds=rounds, chart=chart, debts=debts)
+                flow=flow, made=sum(x['net'] for x in flow), casino=-casino, rounds=rounds, chart=chart, debts=debts,
+                fund=bank.fund_total(db, c), fund_week={k: n for k, n in db.execute(
+                    'SELECT kind,coalesce(sum(n),0) FROM b11_fund WHERE c=? AND t>=? GROUP BY kind', (c, bank.week(now)))})
 
 
 def log(db, c, limit=40):
