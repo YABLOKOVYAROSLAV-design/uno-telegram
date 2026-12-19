@@ -886,6 +886,17 @@ def standings(db,chat,k):
     return [dict(id=q,name=n,games=g,wins=w,title=nameplate(l if day==today() else 0)) for q,n,g,w,day,l in db.execute(
         'SELECT uid,name,games,wins,day,losses FROM club_players WHERE chat=? AND game=? ORDER BY wins DESC,games,name',(chat,k))]
 
+def rake_table(db,chat,s):
+    if s['k'] in MONEY:
+        # Club commission: RAKE% of what each winner takes from the table, into the club fund.
+        fees=s.get('_fees11',{})
+        s['rake11']={q:bank.rake(s['paid'][q],fees.get(q,s['stake'])) for q in s['ps']}
+        now=int(time.time())
+        for q,n in s['rake11'].items():
+            if n:
+                s['paid'][q]-=n
+                bank.to_fund(db,chat,q,now,'rake',n,GAMES[s['k']][0]+' · комиссия стола '+str(bank.RAKE)+'%')
+
 def settle_club(db,chat,key,s):
     changes={q:s['paid'][q]-s.get('_fees11',{}).get(q,s['stake']) for q in s['ps']} if s['k'] in MONEY else None
     bank.finish(db,chat,s['names'],s['ps'],s['winners'],s['k'],s['rev']+1,changes)
@@ -894,7 +905,8 @@ def settle_club(db,chat,key,s):
         lost=int(s['loser']==q)
         db.execute("""UPDATE club_players SET games=games+1,wins=wins+?,losses=(CASE WHEN day=? THEN losses ELSE 0 END)+?,day=?
          WHERE chat=? AND game=? AND uid=?""",(int(q in s['winners']),today(),lost,today(),chat,k,q))
-        transfer(db,chat,k,q,s['paid'][q],GAMES[k][0]+' · итог '+format(changes[q],'+d')+' ₽' if k in MONEY else None)
+        cut=s.get('rake11',{}).get(q,0)
+        transfer(db,chat,k,q,s['paid'][q],GAMES[k][0]+' · итог '+format(changes[q],'+d')+' ₽'+(' · комиссия '+str(cut)+' ₽' if cut else '') if k in MONEY else None)
         lines.append(('★ ' if q in s['winners'] else '')+s['names'][q]+(f"  {changes[q]:+} ₽" if k in MONEY else ''))
     if k=='poker':
         lines=['P28  /  Покер · '+('Делёж' if len(s['winners'])>1 else 'Победа')+' · '+', '.join(s['names'][q] for q in s['winners']),s['why']]
@@ -1016,6 +1028,7 @@ def transition(db,chat,key,s,p,name,a,photo=""):
         if score[p]<s.get('target10',1):
             s.update(phase='game');startnard(s);return s
     if s['phase']=='done':
+        rake_table(db,chat,s)
         remember(db,chat,s)
         settle_club(db,chat,key,s)
     return s
@@ -1227,7 +1240,7 @@ def remember(db,chat,s):
     s['recordId']=mid
     body={key:s[key] for key in ('names','ps','winners','loser','stake','paid','mapid','local','outcomes','why','five','pots','board','show','reasons','bets','refund','trades','income','out','variant','cheat','owners','build','worth','cash','pledge','edition','previous','reveal','dead','side','night') if key in s}
     body.update(match=s.get('match',mid),id=mid,k=k,day=today(),time=int(time.time()))
-    for field in ('hands10','scores10','rounds10','pack10','teams10','long10','target10','black10','series10','trumpSeen'):
+    for field in ('rake11','hands10','scores10','rounds10','pack10','teams10','long10','target10','black10','series10','trumpSeen'):
         if field in s:body[field]=s[field]
     if k=='21':body.update(fees11=s.get('_fees11',{}),splits11=s.get('_split11',{}))
     if k=='21':body['totals']={q:score21(s,h) for q,h in s['_hands'].items()}
