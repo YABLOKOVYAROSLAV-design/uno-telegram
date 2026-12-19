@@ -109,5 +109,26 @@ class Stability(unittest.TestCase):
         self.assertEqual(refunds,[(1,100)])
         self.assertEqual(db.execute("SELECT pay FROM sp_slip").fetchone()[0],100)
 
+    def test_active_uno_state_roundtrip(self):
+        import game
+        import tempfile
+        from contextlib import closing
+        from collections import Counter
+        state=game.lobby()
+        state.update(players=["1","2","3"],names={"1":"A","2":"B","3":"C"})
+        game.deal(state)
+        before=Counter(state["deck"]+state["pile"]+sum(state["hands"].values(),[]))
+        with tempfile.TemporaryDirectory() as directory:
+            path=pathlib.Path(directory)/"rooms.sqlite"
+            with closing(sqlite3.connect(path)) as db,db:
+                db.execute("CREATE TABLE rooms(key TEXT PRIMARY KEY,chat INTEGER UNIQUE,state TEXT NOT NULL)")
+                db.execute("INSERT INTO rooms VALUES(?,?,?)",("room",1,json.dumps(state)))
+            with closing(sqlite3.connect(path)) as db:
+                restored=json.loads(db.execute("SELECT state FROM rooms WHERE key=?",("room",)).fetchone()[0])
+            self.assertEqual(restored,state)
+            game.draw(restored,restored["turn"])
+            self.assertEqual(Counter(restored["deck"]+restored["pile"]+sum(restored["hands"].values(),[])),before)
+            self.assertEqual(sum(before.values()),108)
+
 if __name__ == "__main__":
     unittest.main()
