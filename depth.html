@@ -377,3 +377,27 @@ body #hand .card.sel{outline-offset:2px}
  body :is(.home17 .tile,.home17 .tile .art17,.arena22 button,.odds button,.outs button,.ranges button,.tabs button,#hand .card){transition:none!important;animation:none!important}
 }
 </style>
+
+
+<style id="p30-mobile-refinement">
+/* Preserve all handlers, card dimensions and existing game-specific layouts. */
+body :is(.odds,.outs,.tabs,.tabs13,.seg13) button:focus-visible{outline-offset:1px}
+body :is(.odds,.outs) button{min-height:44px}
+body .compact22 .odds button{min-height:44px}
+body :is(.biz,.teams,.allocation22) :is(b,strong,small){overflow-wrap:anywhere}
+body :is(input,textarea,select){scroll-margin-block:72px}
+body :is(input,textarea):not([type=range]):not([type=checkbox]){font-size:16px}
+body .home17 .tile:focus-visible{outline:2px solid var(--p30-focus);outline-offset:2px}
+@media(max-width:360px){
+ body .teams{gap:4px}
+ body .teams b{font-size:17px}
+ body .odds button{font-size:12px}
+ body .odds label{font-size:11px}
+ body .biz{grid-template-columns:48px minmax(0,1fr)}
+ body .biz .art{width:48px;height:48px;font-size:26px}
+}
+@media(prefers-reduced-motion:reduce){
+ body .road22 i{animation:none!important}
+ body :is(.block22,.ring22,.pitch){transition:none!important}
+}
+</style>
