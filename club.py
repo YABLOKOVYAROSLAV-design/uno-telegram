@@ -1020,7 +1020,7 @@ def transition(db,chat,key,s,p,name,a,photo=""):
         settle_club(db,chat,key,s)
     return s
 
-def stakes(k):return [500,1000,2000,5000] if k=='poker' else [100,250,500,1000]
+def stakes(k):return [500,1000,2000,5000,10000,25000] if k=='poker' else [100,250,500,1000,2500,5000,10000]
 
 def view(db,chat,s,p):
     k=s['k'];done=s['phase']=='done'
