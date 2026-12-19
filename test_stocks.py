@@ -29,3 +29,36 @@ class Exchange(unittest.TestCase):
         stocks.publish('SBER',10.23,self.t,'test')
         self.assertEqual(self.trade('buy',2,0,1023)['cash'],1999979)
         self.assertEqual(self.trade('close',2,1,1023)['cash'],1999999)
+
+    def test_crypto(self):
+        stocks.publish('BTC',5000000,self.t,'Kraken')
+        b=dict(op='buy',code='BTC',q=20000,px=500000000,contract='',rev=0)
+        a=stocks.account(self.db,1,'1','A',b,self.t)
+        self.assertEqual(a['cash'],1999000)
+        self.assertEqual(a['positions']['BTC']['q'],20000)
+        self.assertRaises(ValueError,stocks.account,self.db,1,'1','A',b,self.t)
+        self.assertFalse(stocks.available(stocks.cache['BTC'],self.t+151))
+        self.assertEqual(stocks.account(self.db,2,'1','A',{},self.t)['ranking'],[])
+
+    def test_pending(self):
+        import tempfile,os
+        self.db.commit()
+        with tempfile.TemporaryDirectory() as root:
+            connect=lambda:sqlite3.connect(os.path.join(root,'x.sqlite'))
+            db=connect()
+            self.db.backup(db)
+            def order(op='view',rev=0,target=0):
+                with db:
+                    return stocks.account(db,1,'1','A',dict(op=op,code='SBER',q=10,target=target,rev=rev),self.t)
+            order('limit',0,900)
+            stocks.sweep(connect)
+            self.assertEqual(order()['cash'],2000000)
+            stocks.publish('SBER',9,self.t,'test')
+            stocks.sweep(connect);stocks.sweep(connect)
+            self.assertEqual(order()['cash'],1999910)
+            order('stop',2,800);order('take',3,1100)
+            stocks.publish('SBER',12,self.t,'test')
+            stocks.sweep(connect)
+            a=order()
+            self.assertEqual((a['cash'],a['realized'],a['orders']),(2000030,30,[]))
+            db.close()

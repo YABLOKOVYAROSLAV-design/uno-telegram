@@ -36,7 +36,14 @@ def publish(code,value,stamp,src,rate=1,contract=''):
     old=cache.get(code)
     if old and stamp<old['stamp']:return
     series=old['series'] if old and old['contract']==contract else []
-    if not old or old['stamp']!=stamp or old['px']!=px:series=(series+[px])[-61:]
+    if old and old['stamp']==stamp and series:series=series[:-1]+[px]
+    else:series=(series+[px])[-61:]
+    if code not in COINS:
+        hist=bars.setdefault(code,{})
+        bucket=stamp//300*300
+        o,h,l,_=hist.get(bucket,[px]*4)
+        hist[bucket]=[o,max(h,px),min(l,px),px]
+        if len(hist)>180:del hist[min(hist)]
     cache[code]=dict(px=px,stamp=stamp,source=src,contract=contract,series=series,seen=now)
 
 def rows(data,key):
@@ -127,52 +134,172 @@ async def refresh():
                         await get(foreign,k)
                         await asyncio.sleep(.2)
             print('StockFeed',list(sorted(set(BOOK)-set(cache))),len(cache),sum(available(q,time.time()) for q in cache.values()),'FX',bool(fx),sorted(errors),flush=True)
-            await asyncio.sleep(90)
+            await asyncio.sleep(45)
 
 def available(q,now):
-    return bool(q and now-q['seen']<300 and -120<=now-q['stamp']<=1800)
+    return bool(q and now-q['seen']<300 and -120<=now-q['stamp']<=(150 if q['source'].startswith('Kraken') else 1800))
+
+COINS=dict(x.split(':') for x in """BTC:Bitcoin ETH:Ethereum SOL:Solana XRP:XRP DOGE:Dogecoin ADA:Cardano LTC:Litecoin LINK:Chainlink AVAX:Avalanche DOT:Polkadot BCH:Bitcoin_Cash UNI:Uniswap ATOM:Cosmos XLM:Stellar AAVE:Aave NEAR:Near SUI:Sui TRX:Tron ETC:Ethereum_Classic ALGO:Algorand FIL:Filecoin ICP:Internet_Computer INJ:Injective OP:Optimism ARB:Arbitrum HBAR:Hedera TON:Toncoin XTZ:Tezos WIF:Dogwifhat APT:Aptos""".split())
+BOOK.update({k:('Крипто',n.replace('_',' ')) for k,n in COINS.items()})
+bars={}
+def unit(k):return 100000000 if k in COINS else 1
+
+def candle(k,t,values):
+    if not fx or time.time()-fx[2]>86400 or k not in COINS:return
+    points=[int((Decimal(str(x))*fx[0]*100).to_integral_value()) for x in values]
+    if min(points)<=0:return
+    hist=bars.setdefault(k,{})
+    hist[t]=points
+    if len(hist)>180:del hist[min(hist)]
+    if t==max(hist):
+        publish(k,values[-1],t,'Kraken · USD × ЦБ '+str(fx[0]),fx[0])
+
+async def crypto():
+    while not fx:await asyncio.sleep(2)
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=12)) as session:
+        while True:
+            try:
+                async with session.ws_connect('wss://ws.kraken.com/v2',heartbeat=20,receive_timeout=40) as ws:
+                    for k in COINS:
+                        await ws.send_json(dict(method='subscribe',params=dict(channel='ohlc',interval=1,snapshot=True,symbol=[k+'/USD'])))
+                    async for msg in ws:
+                        if msg.type!=aiohttp.WSMsgType.TEXT:break
+                        d=msg.json()
+                        if d.get('channel')!='ohlc':continue
+                        for z in d['data']:
+                            t=int(datetime.fromisoformat(z['interval_begin'].replace('Z','+00:00')).timestamp())
+                            candle(z['symbol'].split('/')[0],t,[z[key] for key in ('open','high','low','close')])
+            except Exception as err:print('KrakenWS',type(err).__name__,flush=True)
+            await asyncio.sleep(12)
+
+async def history():
+    while not fx:await asyncio.sleep(2)
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=9)) as session:
+        while True:
+            for k in COINS:
+                try:
+                    if len(bars.get(k,{}))<60 or not available(cache.get(k),time.time()):
+                        async with session.get('https://api.kraken.com/0/public/OHLC',params={'pair':k+'USD','interval':1}) as r:
+                            d=await r.json()
+                            for key,items in d.get('result',{}).items():
+                                if key=='last':continue
+                                for t,o,h,l,c,*_ in items[-120:]:
+                                    if t not in bars.get(k,{}) or t>max(bars.get(k,{}) or [0]):candle(k,t,[o,h,l,c])
+                except Exception as err:print('KrakenREST',k,type(err).__name__,flush=True)
+                await asyncio.sleep(1.3)
+            print('CryptoFeed',len(bars),sum(available(cache.get(k),time.time()) for k in COINS),sorted(set(COINS)-bars.keys()),flush=True)
+            await asyncio.sleep(15)
+
+def snapshot(now):
+    return {k:dict(**q,name=BOOK[k][1],cat=BOOK[k][0],unit=unit(k),tradable=available(q,now) and BOOK[k][0]!='Фьючерсы') for k,q in cache.copy().items()}
+
+def worth(a,quotes):
+    total=profit=0
+    for k,p in a['positions'].items():
+        v=quotes.get(k)
+        if not v or v['px'] is None:return None,None
+        val=p['q']*v['px']//(100*unit(k))
+        total+=val;profit+=val-p['cost']
+    return total,profit+a['realized']
+
+def execute(db,c,u,a,code,q,side,px,now):
+    p=a['positions'].get(code)
+    div=unit(code)*100
+    if side=='buy':
+        cost=(q*px+div-1)//div
+        check(cost<=bank.first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,u),'Недостаточно в кошельке')
+        p=a['positions'].setdefault(code,dict(q=0,cost=0,contract=''))
+        check(p['q']+q<=9007199254740991,'Превышена точность количества')
+        p['cost']+=cost;p['q']+=q
+        credit=-cost;label='Покупка'
+    else:
+        check(side=='close' and p and q<=p['q'],'Недостаточно в портфеле')
+        cost=p['cost']*q//p['q']
+        credit=q*px//div
+        check(credit>0,'Сумма меньше 1 ₽')
+        a['realized']+=credit-cost
+        p['cost']-=cost;p['q']-=q
+        if not p['q']:del a['positions'][code]
+        label='Продажа'
+    bank.log(db,c,u,now,'stocks',abs(credit),credit,f'Биржа · {label} {code} × {q/unit(code):g}')
+    a['history']=[dict(code=code,q=q,px=px,label=label,t=now,amount=credit)]+a['history'][:99]
+    if side=='close':
+        a['orders']=[o for o in a['orders'] if o['code']!=code or o['kind']=='limit' or o['q']<=p['q']]
+
+def save(db,c,u,a):
+    a['rev']+=1
+    db.execute('INSERT OR REPLACE INTO stock_real VALUES(?,?,?)',(c,u,json.dumps(a)))
+
+def sweep(connect):
+    with closing(connect()) as db,db:
+        ids=db.execute("SELECT c,u FROM stock_real WHERE body LIKE '%\"orders\": [{%'").fetchall()
+        if not ids:return
+        db.execute('BEGIN IMMEDIATE')
+        now=int(time.time())
+        for c,u in ids:
+            row=db.execute('SELECT body FROM stock_real WHERE c=? AND u=?',(c,u)).fetchone()
+            if not row:continue
+            a=json.loads(row[0])
+            for o in a.get('orders',[])[:]:
+                if o not in a['orders']:continue
+                k=o['code'];v=cache.get(k)
+                if not available(v,now) or BOOK[k][0]=='Фьючерсы':continue
+                px=v['px']
+                if not (px>=o['target'] if o['kind']=='take' else px<=o['target']):continue
+                a['orders'].remove(o)
+                try:execute(db,c,u,a,k,o['q'],'buy' if o['kind']=='limit' else 'close',px,now)
+                except ValueError as err:
+                    a['history']=[dict(code=k,q=o['q'],px=px,label='Отмена · '+str(err),t=now,amount=0)]+a['history'][:99]
+                save(db,c,u,a)
+
+async def worker(connect):
+    while True:
+        try:await asyncio.to_thread(sweep,connect)
+        except Exception as e:print('StockOrders',type(e).__name__,flush=True)
+        await asyncio.sleep(2)
 
 def account(db,c,u,n,b,now):
     bank.ensure(db,c,u,n)
     bank.daily(db,c,u,now)
-    cash=bank.first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,u)
     row=db.execute('SELECT body FROM stock_real WHERE c=? AND u=?',(c,u)).fetchone()
     a=json.loads(row[0]) if row else dict(positions={},rev=0,history=[],realized=0)
-    pos=a['positions']
-    snap=cache.copy()
-    quotes={k:dict(**q,name=BOOK[k][1],cat=BOOK[k][0],tradable=available(q,now) and BOOK[k][0]!='Фьючерсы') for k,q in snap.items()}
-    for k,p in pos.items():
-        if k not in quotes or p['contract']!=quotes[k]['contract']:
-            quotes[k]=dict(name=BOOK[k][1],cat=BOOK[k][0],tradable=False,series=[],px=None,source='Нет свежей цены',stamp=0,contract=p['contract'])
+    a.setdefault('orders',[])
+    quotes=snapshot(now)
+    for k,p in a['positions'].items():
+        if k not in quotes:
+            quotes[k]=dict(name=BOOK[k][1],cat=BOOK[k][0],unit=unit(k),tradable=False,series=[],px=None,source='Нет свежей цены',stamp=0,contract=p['contract'])
     op=b.get('op','view')
     if op!='view':
-        code=b.get('code');q=b.get('q')
-        check(type(code)==str and code in quotes and type(q)==int and q>0,'Проверь инструмент и количество')
-        v=quotes[code];px=v['px']
-        check(v['tradable'],'Торги приостановлены · нет свежей цены')
-        check(b.get('rev')==a['rev'] and b.get('px')==px and b.get('contract')==v['contract'],'Цена или портфель изменились. Подтверди заново')
-        p=pos.get(code)
-        if op=='close':
-            check(p and q<=p['q'],'Недостаточно в портфеле')
-            cost=p['cost']*q//p['q']
-            credit=q*px//100
-            a['realized']+=credit-cost
-            p['cost']-=cost;p['q']-=q
-            if not p['q']:del pos[code]
-            label='Продажа'
+        check(b.get('rev')==a['rev'],'Портфель изменился. Обнови данные')
+        if op=='cancel':
+            a['orders']=[o for o in a['orders'] if o['id']!=b.get('id')]
         else:
-            check(op=='buy','Неизвестная операция')
-            cost=(q*px+99)//100
-            check(cost<=cash,'Недостаточно в кошельке')
-            p=pos.setdefault(code,dict(q=0,cost=0,contract=v['contract']))
-            p['cost']+=cost;p['q']+=q
-            credit=-cost;label='Покупка'
-        bank.log(db,c,u,now,'stocks',abs(credit),credit,f'Биржа · {label} {code} × {q}')
-        cash+=credit
-        a['rev']+=1
-        a['history']=[dict(code=code,q=q,px=px,label=label,t=now,amount=credit)]+a['history'][:99]
-        db.execute('INSERT OR REPLACE INTO stock_real VALUES(?,?,?)',(c,u,json.dumps(a)))
-    return dict(a,cash=cash,quotes=quotes,now=now)
+            code=b.get('code');q=b.get('q')
+            check(type(code)==str and code in quotes and type(q)==int and 0<q<=9007199254740991,'Проверь количество')
+            v=quotes[code];px=v['px']
+            check(v['cat']!='Фьючерсы' and px,'Только наблюдение')
+            if op in ('limit','stop','take'):
+                target=b.get('target')
+                check(type(target)==int and 0<target<10**11 and (target>px if op=='take' else target<px),'Проверь цену срабатывания')
+                check(len(a['orders'])<30,'Уже 30 заявок')
+                if op!='limit':check(q<=a['positions'].get(code,{}).get('q',0),'Недостаточно в портфеле')
+                else:check(q*target<=100*unit(code)*bank.first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,u),'Недостаточно средств')
+                a['orders'].append(dict(id=a['rev']+1,code=code,q=q,target=target,kind=op))
+            else:
+                check(v['tradable'],'Нет свежей цены')
+                check(b.get('px')==px and b.get('contract')==v['contract'],'Цена изменилась. Подтверди заново')
+                execute(db,c,u,a,code,q,op,px,now)
+        save(db,c,u,a)
+    ranking=[]
+    for name,raw in db.execute('SELECT n,body FROM stock_real JOIN b11_user USING(c,u) WHERE c=?',(c,)):
+        state=json.loads(raw)
+        gain=worth(state,quotes)[1]
+        if gain is not None and state['history']:ranking.append(dict(name=name,gain=gain))
+    cash=bank.first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,u)
+    savings=bank.first(db,'SELECT amount FROM vault_save WHERE c=? AND u=?',c,u)
+    peer=bank.first(db,"SELECT coalesce(sum(CASE WHEN lender=? THEN owed ELSE -owed END),0) FROM peer12 WHERE c=? AND status='live' AND (lender=? OR borrower=?)",u,c,u,u)
+    debt=(bank.loan(db,c,u,now) or {}).get('owed',0)
+    return dict(a,cash=cash,quotes=quotes,now=now,ranking=sorted(ranking,key=lambda r:-r['gain']),savings=savings,peer=peer,debt=debt)
 
 def install(app,connect,auth):
     def run(b):
@@ -186,14 +313,42 @@ def install(app,connect,auth):
         try:
             b=await request.json()
             check(type(b)==dict and type(b.get('auth'))==str,'Открой /stocks из группы')
-            result=await asyncio.to_thread(run,b)
+            if b.get('op')=='chart':
+                auth(b['auth'])
+                k=b['code']
+                check(k in BOOK,'Проверь инструмент')
+                result=dict(bars=sorted(bars.get(k,{}).items()))
+            else:result=await asyncio.to_thread(run,b)
             return web.json_response(result,headers={'Cache-Control':'no-store'})
         except (ValueError,TypeError,KeyError) as e:
             return web.json_response(dict(error=str(e) if isinstance(e,ValueError) else 'Открой биржу заново'),status=400)
     async def feed(app):
-        task=asyncio.create_task(refresh())
+        tasks=[asyncio.create_task(job) for job in (refresh(),crypto(),history(),worker(connect))]
         yield
-        task.cancel()
-        await asyncio.gather(task,return_exceptions=True)
+        for task in tasks:task.cancel()
+        await asyncio.gather(*tasks,return_exceptions=True)
+    async def stream(request):
+        ws=web.WebSocketResponse(heartbeat=25)
+        await ws.prepare(request)
+        try:
+            raw=await ws.receive_json(timeout=8)
+            auth(raw['auth'])
+            last={}
+            while not ws.closed:
+                updates={}
+                for k,v in snapshot(time.time()).items():
+                    mark=(v['stamp'],v['px'],v['tradable'])
+                    if last.get(k)!=mark:
+                        updates[k]=v
+                        last[k]=mark
+                if updates:await ws.send_json(dict(quotes=updates,bars={k:max(bars[k].items()) for k in updates if bars.get(k)}))
+                try:
+                    msg=await ws.receive(timeout=1)
+                    if msg.type!=aiohttp.WSMsgType.TEXT:break
+                except asyncio.TimeoutError:pass
+        except (ValueError,TypeError,KeyError,ConnectionError,asyncio.TimeoutError):pass
+        finally:await ws.close()
+        return ws
+    app.router.add_get('/stock-stream',stream)
     app.cleanup_ctx.append(feed)
     app.router.add_post('/stocks-api',api)
