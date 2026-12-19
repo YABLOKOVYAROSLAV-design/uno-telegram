@@ -1,354 +1,953 @@
-"""Market data and virtual trades debited from the club wallet."""
-import asyncio,json,time
+"""P28 Invest: a broker-style account on real market data, paid in club rubles.
+
+Money on the account is kept in minor units (kopecks or US cents). Prices are kept
+as integers scaled by SCALE per one currency unit. An order never fills at the
+price the player saw: it fills at the first trade printed after the order was
+placed, so delayed public data gives no advantage.
+"""
+import asyncio, json, math, os, ssl, time
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from xml.etree import ElementTree
+
+import aiohttp
 from aiohttp import web
 
-BOOK={}
-for category,rows in {
- 'Россия':'SBER:Сбербанк GAZP:Газпром LKOH:Лукойл YDEX:Яндекс T:Т-Технологии ROSN:Роснефть PLZL:Полюс NVTK:Новатэк GMKN:Норникель VTBR:ВТБ MGNT:Магнит MOEX:Мосбиржа CHMF:Северсталь MTSS:МТС ALRS:Алроса',
- 'Мир':'AAPL:Apple MSFT:Microsoft NVDA:Nvidia AMZN:Amazon TSLA:Tesla GOOGL:Alphabet META:Meta NFLX:Netflix JPM:JPMorgan KO:Coca-Cola BABA:Alibaba TSM:TSMC TM:Toyota SAP:SAP ASML:ASML',
- 'Фьючерсы':'RI:Индекс_РТС MX:Индекс_Мосбиржи Si:Доллар_/_рубль BR:Нефть_Brent GD:Золото NG:Газ ES:S&P_500 NQ:Nasdaq_100',
- 'Фонды':'SPY:S&P_500 QQQ:Nasdaq_100 GLD:Золото VTI:США EEM:Развивающиеся_рынки'
-}.items():
-    for row in rows.split():
-        code,name=row.split(':')
-        BOOK[code]=(category,name.replace('_',' '))
+import bank
 
-import bank,aiohttp
-from decimal import Decimal
-from datetime import datetime,timezone,timedelta
-from xml.etree import ElementTree
-MSK=timezone(timedelta(hours=3))
-US={'BR':'BZ=F','GD':'GC=F','NG':'NG=F','ES':'ES=F','NQ':'NQ=F'}
-RU={'RI':'RTS','MX':'MIX','Si':'Si'}
-cache={}
-fx=None
+MSK = timezone(timedelta(hours=3))
+SCALE = 10**6                       # price units per 1 ruble or 1 dollar
+FEE_BP = 5                          # broker commission, 0.05%
+FX_BP = 50                          # currency conversion spread, 0.5%
+NDFL = int(os.environ.get('INVEST_NDFL', '13'))   # percent, 0 turns the tax off
+CAP_RUB = 500_000                   # an order may always be this big (rubles)
+CAP_SHARE = 1                       # or 1% of today's turnover, whichever is larger
+FRESH = 300                         # a feed silent this long stops filling orders
+MAX_ORDERS = 50
+CRYPTO_UNIT = 10**8
+
+CATS = {'ru': 'Акции РФ', 'us': 'Акции США', 'fund': 'Фонды', 'bond': 'Облигации', 'fx': 'Валюта и металлы', 'crypto': 'Крипто'}
+
+US_STOCKS = """AAPL MSFT NVDA AMZN GOOGL META BRK-B AVGO TSLA LLY JPM V UNH XOM MA JNJ PG HD COST ABBV WMT NFLX MRK KO CVX BAC CRM ORCL
+AMD PEP TMO ADBE LIN MCD ACN CSCO ABT WFC DHR TXN PM IBM GE QCOM INTU DIS CAT AMGN VZ ISRG NOW PFE GS UNP CMCSA SPGI AMAT NEE RTX
+T LOW HON PGR AXP BKNG UBER COP BLK SYK ELV TJX ETN MS VRTX C BSX LMT SCHW REGN ADP PLD BA MDT MMC CB ADI KLAC DE PANW LRCX MU ANET
+SBUX BX GILD CI AMT MDLZ SO TMUS NKE BMY ICE INTC SHW MO DUK ZTS CME CL EQIX PH WM CVS SNPS ABNB MCK ITW PYPL CDNS TT USB APH EOG CMG
+NOC GD PNC TDG MSI ECL CEG ORLY BDX FDX MMM HCA CSX TGT CTAS AON MAR WELL EMR SLB AJG PSX CARR MPC FCX APD NSC ROP NXPI GM AFL HLT
+TFC ADSK PCAR COF SRE OKE AEP TRV WMB DLR CPRT FTNT AZO PSA JCI MET O GWW SPG ALL KMB ROST BK AMP CCI PAYX URI KMI MSCI TEL LHX D AIG
+KDP PRU FAST FICO CMI DHI OXY HUM EW IQV PCG F VLO PWR CTVA MCHP LEN ODFL ACGL RSG GIS NUE KR CNC AME IR SYY EXC MNST COR KVUE YUM
+GEHC EA OTIS IT A CTSH VRSK BKR LULU XEL HPQ RMD MLM VMC DD DOW ED IDXX GLW EFX FANG HIG CBRE EXR XYL GRMN NDAQ VICI DAL MTB TRGP
+WTW HSY AVB IRM EIX ROK CSGP WEC FITB PPG KHC ETR LYB TSCO ON CHTR EBAY RJF ADM GPN DXCM WAB MTD HPE BRO AWK NVR TTWO KEYS FTV STT
+DOV PHM CAH EQR TYL HAL BR SBAC DTE CHD TROW GDDY STE PPL WST CPAY AXON DECK HUBB ES ZBH RF ATO VTR IFF FE CINF WY BIIB HBAN NTAP
+SYF CDW WDC STX K PTC LDOS MKC PKG INVH ULTA CMS CNP BAX TER CLX ESS MAA ZBRA DRI WRB LH BBY FSLR STLD OMC CFG NRG HOLX COO SMCI
+WAT LUV PFG TSN EXPE IP DGX ARE CTRA BALL FDS MOH NTRS J EXPD SNA GPC UAL KEY AVY TXT MAS LYV PODD IEX L DPZ EG BG VRSN JBHT CF
+NI KIM SWKS LNT DLTR UDR AKAM POOL TRMB EVRG NDSN JBL CPT DOC SWK VTRS ROL APTV FFIV ALB EPAM TPR JKHY KMX REG HST CAG SJM EMN
+BXP JNPR INCY CHRW UHS ALLE TECH CTLT AIZ NWSA DAY BEN LKQ HII AOS IPG TAP MKTX CRL PNR SOLV GNRC FRT HRL ENPH PAYC LW HSIC WYNN
+MTCH CZR MOS AES FMC BWA HAS IVZ MHK CE QRVO PARA BIO APA DVA FOX NWS PLTR CRWD DDOG ZS TEAM WDAY MRVL MELI ASML ARM SHOP PDD
+MDB ADP DASH COIN HOOD RBLX SNOW NET TTD ROKU SPOT SQ DKNG RIVN LCID AFRM U PINS SNAP ZM DOCU OKTA TWLO HUBS SE NIO JD BIDU BABA
+TSM TM SAP NVO SONY TCEHY AZN SHEL BP UL HSBC RY TD BHP RIO VALE PBR INFY HDB IBN SAN UBS DEO GSK BUD NVS SNY TTE MUFG""".split()
+US_FUNDS = 'SPY QQQ VOO VTI IWM DIA GLD SLV EEM EFA TLT HYG LQD XLF XLE XLK XLV XLY XLI ARKK SMH SOXX VNQ VGK EWJ FXI KWEB IBIT GDX USO'.split()
+US = list(dict.fromkeys(US_STOCKS)) + US_FUNDS
+CRYPTO = {'BTC': ('Bitcoin', 'XBT/USD'), 'ETH': ('Ethereum', 'ETH/USD'), 'SOL': ('Solana', 'SOL/USD'), 'XRP': ('XRP', 'XRP/USD'),
+          'DOGE': ('Dogecoin', 'XDG/USD'), 'ADA': ('Cardano', 'ADA/USD'), 'LTC': ('Litecoin', 'LTC/USD'), 'LINK': ('Chainlink', 'LINK/USD'),
+          'AVAX': ('Avalanche', 'AVAX/USD'), 'DOT': ('Polkadot', 'DOT/USD'), 'BCH': ('Bitcoin Cash', 'BCH/USD'), 'UNI': ('Uniswap', 'UNI/USD'),
+          'ATOM': ('Cosmos', 'ATOM/USD'), 'XLM': ('Stellar', 'XLM/USD'), 'AAVE': ('Aave', 'AAVE/USD'), 'NEAR': ('Near', 'NEAR/USD'),
+          'SUI': ('Sui', 'SUI/USD'), 'TRX': ('Tron', 'TRX/USD'), 'ETC': ('Ethereum Classic', 'ETC/USD'), 'ALGO': ('Algorand', 'ALGO/USD'),
+          'FIL': ('Filecoin', 'FIL/USD'), 'ICP': ('Internet Computer', 'ICP/USD'), 'INJ': ('Injective', 'INJ/USD'), 'OP': ('Optimism', 'OP/USD'),
+          'ARB': ('Arbitrum', 'ARB/USD'), 'HBAR': ('Hedera', 'HBAR/USD'), 'TON': ('Toncoin', 'TON/USD'), 'XTZ': ('Tezos', 'XTZ/USD'),
+          'WIF': ('Dogwifhat', 'WIF/USD'), 'APT': ('Aptos', 'APT/USD')}
+FX = {'CNYRUB_TOM': 'Китайский юань', 'HKDRUB_TOM': 'Гонконгский доллар', 'AEDRUB_TOM': 'Дирхам ОАЭ',
+      'GLDRUB_TOM': 'Золото, 1 г', 'SLVRUB_TOM': 'Серебро, 1 г', 'PLTRUB_TOM': 'Платина, 1 г', 'PLDRUB_TOM': 'Палладий, 1 г'}
+MOEX_BOARDS = {'TQBR': ('stock', 'shares'), 'TQOB': ('stock', 'bonds'), 'TQCB': ('stock', 'bonds'), 'CETS': ('currency', 'selt')}
+CORP_BONDS = 300                    # most traded corporate bonds kept in the catalog
+
+INST = {}                           # code -> instrument description
+Q = {}                              # code -> latest quote
+fx = None                           # (rub per usd Decimal, date string, fetched at)
+names = {}                          # US code -> company name from Yahoo
+status = dict(errors={}, ok={})
+
+
+def check(ok, msg):
+    if not ok:
+        raise ValueError(msg)
+
+
+def now_ts():
+    return int(time.time())
+
+
+def unit(code):
+    return CRYPTO_UNIT if INST.get(code, {}).get('kind') == 'crypto' else 1
+
+
+def to_px(value):
+    return int((Decimal(str(value)) * SCALE).to_integral_value())
+
+
+def money(q, px, code, up):
+    """Minor units (kopecks or cents) for q units at px."""
+    n, d = q * px * 100, unit(code) * SCALE
+    return -(-n // d) if up else n // d
+
+
+def fee(amount):
+    return max(1, -(-amount * FEE_BP // 10000)) if amount > 0 else 0
+
+
+def rub(amount, cur):
+    """Minor units in cur to kopecks."""
+    if cur == 'RUB':
+        return amount
+    return int(Decimal(amount) * fx[0]) if fx else 0
+
+
+def fresh(q, now):
+    return bool(q and now - q['seen'] < FRESH)
+
+
+# ---------------------------------------------------------------- schema
+
 def schema(db):
-    db.execute('CREATE TABLE IF NOT EXISTS stock_real(c INTEGER,u TEXT,body TEXT,PRIMARY KEY(c,u))')
+    db.executescript("""
+    CREATE TABLE IF NOT EXISTS stock_real(c INTEGER,u TEXT,body TEXT,PRIMARY KEY(c,u));
+    CREATE TABLE IF NOT EXISTS inv_acct(c INTEGER,u TEXT,rub INTEGER NOT NULL DEFAULT 0 CHECK(rub>=0),usd INTEGER NOT NULL DEFAULT 0 CHECK(usd>=0),
+        rub_hold INTEGER NOT NULL DEFAULT 0 CHECK(rub_hold>=0),usd_hold INTEGER NOT NULL DEFAULT 0 CHECK(usd_hold>=0),
+        tax_base INTEGER NOT NULL DEFAULT 0,deposited INTEGER NOT NULL DEFAULT 0,realized INTEGER NOT NULL DEFAULT 0,
+        rev INTEGER NOT NULL DEFAULT 0,opened INTEGER,PRIMARY KEY(c,u),CHECK(rub_hold<=rub AND usd_hold<=usd));
+    CREATE TABLE IF NOT EXISTS inv_pos(c INTEGER,u TEXT,code TEXT,q INTEGER NOT NULL CHECK(q>0),cost INTEGER NOT NULL,since INTEGER,PRIMARY KEY(c,u,code));
+    CREATE TABLE IF NOT EXISTS inv_order(id INTEGER PRIMARY KEY,c INTEGER,u TEXT,code TEXT,side TEXT,kind TEXT,q INTEGER,target INTEGER,t INTEGER,
+        hold INTEGER NOT NULL DEFAULT 0,cur TEXT,status TEXT,fill_px INTEGER,fill_t INTEGER,note TEXT);
+    CREATE INDEX IF NOT EXISTS inv_open ON inv_order(status,code);
+    CREATE INDEX IF NOT EXISTS inv_mine ON inv_order(c,u,id);
+    CREATE TABLE IF NOT EXISTS inv_tx(id INTEGER PRIMARY KEY,c INTEGER,u TEXT,t INTEGER,kind TEXT,code TEXT,q INTEGER,px INTEGER,amount INTEGER,fee INTEGER,cur TEXT,label TEXT);
+    CREATE INDEX IF NOT EXISTS inv_tx_u ON inv_tx(c,u,id);
+    CREATE TABLE IF NOT EXISTS inv_event(c INTEGER,u TEXT,key TEXT,PRIMARY KEY(c,u,key));
+    CREATE TABLE IF NOT EXISTS inv_snap(c INTEGER,u TEXT,d TEXT,value INTEGER,PRIMARY KEY(c,u,d));
+    CREATE TABLE IF NOT EXISTS inv_pool(c INTEGER PRIMARY KEY,kop INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS inv_names(code TEXT PRIMARY KEY,name TEXT);
+    """)
+    names.update(dict(db.execute('SELECT code,name FROM inv_names')))
 
-def check(ok,msg):
-    if not ok:raise ValueError(msg)
 
-def publish(code,value,stamp,src,rate=1,contract=''):
-    now=int(time.time())
-    px=int((Decimal(str(value))*Decimal(str(rate))*100).to_integral_value())
-    if not (0<px<10**11 and now-7*86400<stamp<=now+120):return
-    old=cache.get(code)
-    if old and stamp<old['stamp']:return
-    series=old['series'] if old and old['contract']==contract else []
-    if old and old['stamp']==stamp and series:series=series[:-1]+[px]
-    else:series=(series+[px])[-61:]
-    if code not in COINS:
-        hist=bars.setdefault(code,{})
-        bucket=stamp//300*300
-        o,h,l,_=hist.get(bucket,[px]*4)
-        hist[bucket]=[o,max(h,px),min(l,px),px]
-        if len(hist)>180:del hist[min(hist)]
-    cache[code]=dict(px=px,stamp=stamp,source=src,contract=contract,series=series,seen=now)
+def acct(db, c, u):
+    db.execute('INSERT OR IGNORE INTO inv_acct(c,u,opened) VALUES(?,?,?)', (c, u, now_ts()))
+    cols = ('rub', 'usd', 'rub_hold', 'usd_hold', 'tax_base', 'deposited', 'realized', 'rev')
+    return dict(zip(cols, db.execute('SELECT ' + ','.join(cols) + ' FROM inv_acct WHERE c=? AND u=?', (c, u)).fetchone()))
 
-def rows(data,key):
-    return [dict(zip(data[key]['columns'],r)) for r in data[key]['data']]
 
-import ssl
-moex_context=None
-async def moex_data(session,url):
+def positions(db, c, u):
+    return {k: dict(q=q, cost=cost, since=since) for k, q, cost, since in
+            db.execute('SELECT code,q,cost,since FROM inv_pos WHERE c=? AND u=?', (c, u))}
+
+
+def locked(db, c, u, code):
+    return bank.first(db, "SELECT coalesce(sum(q),0) FROM inv_order WHERE c=? AND u=? AND code=? AND side='sell' AND status='open'", c, u, code)
+
+
+def tx(db, c, u, t, kind, code, q, px, amount, fee_, cur, label):
+    db.execute('INSERT INTO inv_tx(c,u,t,kind,code,q,px,amount,fee,cur,label) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+               (c, u, t, kind, code, q, px, amount, fee_, cur, label))
+
+
+def to_pool(db, c, u, t, kop, label):
+    """Commissions and taxes in kopecks; whole rubles go to the club fund."""
+    if kop <= 0:
+        return
+    db.execute('INSERT INTO inv_pool VALUES(?,?) ON CONFLICT(c) DO UPDATE SET kop=kop+excluded.kop', (c, kop))
+    whole = bank.first(db, 'SELECT kop FROM inv_pool WHERE c=?', c) // 100
+    if whole:
+        db.execute('UPDATE inv_pool SET kop=kop-? WHERE c=?', (whole * 100, c))
+        bank.to_fund(db, c, u, t, 'invest', whole, label)
+
+
+def mark(q):
+    """Price to value a position: last trade, else the previous close."""
+    if not q:
+        return None
+    return q.get('px') or q.get('prev')
+
+
+def holding_value(code, p):
+    """Kopecks for a position at the latest known price, cost basis when there is none."""
+    i = INST.get(code)
+    q = Q.get(code)
+    px = mark(q)
+    if not i or not px:
+        return p['cost'] if not i or i['cur'] == 'RUB' else rub(p['cost'], 'USD')
+    v = money(p['q'], px + (q.get('nkd') or 0), code, False)
+    return rub(v, i['cur'])
+
+
+def value(db, c, u):
+    """Kopecks: cash on both legs plus every position."""
+    row = db.execute('SELECT rub,usd FROM inv_acct WHERE c=? AND u=?', (c, u)).fetchone()
+    if not row:
+        return 0
+    total = row[0] + rub(row[1], 'USD')
+    for code, p in positions(db, c, u).items():
+        total += holding_value(code, p)
+    return total
+
+
+def portfolio(db, c, u):
+    """Whole rubles for the club's capital, ranking and wealth tax."""
+    try:
+        return value(db, c, u) // 100
+    except Exception:
+        return 0
+
+
+bank.portfolio = portfolio
+
+
+# ---------------------------------------------------------------- market data
+
+def publish(code, px, t, prev=None, turnover=0, **extra):
+    """Record the latest trade. t is the time of that trade, never the fetch time."""
+    now = now_ts()
+    if not px or px <= 0 or t > now + 120:
+        return
+    old = Q.get(code)
+    if old and old.get('px') and t < old['t']:
+        return
+    q = dict(old or {})
+    q.update(px=px, t=t, seen=now, prev=prev or q.get('prev'), turnover=turnover or q.get('turnover', 0), **extra)
+    Q[code] = q
+
+
+def quiet(code, prev, **extra):
+    """An instrument without a trade today: known, valued at the previous close, not filled."""
+    old = Q.get(code, {})
+    if old.get('px'):
+        old.update(seen=now_ts(), **extra)
+        return
+    Q[code] = dict(px=None, t=0, seen=now_ts(), prev=prev, turnover=0, **extra)
+
+
+def rows(data, key):
+    return [dict(zip(data[key]['columns'], r)) for r in data[key]['data']]
+
+
+CA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'russian_trusted_root_ca.pem')
+moex_context = None
+
+
+async def moex_get(session, path, **params):
+    """ISS is signed by the Russian Trusted Root CA (SHA-256 D2:6D:2D:02...:CF:31, kept in the repository).
+    It is trusted for ISS requests only, on top of the system roots."""
     global moex_context
-    async def read(context):
-        async with session.get(url,ssl=context,allow_redirects=False) as r:
-            r.raise_for_status()
-            return await r.json(content_type=None)
-    try:return await read(moex_context or True)
-    except aiohttp.ClientConnectorCertificateError:
-        # Restrict the extra authority to ISS requests. Fetch via normal Web PKI.
-        ctx=ssl.create_default_context()
-        async with session.get('https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt') as r:
-            r.raise_for_status()
-            pem=(await r.read()).decode('ascii').strip()
-            if pem.count('BEGIN CERTIFICATE')!=1:raise ValueError('root')
-            ctx.load_verify_locations(cadata=pem)
-        data=await read(ctx)
-        moex_context=ctx
-        return data
+    if moex_context is None:
+        moex_context = ssl.create_default_context()
+        moex_context.load_verify_locations(CA_FILE)
+    async with session.get('https://iss.moex.com/iss/' + path, params=dict(params, **{'iss.meta': 'off'}), ssl=moex_context,
+                           allow_redirects=False) as r:
+        r.raise_for_status()
+        return await r.json(content_type=None)
 
-async def moex(session,fut):
-    path='futures/markets/forts/boards/RFUD' if fut else 'stock/markets/shares/boards/TQBR'
-    data=await moex_data(session,'https://iss.moex.com/iss/engines/'+path+'/securities.json?iss.meta=off')
-    meta={v['SECID']:v for v in rows(data,'securities')}
-    choices={}
-    for v in rows(data,'marketdata'):
-        k=v['SECID'];m=meta.get(k,{})
-        if fut:
-            asset=m.get('ASSETCODE')
-            sym=next((x for x,a in RU.items() if asset==a),None)
-            if not sym or str(m.get('LASTTRADEDATE') or '')<=datetime.now(MSK).date().isoformat():continue
-        elif k in BOOK and BOOK[k][0]=='Россия':sym=k
-        else:continue
-        p=v.get('LAST')
-        stamp=v.get('SYSTIME')
-        if not p and m.get('PREVPRICE') and m.get('PREVDATE'):
-            publish(sym,m['PREVPRICE'],int(datetime.fromisoformat(m['PREVDATE']).replace(tzinfo=MSK).timestamp()),'MOEX · предыдущее закрытие',contract=k if fut else '')
+
+def trade_time(v):
+    """Last trade time on the exchange (TIME) on the date of SYSTIME, in Moscow time."""
+    sys = v.get('SYSTIME')
+    clock = v.get('TIME')
+    if not sys:
+        return 0
+    when = datetime.fromisoformat(sys).replace(tzinfo=MSK)
+    if clock and len(clock) == 8:
+        trade = datetime.combine(when.date(), datetime.strptime(clock, '%H:%M:%S').time(), MSK)
+        if trade > when + timedelta(minutes=2):
+            trade -= timedelta(days=1)
+        when = trade
+    return int(when.timestamp())
+
+
+def kind_of(row):
+    t = str(row.get('SECTYPE') or '')
+    return 'ru' if t in ('1', '2', 'D') else 'fund'
+
+
+async def moex_board(session, board):
+    engine, market = MOEX_BOARDS[board]
+    data = await moex_get(session, f'engines/{engine}/markets/{market}/boards/{board}/securities.json')
+    meta = {r['SECID']: r for r in rows(data, 'securities')}
+    md = rows(data, 'marketdata')
+    if board == 'TQCB':
+        md = sorted((v for v in md if meta.get(v['SECID'], {}).get('FACEUNIT') == 'SUR'), key=lambda v: -(v.get('VALTODAY') or 0))
+        held = set(held_codes())
+        md = [v for i, v in enumerate(md) if i < CORP_BONDS or v['SECID'] in held]
+    for v in md:
+        k = v['SECID']
+        m = meta.get(k) or {}
+        if m.get('STATUS') not in (None, 'A'):
             continue
-        if not p or not stamp:continue
-        when=datetime.fromisoformat(stamp).replace(tzinfo=MSK)
-        if v.get('TIME') and len(v['TIME'])==8:
-            clock=datetime.strptime(v['TIME'],'%H:%M:%S').time()
-            when=datetime.combine(when.date(),clock,MSK)
-        if sym not in choices or (v.get('VOLTODAY') or 0)>choices[sym][0]:
-            choices[sym]=(v.get('VOLTODAY') or 0,p,int(when.timestamp()),k)
-    for sym,(_,p,t,k) in choices.items():publish(sym,p,t,'MOEX ISS',contract=k if fut else '')
+        if board == 'CETS':
+            if k not in FX:
+                continue
+            info = dict(code=k, name=FX[k], cat='fx', cur='RUB', lot=1, kind='fx', board=board)
+            prev = m.get('PREVPRICE') or v.get('CLOSEPRICE')
+            extra = {}
+        elif board in ('TQOB', 'TQCB'):
+            if m.get('FACEUNIT') != 'SUR' or not m.get('FACEVALUE'):
+                continue
+            face = Decimal(str(m['FACEVALUE']))
+            info = dict(code=k, name=m.get('SHORTNAME') or k, cat='bond', cur='RUB', lot=int(m.get('LOTSIZE') or 1), kind='bond', board=board,
+                        face=float(face), coupon=m.get('COUPONVALUE'), next_coupon=m.get('NEXTCOUPON'), mat=m.get('MATDATE'),
+                        percent=m.get('COUPONPERCENT'), ofz=board == 'TQOB')
+            pct = lambda x: to_px(Decimal(str(x)) * face / 100) if x else None
+            prev = pct(m.get('PREVPRICE'))
+            extra = dict(nkd=to_px(m.get('ACCRUEDINT') or 0), pct=v.get('LAST') or m.get('PREVPRICE'))
+            last = pct(v.get('LAST'))
+            INST[k] = info
+            if last:
+                publish(k, last, trade_time(v), prev, v.get('VALTODAY') or 0, **extra)
+            else:
+                quiet(k, prev, **extra)
+            continue
+        else:
+            cat = kind_of(m)
+            info = dict(code=k, name=m.get('SHORTNAME') or k, cat=cat, cur='RUB', lot=int(m.get('LOTSIZE') or 1), kind='share' if cat == 'ru' else 'fund', board=board)
+            prev = m.get('PREVPRICE')
+            extra = {}
+        INST[k] = info
+        if v.get('LAST'):
+            publish(k, to_px(v['LAST']), trade_time(v), to_px(prev) if prev else None, v.get('VALTODAY') or v.get('VALTODAY_RUR') or 0, **extra)
+        else:
+            quiet(k, to_px(prev) if prev else None, **extra)
 
-async def dollar(session):
+
+async def cbr(session):
     global fx
     async with session.get('https://www.cbr.ru/scripts/XML_daily.asp') as r:
         r.raise_for_status()
-        root=ElementTree.fromstring(await r.read())
-        day=datetime.strptime(root.attrib['Date'],'%d.%m.%Y').replace(tzinfo=MSK)
-        if abs(time.time()-day.timestamp())>8*86400:return
-        v=root.find("./Valute[CharCode='USD']")
-        fx=(Decimal(v.findtext('Value').replace(',','.'))/int(v.findtext('Nominal')),root.attrib['Date'],time.time())
+        root = ElementTree.fromstring(await r.read())
+    day = datetime.strptime(root.attrib['Date'], '%d.%m.%Y').replace(tzinfo=MSK)
+    if abs(time.time() - day.timestamp()) > 8 * 86400:
+        return
+    v = root.find("./Valute[CharCode='USD']")
+    fx = (Decimal(v.findtext('Value').replace(',', '.')) / int(v.findtext('Nominal')), root.attrib['Date'], time.time())
 
-async def foreign(session,code):
-    symbol=US.get(code,code)
-    async with session.get('https://query1.finance.yahoo.com/v8/finance/chart/'+symbol+'?interval=5m&range=1d') as r:
+
+async def yahoo(session, batch):
+    async with session.get('https://query1.finance.yahoo.com/v8/finance/spark',
+                           params=dict(symbols=','.join(batch), range='1d', interval='5m')) as r:
         r.raise_for_status()
-        data=(await r.json(content_type=None))['chart']['result'][0]
-    m=data['meta']
-    if m['symbol']!=symbol or m['currency']!='USD' or not fx or time.time()-fx[2]>86400:return
-    src='Yahoo Finance · ЦБ РФ '+fx[1]+' · $1 = '+str(fx[0])+' ₽'
-    if code not in cache:
-        for t,p in zip(data.get('timestamp') or [],data['indicators']['quote'][0].get('close') or []):
-            if p and t<m['regularMarketTime']:publish(code,p,t,src,fx[0],symbol if code in US else '')
-    publish(code,m['regularMarketPrice'],m['regularMarketTime'],src,fx[0],symbol if code in US else '')
+        data = await r.json(content_type=None)
+    for k in batch:
+        d = data.get(k)
+        if not isinstance(d, dict):
+            continue
+        pts = [(t, c) for t, c in zip(d.get('timestamp') or [], d.get('close') or []) if c]
+        fund = k in US_FUNDS
+        INST[k] = dict(code=k, name=names.get(k, k), cat='fund' if fund else 'us', cur='USD', lot=1, kind='fund' if fund else 'share', board='US')
+        prev = to_px(d['previousClose']) if d.get('previousClose') else None
+        if pts:
+            publish(k, to_px(pts[-1][1]), pts[-1][0], prev)
+        else:
+            quiet(k, prev)
 
-async def refresh():
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10),headers={'User-Agent':'P28 paper exchange/1.0'}) as session:
-        while True:
-            errors=set()
-            async def get(fn,*args):
-                try:await fn(session,*args)
-                except Exception as e:errors.add(fn.__name__+' '+str(getattr(e,'status',type(e).__name__)))
-            await asyncio.gather(get(moex,False),get(moex,True),get(dollar) if not fx or time.time()-fx[2]>3600 else asyncio.sleep(0))
-            if fx:
-                for k,v in BOOK.items():
-                    if v[0] in ('Мир','Фонды') or k in US:
-                        await get(foreign,k)
-                        await asyncio.sleep(.2)
-            print('StockFeed',list(sorted(set(BOOK)-set(cache))),len(cache),sum(available(q,time.time()) for q in cache.values()),'FX',bool(fx),sorted(errors),flush=True)
-            await asyncio.sleep(45)
 
-def available(q,now):
-    return bool(q and now-q['seen']<300 and -120<=now-q['stamp']<=(150 if q['source'].startswith('Kraken') else 1800))
+kraken_pairs = {}
 
-COINS=dict(x.split(':') for x in """BTC:Bitcoin ETH:Ethereum SOL:Solana XRP:XRP DOGE:Dogecoin ADA:Cardano LTC:Litecoin LINK:Chainlink AVAX:Avalanche DOT:Polkadot BCH:Bitcoin_Cash UNI:Uniswap ATOM:Cosmos XLM:Stellar AAVE:Aave NEAR:Near SUI:Sui TRX:Tron ETC:Ethereum_Classic ALGO:Algorand FIL:Filecoin ICP:Internet_Computer INJ:Injective OP:Optimism ARB:Arbitrum HBAR:Hedera TON:Toncoin XTZ:Tezos WIF:Dogwifhat APT:Aptos""".split())
-BOOK.update({k:('Крипто',n.replace('_',' ')) for k,n in COINS.items()})
-bars={}
-def unit(k):return 100000000 if k in COINS else 1
 
-def candle(k,t,values):
-    if not fx or time.time()-fx[2]>86400 or k not in COINS:return
-    points=[int((Decimal(str(x))*fx[0]*100).to_integral_value()) for x in values]
-    if min(points)<=0:return
-    hist=bars.setdefault(k,{})
-    hist[t]=points
-    if len(hist)>180:del hist[min(hist)]
-    if t==max(hist):
-        publish(k,values[-1],t,'Kraken · USD × ЦБ '+str(fx[0]),fx[0])
+async def kraken(session):
+    if not kraken_pairs:
+        async with session.get('https://api.kraken.com/0/public/AssetPairs') as r:
+            pairs = (await r.json())['result']
+        by_ws = {v.get('wsname'): k for k, v in pairs.items()}
+        kraken_pairs.update({by_ws[ws]: code for code, (_, ws) in CRYPTO.items() if ws in by_ws})
+    async with session.get('https://api.kraken.com/0/public/Ticker', params=dict(pair=','.join(kraken_pairs))) as r:
+        d = await r.json()
+    t = now_ts()
+    for key, v in (d.get('result') or {}).items():
+        code = kraken_pairs.get(key)
+        if not code:
+            continue
+        INST[code] = dict(code=code, name=CRYPTO[code][0], cat='crypto', cur='USD', lot=1, kind='crypto', board='Kraken')
+        last = Decimal(v['c'][0])
+        # Kraken is real time, so the poll time is the trade time.
+        publish(code, to_px(last), t, to_px(v['o']), int(Decimal(v['v'][1]) * last))
 
-async def crypto():
-    while not fx:await asyncio.sleep(2)
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=12)) as session:
+
+async def name_worker(connect, session):
+    """Company names for US tickers, one request at a time, kept in the database."""
+    for k in US:
+        if k in names:
+            continue
+        try:
+            async with session.get('https://query1.finance.yahoo.com/v8/finance/chart/' + k, params=dict(range='1d', interval='1d')) as r:
+                m = (await r.json(content_type=None))['chart']['result'][0]['meta']
+            n = m.get('shortName') or m.get('longName')
+            if n:
+                names[k] = n
+                if k in INST:
+                    INST[k]['name'] = n
+                with closing(connect()) as db, db:
+                    db.execute('INSERT OR REPLACE INTO inv_names VALUES(?,?)', (k, n))
+        except Exception:
+            pass
+        await asyncio.sleep(1.5)
+
+
+async def feeds(connect):
+    headers = {'User-Agent': 'Mozilla/5.0 (P28 paper exchange)'}
+    async with aiohttp.ClientSession(trust_env=True, timeout=aiohttp.ClientTimeout(total=15), headers=headers) as session:
+        names_task = asyncio.create_task(name_worker(connect, session))
+        last = dict(moex=0, us=0, fx=0)
+        try:
+            while True:
+                now = time.time()
+
+                async def run(name, coro):
+                    try:
+                        await coro
+                        status['ok'][name] = now_ts()
+                        status['errors'].pop(name, None)
+                    except Exception as e:
+                        status['errors'][name] = str(getattr(e, 'status', '') or type(e).__name__)
+                jobs = [run('Kraken', kraken(session))]
+                if now - last['fx'] > 3600 or not fx:
+                    jobs.append(run('ЦБ РФ', cbr(session)))
+                    last['fx'] = now
+                if now - last['moex'] >= 30:
+                    jobs += [run('MOEX ' + b, moex_board(session, b)) for b in MOEX_BOARDS]
+                    last['moex'] = now
+                await asyncio.gather(*jobs)
+                if now - last['us'] >= 60:
+                    last['us'] = now
+                    for i in range(0, len(US), 20):
+                        await run('Yahoo', yahoo(session, US[i:i + 20]))
+                        await asyncio.sleep(.3)
+                    print('InvestFeed', len(INST), 'quotes', sum(1 for q in Q.values() if q.get('px')), 'fx', bool(fx), status['errors'], flush=True)
+                await asyncio.sleep(10)
+        finally:
+            names_task.cancel()
+
+
+def held_codes():
+    return held_cache
+
+
+held_cache = []
+
+
+# ---------------------------------------------------------------- orders
+
+def place(db, c, u, a, b, t):
+    code, side, kind = b.get('code'), b.get('side'), b.get('kind')
+    i = INST.get(code)
+    check(i, 'Инструмент не найден')
+    check(side in ('buy', 'sell') and kind in ('market', 'limit', 'stop'), 'Проверь тип заявки')
+    check(not (kind == 'stop' and side == 'buy'), 'Стоп-заявка бывает только на продажу')
+    q = b.get('q')
+    check(type(q) == int and 0 < q <= 10**15, 'Проверь количество')
+    check(q % (i['lot'] * unit(code) if i['kind'] != 'crypto' else 1) == 0, 'Количество должно быть кратно лоту: ' + str(i['lot']))
+    quote = Q.get(code) or {}
+    ref = mark(quote)
+    check(ref, 'Нет цены по инструменту')
+    target = 0
+    if kind != 'market':
+        target = b.get('target')
+        check(type(target) == int and 0 < target < 10**14, 'Проверь цену')
+        if kind == 'stop':
+            check(target < ref, 'Стоп-цена должна быть ниже текущей')
+    check(bank.first(db, "SELECT count(*) FROM inv_order WHERE c=? AND u=? AND status='open'", c, u) < MAX_ORDERS, 'Уже 50 активных заявок')
+    px = target or ref
+    nkd = quote.get('nkd') or 0
+    amount = money(q, px + nkd, code, True)
+    check(amount >= 1, 'Сумма слишком мала')
+    cap = max(CAP_RUB * 100, (quote.get('turnover') or 0) * CAP_SHARE)  # kopecks: 1% of turnover in rubles
+    check(rub(amount, i['cur']) <= cap, 'Слишком крупная заявка для оборота бумаги: не больше ' + f'{cap // 100:,}'.replace(',', ' ') + ' ₽')
+    hold = 0
+    leg = 'rub' if i['cur'] == 'RUB' else 'usd'
+    if side == 'buy':
+        hold = amount * (103 if kind == 'market' else 100) // 100
+        hold += fee(hold)
+        check(a[leg] - a[leg + '_hold'] >= hold, 'Недостаточно ' + ('рублей' if leg == 'rub' else 'долларов') + ' на счёте')
+        db.execute(f'UPDATE inv_acct SET {leg}_hold={leg}_hold+? WHERE c=? AND u=?', (hold, c, u))
+    else:
+        have = bank.first(db, 'SELECT q FROM inv_pos WHERE c=? AND u=? AND code=?', c, u, code)
+        check(q <= have - locked(db, c, u, code), 'Недостаточно бумаг: часть уже в заявках')
+    db.execute("INSERT INTO inv_order(c,u,code,side,kind,q,target,t,hold,cur,status) VALUES(?,?,?,?,?,?,?,?,?,?,'open')",
+               (c, u, code, side, kind, q, target, t, hold, i['cur']))
+
+
+def close(db, o, status_, note=''):
+    db.execute('UPDATE inv_order SET status=?,note=? WHERE id=?', (status_, note, o['id']))
+    if o['hold']:
+        leg = 'rub' if o['cur'] == 'RUB' else 'usd'
+        db.execute(f'UPDATE inv_acct SET {leg}_hold={leg}_hold-? WHERE c=? AND u=?', (o['hold'], o['c'], o['u']))
+
+
+def ready(o, quote, now):
+    """The order may fill only on a trade printed after it was placed."""
+    if not fresh(quote, now) or not quote.get('px') or quote['t'] <= o['t']:
+        return False
+    px = quote['px']
+    if o['kind'] == 'market':
+        return True
+    if o['kind'] == 'limit':
+        return px <= o['target'] if o['side'] == 'buy' else px >= o['target']
+    return px <= o['target']
+
+
+def fill(db, o, quote, now):
+    c, u, code = o['c'], o['u'], o['code']
+    i = INST[code]
+    px, nkd = quote['px'], quote.get('nkd') or 0
+    leg = 'rub' if o['cur'] == 'RUB' else 'usd'
+    close(db, o, 'done')
+    a = acct(db, c, u)
+    name = i['name']
+    if o['side'] == 'buy':
+        amount = money(o['q'], px + nkd, code, True)
+        f = fee(amount)
+        if a[leg] - a[leg + '_hold'] < amount + f:
+            db.execute("UPDATE inv_order SET status='cancel',note=? WHERE id=?", ('Цена выросла: не хватило средств', o['id']))
+            return
+        db.execute(f'UPDATE inv_acct SET {leg}={leg}-? WHERE c=? AND u=?', (amount + f, c, u))
+        db.execute('''INSERT INTO inv_pos VALUES(?,?,?,?,?,?) ON CONFLICT(c,u,code) DO UPDATE SET q=q+excluded.q,cost=cost+excluded.cost''',
+                   (c, u, code, o['q'], amount + f, now))
+        tx(db, c, u, now, 'buy', code, o['q'], px, -amount, f, o['cur'], 'Покупка · ' + name)
+    else:
+        p = positions(db, c, u).get(code)
+        if not p or p['q'] < o['q']:
+            db.execute("UPDATE inv_order SET status='cancel',note=? WHERE id=?", ('Бумаг уже нет', o['id']))
+            return
+        amount = money(o['q'], px + nkd, code, False)
+        f = fee(amount)
+        part = p['cost'] * o['q'] // p['q']
+        if p['q'] == o['q']:
+            db.execute('DELETE FROM inv_pos WHERE c=? AND u=? AND code=?', (c, u, code))
+        else:
+            db.execute('UPDATE inv_pos SET q=q-?,cost=cost-? WHERE c=? AND u=? AND code=?', (o['q'], part, c, u, code))
+        db.execute(f'UPDATE inv_acct SET {leg}={leg}+? WHERE c=? AND u=?', (amount - f, c, u))
+        profit = rub(amount - f - part, o['cur'])
+        db.execute('UPDATE inv_acct SET realized=realized+?,tax_base=tax_base+? WHERE c=? AND u=?', (profit, profit, c, u))
+        tx(db, c, u, now, 'sell', code, o['q'], px, amount, f, o['cur'], 'Продажа · ' + name)
+    db.execute('UPDATE inv_order SET fill_px=?,fill_t=? WHERE id=?', (px, now, o['id']))
+    to_pool(db, c, u, now, rub(f, o['cur']), 'Биржа · комиссия брокера')
+
+
+def order_rows(db, where, params=()):
+    cols = ('id', 'c', 'u', 'code', 'side', 'kind', 'q', 'target', 't', 'hold', 'cur', 'status', 'fill_px', 'fill_t', 'note')
+    return [dict(zip(cols, r)) for r in db.execute('SELECT ' + ','.join(cols) + ' FROM inv_order WHERE ' + where + ' ORDER BY id', params)]
+
+
+def sweep(connect, now=None):
+    now = now or now_ts()
+    with closing(connect()) as db, db:
+        todo = [o for o in order_rows(db, "status='open'") if ready(o, Q.get(o['code']), now)]
+        if not todo:
+            return 0
+        db.execute('BEGIN IMMEDIATE')
+        done = 0
+        for o in todo:
+            if bank.first(db, 'SELECT status FROM inv_order WHERE id=?', o['id']) != 'open':
+                continue
+            fill(db, o, Q[o['code']], now)
+            done += 1
+        return done
+
+
+# ---------------------------------------------------------------- corporate events
+
+def pay_income(db, c, u, code, key, amount, cur, label, t):
+    """Coupon, amortization or dividend: credited once, net of income tax."""
+    if not db.execute('INSERT OR IGNORE INTO inv_event VALUES(?,?,?)', (c, u, key)).rowcount:
+        return 0
+    tax = amount * NDFL // 100
+    leg = 'rub' if cur == 'RUB' else 'usd'
+    db.execute(f'UPDATE inv_acct SET {leg}={leg}+?,realized=realized+? WHERE c=? AND u=?', (amount - tax, rub(amount - tax, cur), c, u))
+    if tax:
+        to_pool(db, c, u, t, rub(tax, cur), 'Биржа · НДФЛ ' + str(NDFL) + '%')
+    tx(db, c, u, t, 'income', code, 0, 0, amount - tax, tax, cur, label + (f' · НДФЛ {NDFL}%' if tax else ''))
+    return amount - tax
+
+
+def day_ts(d):
+    return int(datetime.fromisoformat(d[:10]).replace(tzinfo=MSK).timestamp())
+
+
+def bond_events(db, code, data, now):
+    """data: ISS bondization. Coupons go to holders at the record date, amortizations reduce the bond."""
+    today = datetime.fromtimestamp(now, MSK).date().isoformat()
+    holders = db.execute('SELECT c,u,q,cost,since FROM inv_pos WHERE code=?', (code,)).fetchall()
+    if not holders:
+        return
+    coupons = rows(data, 'coupons')
+    amorts = rows(data, 'amortizations')
+    for c, u, q, cost, since in holders:
+        for cp in coupons:
+            d, rec, v = cp.get('coupondate'), cp.get('recorddate') or cp.get('coupondate'), cp.get('value_rub')
+            if not d or not v or d > today or since >= day_ts(rec) + 86400 or day_ts(d) < now - 10 * 86400:
+                continue
+            pay_income(db, c, u, code, 'cpn:' + code + ':' + d, money(q, to_px(v), code, False), 'RUB', 'Купон · ' + INST.get(code, {}).get('name', code), now)
+        left = [a for a in amorts if a.get('amortdate') and a.get('value_rub')]
+        for n, am in enumerate(left):
+            d = am['amortdate']
+            if d > today or since >= day_ts(d) or day_ts(d) < now - 10 * 86400:
+                continue
+            key = 'amort:' + code + ':' + d
+            if db.execute('SELECT 1 FROM inv_event WHERE c=? AND u=? AND key=?', (c, u, key)).fetchone():
+                continue
+            pos = positions(db, c, u).get(code)
+            if not pos:
+                break
+            rest = sum(Decimal(str(x['value_rub'])) for x in left[n:])
+            share = Decimal(str(am['value_rub'])) / rest if rest else Decimal(1)
+            amount = money(pos['q'], to_px(am['value_rub']), code, False)
+            db.execute('INSERT INTO inv_event VALUES(?,?,?)', (c, u, key))
+            part = int(pos['cost'] * share)
+            db.execute('UPDATE inv_acct SET rub=rub+?,realized=realized+?,tax_base=tax_base+? WHERE c=? AND u=?', (amount, amount - part, amount - part, c, u))
+            last = share >= 1 or n == len(left) - 1
+            tx(db, c, u, now, 'income', code, pos['q'] if last else 0, 0, amount, 0, 'RUB', ('Погашение · ' if last else 'Амортизация · ') + INST.get(code, {}).get('name', code))
+            if last:
+                db.execute('DELETE FROM inv_pos WHERE c=? AND u=? AND code=?', (c, u, code))
+                for o in order_rows(db, "c=? AND u=? AND code=? AND status='open'", (c, u, code)):
+                    close(db, o, 'cancel', 'Облигация погашена')
+            else:
+                db.execute('UPDATE inv_pos SET cost=cost-? WHERE c=? AND u=? AND code=?', (part, c, u, code))
+
+
+def us_events(db, code, events, now):
+    """Yahoo dividends (ex-date) and splits for holders who owned the share before that date."""
+    holders = db.execute('SELECT c,u,q,since FROM inv_pos WHERE code=?', (code,)).fetchall()
+    for c, u, q, since in holders:
+        for d in (events.get('dividends') or {}).values():
+            t = int(d['date'])
+            if t > now or since >= t or t < now - 10 * 86400:
+                continue
+            pay_income(db, c, u, code, f'div:{code}:{t}', money(q, to_px(d['amount']), code, False), 'USD', 'Дивиденды · ' + INST.get(code, {}).get('name', code), now)
+        for s in (events.get('splits') or {}).values():
+            t = int(s['date'])
+            num, den = int(s.get('numerator') or 1), int(s.get('denominator') or 1)
+            if t > now or since >= t or t < now - 10 * 86400 or num == den or not num or not den:
+                continue
+            if not db.execute('INSERT OR IGNORE INTO inv_event VALUES(?,?,?)', (c, u, f'split:{code}:{t}')).rowcount:
+                continue
+            pos = positions(db, c, u).get(code)
+            if not pos:
+                continue
+            new = pos['q'] * num // den
+            if new <= 0:
+                db.execute('DELETE FROM inv_pos WHERE c=? AND u=? AND code=?', (c, u, code))
+            else:
+                db.execute('UPDATE inv_pos SET q=? WHERE c=? AND u=? AND code=?', (new, c, u, code))
+            for o in order_rows(db, "c=? AND u=? AND code=? AND status='open'", (c, u, code)):
+                db.execute('UPDATE inv_order SET q=?,target=? WHERE id=?', (max(1, o['q'] * num // den), o['target'] * den // num, o['id']))
+            tx(db, c, u, now, 'split', code, new, 0, 0, 0, 'USD', f'Сплит {num}:{den} · ' + INST.get(code, {}).get('name', code))
+
+
+async def events_worker(connect):
+    headers = {'User-Agent': 'Mozilla/5.0 (P28 paper exchange)'}
+    async with aiohttp.ClientSession(trust_env=True, timeout=aiohttp.ClientTimeout(total=15), headers=headers) as session:
         while True:
             try:
-                async with session.ws_connect('wss://ws.kraken.com/v2',heartbeat=20,receive_timeout=40) as ws:
-                    for k in COINS:
-                        await ws.send_json(dict(method='subscribe',params=dict(channel='ohlc',interval=1,snapshot=True,symbol=[k+'/USD'])))
-                    async for msg in ws:
-                        if msg.type!=aiohttp.WSMsgType.TEXT:break
-                        d=msg.json()
-                        if d.get('channel')!='ohlc':continue
-                        for z in d['data']:
-                            t=int(datetime.fromisoformat(z['interval_begin'].replace('Z','+00:00')).timestamp())
-                            candle(z['symbol'].split('/')[0],t,[z[key] for key in ('open','high','low','close')])
-            except Exception as err:print('KrakenWS',type(err).__name__,flush=True)
-            await asyncio.sleep(12)
+                with closing(connect()) as db:
+                    held = [k for k, in db.execute('SELECT DISTINCT code FROM inv_pos')]
+                held_cache[:] = held
+                now = now_ts()
+                for code in held:
+                    i = INST.get(code) or {}
+                    try:
+                        if i.get('kind') == 'bond':
+                            data = await moex_get(session, f'securities/{code}/bondization.json', limit='unlimited')
+                            with closing(connect()) as db, db:
+                                db.execute('BEGIN IMMEDIATE')
+                                bond_events(db, code, data, now)
+                        elif i.get('board') == 'US':
+                            async with session.get('https://query1.finance.yahoo.com/v8/finance/chart/' + code,
+                                                   params=dict(range='1mo', interval='1d', events='div,splits')) as r:
+                                ev = ((await r.json(content_type=None))['chart']['result'][0]).get('events') or {}
+                            with closing(connect()) as db, db:
+                                db.execute('BEGIN IMMEDIATE')
+                                us_events(db, code, ev, now)
+                    except Exception as e:
+                        print('InvestEvents', code, type(e).__name__, flush=True)
+                    await asyncio.sleep(1)
+            except Exception as e:
+                print('InvestEvents', type(e).__name__, flush=True)
+            await asyncio.sleep(1800)
 
-async def history():
-    while not fx:await asyncio.sleep(2)
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=9)) as session:
-        while True:
-            for k in COINS:
-                try:
-                    if len(bars.get(k,{}))<60 or not available(cache.get(k),time.time()):
-                        async with session.get('https://api.kraken.com/0/public/OHLC',params={'pair':k+'USD','interval':1}) as r:
-                            d=await r.json()
-                            for key,items in d.get('result',{}).items():
-                                if key=='last':continue
-                                for t,o,h,l,c,*_ in items[-120:]:
-                                    if t not in bars.get(k,{}) or t>max(bars.get(k,{}) or [0]):candle(k,t,[o,h,l,c])
-                except Exception as err:print('KrakenREST',k,type(err).__name__,flush=True)
-                await asyncio.sleep(1.3)
-            print('CryptoFeed',len(bars),sum(available(cache.get(k),time.time()) for k in COINS),sorted(set(COINS)-bars.keys()),flush=True)
-            await asyncio.sleep(15)
 
-def snapshot(now):
-    return {k:dict(**q,name=BOOK[k][1],cat=BOOK[k][0],unit=unit(k),tradable=available(q,now) and BOOK[k][0]!='Фьючерсы') for k,q in cache.copy().items()}
-
-def worth(a,quotes):
-    total=profit=0
-    for k,p in a['positions'].items():
-        v=quotes.get(k)
-        if not v or v['px'] is None:return None,None
-        val=p['q']*v['px']//(100*unit(k))
-        total+=val;profit+=val-p['cost']
-    return total,profit+a['realized']
-
-def execute(db,c,u,a,code,q,side,px,now):
-    p=a['positions'].get(code)
-    div=unit(code)*100
-    if side=='buy':
-        cost=(q*px+div-1)//div
-        check(cost<=bank.first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,u),'Недостаточно в кошельке')
-        p=a['positions'].setdefault(code,dict(q=0,cost=0,contract=''))
-        check(p['q']+q<=9007199254740991,'Превышена точность количества')
-        p['cost']+=cost;p['q']+=q
-        credit=-cost;label='Покупка'
-    else:
-        check(side=='close' and p and q<=p['q'],'Недостаточно в портфеле')
-        cost=p['cost']*q//p['q']
-        credit=q*px//div
-        check(credit>0,'Сумма меньше 1 ₽')
-        a['realized']+=credit-cost
-        p['cost']-=cost;p['q']-=q
-        if not p['q']:del a['positions'][code]
-        label='Продажа'
-    bank.log(db,c,u,now,'stocks',abs(credit),credit,f'Биржа · {label} {code} × {q/unit(code):g}')
-    a['history']=[dict(code=code,q=q,px=px,label=label,t=now,amount=credit)]+a['history'][:99]
-    if side=='close':
-        a['orders']=[o for o in a['orders'] if o['code']!=code or o['kind']=='limit' or o['q']<=p['q']]
-
-def save(db,c,u,a):
-    a['rev']+=1
-    db.execute('INSERT OR REPLACE INTO stock_real VALUES(?,?,?)',(c,u,json.dumps(a)))
-
-def sweep(connect):
-    with closing(connect()) as db,db:
-        ids=db.execute("SELECT c,u FROM stock_real WHERE body LIKE '%\"orders\": [{%'").fetchall()
-        if not ids:return
-        db.execute('BEGIN IMMEDIATE')
-        now=int(time.time())
-        for c,u in ids:
-            row=db.execute('SELECT body FROM stock_real WHERE c=? AND u=?',(c,u)).fetchone()
-            if not row:continue
-            a=json.loads(row[0])
-            for o in a.get('orders',[])[:]:
-                if o not in a['orders']:continue
-                k=o['code'];v=cache.get(k)
-                if not available(v,now) or BOOK[k][0]=='Фьючерсы':continue
-                px=v['px']
-                if not (px>=o['target'] if o['kind']=='take' else px<=o['target']):continue
-                a['orders'].remove(o)
-                try:execute(db,c,u,a,k,o['q'],'buy' if o['kind']=='limit' else 'close',px,now)
-                except ValueError as err:
-                    a['history']=[dict(code=k,q=o['q'],px=px,label='Отмена · '+str(err),t=now,amount=0)]+a['history'][:99]
-                save(db,c,u,a)
-
-async def worker(connect):
+async def order_worker(connect):
     while True:
-        try:await asyncio.to_thread(sweep,connect)
-        except Exception as e:print('StockOrders',type(e).__name__,flush=True)
+        try:
+            await asyncio.to_thread(sweep, connect)
+        except Exception as e:
+            print('InvestOrders', type(e).__name__, e, flush=True)
         await asyncio.sleep(2)
 
-def account(db,c,u,n,b,now):
-    bank.ensure(db,c,u,n)
-    bank.daily(db,c,u,now)
-    row=db.execute('SELECT body FROM stock_real WHERE c=? AND u=?',(c,u)).fetchone()
-    a=json.loads(row[0]) if row else dict(positions={},rev=0,history=[],realized=0)
-    a.setdefault('orders',[])
-    quotes=snapshot(now)
-    for k,p in a['positions'].items():
-        if k not in quotes:
-            quotes[k]=dict(name=BOOK[k][1],cat=BOOK[k][0],unit=unit(k),tradable=False,series=[],px=None,source='Нет свежей цены',stamp=0,contract=p['contract'])
-    op=b.get('op','view')
-    if op!='view':
-        check(b.get('rev')==a['rev'],'Портфель изменился. Обнови данные')
-        if op=='cancel':
-            a['orders']=[o for o in a['orders'] if o['id']!=b.get('id')]
-        else:
-            code=b.get('code');q=b.get('q')
-            check(type(code)==str and code in quotes and type(q)==int and 0<q<=9007199254740991,'Проверь количество')
-            v=quotes[code];px=v['px']
-            check(v['cat']!='Фьючерсы' and px,'Только наблюдение')
-            if op in ('limit','stop','take'):
-                target=b.get('target')
-                check(type(target)==int and 0<target<10**11 and (target>px if op=='take' else target<px),'Проверь цену срабатывания')
-                check(len(a['orders'])<30,'Уже 30 заявок')
-                if op!='limit':check(q<=a['positions'].get(code,{}).get('q',0),'Недостаточно в портфеле')
-                else:check(q*target<=100*unit(code)*bank.first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,u),'Недостаточно средств')
-                a['orders'].append(dict(id=a['rev']+1,code=code,q=q,target=target,kind=op))
-            else:
-                check(v['tradable'],'Нет свежей цены')
-                check(b.get('px')==px and b.get('contract')==v['contract'],'Цена изменилась. Подтверди заново')
-                execute(db,c,u,a,code,q,op,px,now)
-        save(db,c,u,a)
-    ranking=[]
-    for name,raw in db.execute('SELECT n,body FROM stock_real JOIN b11_user USING(c,u) WHERE c=?',(c,)):
-        state=json.loads(raw)
-        gain=worth(state,quotes)[1]
-        if gain is not None and state['history']:ranking.append(dict(name=name,gain=gain))
-    cash=bank.first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,u)
-    savings=bank.first(db,'SELECT amount FROM vault_save WHERE c=? AND u=?',c,u)
-    peer=bank.first(db,"SELECT coalesce(sum(CASE WHEN lender=? THEN owed ELSE -owed END),0) FROM peer12 WHERE c=? AND status='live' AND (lender=? OR borrower=?)",u,c,u,u)
-    debt=(bank.loan(db,c,u,now) or {}).get('owed',0)
-    return dict(a,cash=cash,quotes=quotes,now=now,ranking=sorted(ranking,key=lambda r:-r['gain']),savings=savings,peer=peer,debt=debt)
 
-def install(app,connect,auth):
+# ---------------------------------------------------------------- account
+
+def migrate(db, c, u, t):
+    """Positions of the first exchange, bought straight from the wallet, move to the broker account."""
+    row = db.execute('SELECT body FROM stock_real WHERE c=? AND u=?', (c, u)).fetchone()
+    if not row:
+        return
+    old = json.loads(row[0])
+    usd = {k for k, p in old.get('positions', {}).items() if k in CRYPTO or k in US}
+    check(not usd or fx, 'Загружаем курс ЦБ. Откройте Биржу через минуту')
+    paid = 0
+    for k, p in old.get('positions', {}).items():
+        if not p.get('q') or not p.get('cost'):
+            continue
+        cost = p['cost'] * 100
+        if k in usd:
+            cost = int(Decimal(cost) / fx[0])
+        db.execute('INSERT OR REPLACE INTO inv_pos VALUES(?,?,?,?,?,?)', (c, u, k, int(p['q']), cost, t))
+        paid += p['cost'] * 100
+        tx(db, c, u, t, 'move', k, int(p['q']), 0, 0, 0, 'USD' if k in usd else 'RUB', 'Перенос с прежней Биржи')
+    db.execute('UPDATE inv_acct SET deposited=deposited+? WHERE c=? AND u=?', (paid, c, u))
+    db.execute('DELETE FROM stock_real WHERE c=? AND u=?', (c, u))
+
+
+def transfer(db, c, u, a, b, t):
+    n = b.get('amount')
+    check(type(n) == int and 0 < n <= 10**10, 'Проверь сумму')
+    if b['op'] == 'deposit':
+        try:
+            bank.log(db, c, u, t, 'invest', n, -n, 'Биржа · пополнение счёта')
+        except ValueError:
+            check(False, 'В кошельке недостаточно ₽')
+        db.execute('UPDATE inv_acct SET rub=rub+?,deposited=deposited+? WHERE c=? AND u=?', (n * 100, n * 100, c, u))
+        tx(db, c, u, t, 'deposit', '', 0, 0, n * 100, 0, 'RUB', 'Пополнение из кошелька')
+        return 'Счёт пополнен на ' + str(n) + ' ₽'
+    check(n * 100 <= a['rub'] - a['rub_hold'], 'На счёте недостаточно свободных рублей')
+    base = min(n * 100, max(0, a['tax_base']))
+    tax = -(-base * NDFL // 100 // 100) * 100 if NDFL else 0
+    db.execute('UPDATE inv_acct SET rub=rub-?,deposited=deposited-?,tax_base=tax_base-? WHERE c=? AND u=?', (n * 100, n * 100, base, c, u))
+    bank.log(db, c, u, t, 'invest', n - tax // 100, n - tax // 100, 'Биржа · вывод на кошелёк' + (f' · НДФЛ {tax // 100} ₽' if tax else ''))
+    if tax:
+        to_pool(db, c, u, t, tax, 'Биржа · НДФЛ ' + str(NDFL) + '%')
+    tx(db, c, u, t, 'withdraw', '', 0, 0, -n * 100, tax, 'RUB', 'Вывод в кошелёк' + (f' · НДФЛ {NDFL}% с прибыли' if tax else ''))
+    return 'Выведено ' + str(n - tax // 100) + ' ₽' + (f', НДФЛ {tax // 100} ₽' if tax else '')
+
+
+def convert(db, c, u, a, b, t):
+    """Buy or sell dollars at the CBR rate with a 0.5% spread."""
+    check(fx and time.time() - fx[2] < 3 * 86400, 'Нет свежего курса ЦБ')
+    cents = b.get('usd')
+    check(type(cents) == int and 0 < cents <= 10**12, 'Проверь сумму')
+    rate = fx[0]
+    mid = Decimal(cents) * rate
+    spread = int(mid * FX_BP / 10000) + 1
+    if b.get('side') == 'buy':
+        cost = int(mid) + spread
+        check(cost <= a['rub'] - a['rub_hold'], 'Недостаточно рублей на счёте')
+        db.execute('UPDATE inv_acct SET rub=rub-?,usd=usd+? WHERE c=? AND u=?', (cost, cents, c, u))
+        tx(db, c, u, t, 'fx', 'USD', cents, to_px(rate), -cost, spread, 'RUB', 'Покупка долларов по курсу ЦБ ' + str(round(rate, 4)))
+    else:
+        check(cents <= a['usd'] - a['usd_hold'], 'Недостаточно долларов на счёте')
+        got = max(0, int(mid) - spread)
+        db.execute('UPDATE inv_acct SET rub=rub+?,usd=usd-? WHERE c=? AND u=?', (got, cents, c, u))
+        tx(db, c, u, t, 'fx', 'USD', -cents, to_px(rate), got, spread, 'RUB', 'Продажа долларов по курсу ЦБ ' + str(round(rate, 4)))
+    to_pool(db, c, u, t, spread, 'Биржа · конвертация')
+    return 'Обмен выполнен'
+
+
+def quote_view(code):
+    i, q = INST[code], Q.get(code) or {}
+    return [i['name'], i['cat'], i['cur'], i['lot'], q.get('px'), q.get('prev'), q.get('t', 0), q.get('nkd') or 0,
+            int((q.get('turnover') or 0)), i.get('kind')]
+
+
+def catalog():
+    return {k: quote_view(k) for k in list(INST) if k in Q}
+
+
+def bond_info(code):
+    i, q = INST.get(code) or {}, Q.get(code) or {}
+    if i.get('kind') != 'bond':
+        return None
+    return dict(face=i.get('face'), coupon=i.get('coupon'), next=i.get('next_coupon'), mat=i.get('mat'), percent=i.get('percent'), pct=q.get('pct'))
+
+
+def account(db, c, u, n, b, t):
+    bank.ensure(db, c, u, n)
+    bank.daily(db, c, u, t)
+    acct(db, c, u)
+    migrate(db, c, u, t)
+    a = acct(db, c, u)
+    op = b.get('op', 'view')
+    note = ''
+    if op not in ('view', 'catalog'):
+        check(b.get('rev') == a['rev'], 'Счёт изменился. Обновите данные')
+        if op in ('deposit', 'withdraw'):
+            note = transfer(db, c, u, a, b, t)
+        elif op == 'fx':
+            note = convert(db, c, u, a, b, t)
+        elif op == 'order':
+            place(db, c, u, a, b, t)
+            note = 'Заявка принята · исполнится по следующей цене сделки на бирже'
+        elif op == 'cancel':
+            o = order_rows(db, "id=? AND c=? AND u=? AND status='open'", (b.get('id'), c, u))
+            check(o, 'Заявка уже исполнена или отменена')
+            close(db, o[0], 'cancel', 'Отменена вами')
+            note = 'Заявка отменена'
+        else:
+            check(False, 'Неизвестное действие')
+        db.execute('UPDATE inv_acct SET rev=rev+1 WHERE c=? AND u=?', (c, u))
+        a = acct(db, c, u)
+    pos = positions(db, c, u)
+    total = value(db, c, u)
+    today = datetime.fromtimestamp(t, MSK).date().isoformat()
+    db.execute('INSERT OR REPLACE INTO inv_snap VALUES(?,?,?,?)', (c, u, today, total))
+    snaps = db.execute('SELECT d,value FROM inv_snap WHERE c=? AND u=? ORDER BY d DESC LIMIT 366', (c, u)).fetchall()[::-1]
+    before = [v for d, v in snaps if d < today]
+    ranking = []
+    for uid, name in db.execute('SELECT a.u,p.n FROM inv_acct a JOIN b11_user p ON p.c=a.c AND p.u=a.u WHERE a.c=?', (c,)).fetchall():
+        dep = bank.first(db, 'SELECT deposited FROM inv_acct WHERE c=? AND u=?', c, uid)
+        if not dep:
+            continue
+        gain = value(db, c, uid) - dep
+        ranking.append(dict(name=name, gain=gain, pct=round(gain * 100 / dep, 1) if dep > 0 else 0))
+    popular = dict(db.execute('SELECT code,count(*) FROM inv_pos WHERE c=? GROUP BY code ORDER BY 2 DESC LIMIT 20', (c,)).fetchall())
+    for k in pos:
+        if k not in INST:
+            INST[k] = dict(code=k, name=k, cat='us' if k in US else 'crypto' if k in CRYPTO else 'ru', cur='USD' if k in US or k in CRYPTO else 'RUB', lot=1,
+                           kind='crypto' if k in CRYPTO else 'share', board='')
+    orders = order_rows(db, "c=? AND u=? AND status='open'", (c, u))[::-1] + \
+        order_rows(db, "c=? AND u=? AND status<>'open' AND id IN (SELECT id FROM inv_order WHERE c=? AND u=? AND status<>'open' ORDER BY id DESC LIMIT 40)", (c, u, c, u))[::-1]
+    history = [dict(zip(('id', 't', 'kind', 'code', 'q', 'px', 'amount', 'fee', 'cur', 'label'), r)) for r in db.execute(
+        'SELECT id,t,kind,code,q,px,amount,fee,cur,label FROM inv_tx WHERE c=? AND u=? ORDER BY id DESC LIMIT 100', (c, u))]
+    club = bank.state(db, c, u, t)
+    loan = (bank.loan(db, c, u, t) or {}).get('owed', 0)
+    peers = club['peers']['deals']
+    owe = sum(min(x['n'], x['owed']) for x in peers if x['status'] == 'live' and not x['out'])
+    lent = sum(min(x['n'], x['owed']) for x in peers if x['status'] == 'live' and x['out'])
+    out = dict(a, positions=pos, value=total, prev=before[-1] if before else None, snaps=snaps, orders=orders, history=history,
+               ranking=sorted(ranking, key=lambda r: -r['gain']), popular=popular, note=note, now=t,
+               fx=[str(fx[0]), fx[1]] if fx else None, fee_bp=FEE_BP, fx_bp=FX_BP, ndfl=NDFL,
+               wallet=club['safe'], capital=dict(wallet=club['safe'], savings=club['vault']['savings'], invest=total // 100,
+                                                ingame=club['ingame']['total'] - club['ingame'].get('invest', 0), lent=lent, debt=loan + owe),
+               bonds={k: bond_info(k) for k in pos if bond_info(k)})
+    if op == 'catalog' or b.get('full'):
+        out['catalog'] = catalog()
+    else:
+        out['catalog'] = {k: quote_view(k) for k in set(pos) | {o['code'] for o in orders} | set(popular) if k in INST}
+    return out
+
+
+# ---------------------------------------------------------------- charts
+
+chart_cache = {}
+RANGES = {'1d': (1, 10, '1d', '5m', 5), '1w': (7, 60, '5d', '30m', 60), '1m': (31, 24, '1mo', '1d', 1440),
+          '1y': (366, 24, '1y', '1d', 1440), '5y': (1830, 7, '5y', '1wk', 10080)}
+
+
+async def chart(session, code, rng):
+    key = (code, rng)
+    hit = chart_cache.get(key)
+    if hit and time.time() - hit[0] < 120:
+        return hit[1]
+    i = INST[code]
+    days, moex_iv, y_range, y_iv, k_iv = RANGES[rng]
+    bars = []
+    if i['board'] in MOEX_BOARDS:
+        engine, market = MOEX_BOARDS[i['board']]
+        start = (datetime.now(MSK) - timedelta(days=days)).date().isoformat()
+        data = await moex_get(session, f'engines/{engine}/markets/{market}/securities/{code}/candles.json', interval=moex_iv, start=0, **{'from': start})
+        face = Decimal(str(i.get('face') or 100)) / 100 if i['kind'] == 'bond' else 1
+        for r in rows(data, 'candles'):
+            t = int(datetime.fromisoformat(r['begin']).replace(tzinfo=MSK).timestamp())
+            bars.append([t] + [float(Decimal(str(r[x])) * face) for x in ('open', 'high', 'low', 'close')])
+    elif i['board'] == 'US':
+        async with session.get('https://query1.finance.yahoo.com/v8/finance/chart/' + code, params=dict(range=y_range, interval=y_iv)) as r:
+            res = (await r.json(content_type=None))['chart']['result'][0]
+        qv = res['indicators']['quote'][0]
+        for n, t in enumerate(res.get('timestamp') or []):
+            o, h, l, cl = (qv[x][n] for x in ('open', 'high', 'low', 'close'))
+            if None not in (o, h, l, cl):
+                bars.append([t, o, h, l, cl])
+    else:
+        pair = next((k for k, v in kraken_pairs.items() if v == code), None)
+        check(pair, 'График недоступен')
+        async with session.get('https://api.kraken.com/0/public/OHLC', params=dict(pair=pair, interval=k_iv, since=int(time.time()) - days * 86400)) as r:
+            d = await r.json()
+        for k, items in (d.get('result') or {}).items():
+            if k != 'last':
+                bars = [[int(t), float(o), float(h), float(l), float(cl)] for t, o, h, l, cl, *_ in items]
+    chart_cache[key] = (time.time(), bars)
+    return bars
+
+
+# ---------------------------------------------------------------- web
+
+def install(app, connect, auth):
     def run(b):
-        key,u,name,_=auth(b['auth'])
-        with closing(connect()) as db,db:
+        key, u, name, _ = auth(b['auth'])
+        with closing(connect()) as db, db:
             db.execute('BEGIN IMMEDIATE')
-            room=db.execute('SELECT chat FROM rooms WHERE key=?',(key,)).fetchone()
-            check(room,'Открой /stocks из группы')
-            return account(db,room[0],u,name,b,int(time.time()))
+            room = db.execute('SELECT chat FROM rooms WHERE key=?', (key,)).fetchone()
+            check(room, 'Откройте /stocks из группы')
+            return account(db, room[0], u, name, b, now_ts())
+    session_box = {}
+
     async def api(request):
         try:
-            b=await request.json()
-            check(type(b)==dict and type(b.get('auth'))==str,'Открой /stocks из группы')
-            if b.get('op')=='chart':
+            b = await request.json()
+            check(type(b) == dict and type(b.get('auth')) == str, 'Откройте /stocks из группы')
+            if b.get('op') == 'chart':
                 auth(b['auth'])
-                k=b['code']
-                check(k in BOOK,'Проверь инструмент')
-                result=dict(bars=sorted(bars.get(k,{}).items()))
-            else:result=await asyncio.to_thread(run,b)
-            return web.json_response(result,headers={'Cache-Control':'no-store'})
-        except (ValueError,TypeError,KeyError) as e:
-            return web.json_response(dict(error=str(e) if isinstance(e,ValueError) else 'Открой биржу заново'),status=400)
+                check(b.get('code') in INST and b.get('range') in RANGES, 'Проверьте инструмент')
+                if 'session' not in session_box:
+                    session_box['session'] = aiohttp.ClientSession(trust_env=True, timeout=aiohttp.ClientTimeout(total=12), headers={'User-Agent': 'Mozilla/5.0 (P28 paper exchange)'})
+                result = dict(bars=await chart(session_box['session'], b['code'], b['range']))
+            else:
+                result = await asyncio.to_thread(run, b)
+            return web.json_response(result, headers={'Cache-Control': 'no-store'}, dumps=lambda x: json.dumps(x, ensure_ascii=False, default=str))
+        except (ValueError, TypeError, KeyError) as e:
+            return web.json_response(dict(error=str(e) if isinstance(e, ValueError) else 'Откройте Биржу заново'), status=400)
+        except aiohttp.ClientError:
+            return web.json_response(dict(error='Источник данных не ответил'), status=502)
+
     async def feed(app):
-        tasks=[asyncio.create_task(job) for job in (refresh(),crypto(),history(),worker(connect))]
+        tasks = [asyncio.create_task(job) for job in (feeds(connect), order_worker(connect), events_worker(connect))]
         yield
-        for task in tasks:task.cancel()
-        await asyncio.gather(*tasks,return_exceptions=True)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        if 'session' in session_box:
+            await session_box['session'].close()
+
     async def stream(request):
-        ws=web.WebSocketResponse(heartbeat=25)
+        ws = web.WebSocketResponse(heartbeat=25)
         await ws.prepare(request)
         try:
-            raw=await ws.receive_json(timeout=8)
+            raw = await ws.receive_json(timeout=8)
             auth(raw['auth'])
-            last={}
+            last = {}
+            watch = set()
             while not ws.closed:
-                updates={}
-                for k,v in snapshot(time.time()).items():
-                    mark=(v['stamp'],v['px'],v['tradable'])
-                    if last.get(k)!=mark:
-                        updates[k]=v
-                        last[k]=mark
-                if updates:await ws.send_json(dict(quotes=updates,bars={k:max(bars[k].items()) for k in updates if bars.get(k)}))
+                updates = {}
+                for k in list(INST):
+                    q = Q.get(k)
+                    if not q:
+                        continue
+                    mark_ = (q.get('px'), q.get('t'))
+                    if last.get(k) != mark_:
+                        if k in last and (not watch or k in watch):
+                            updates[k] = quote_view(k)
+                        last[k] = mark_
+                if updates:
+                    await ws.send_json(dict(quotes=updates))
                 try:
-                    msg=await ws.receive(timeout=1)
-                    if msg.type!=aiohttp.WSMsgType.TEXT:break
-                except asyncio.TimeoutError:pass
-        except (ValueError,TypeError,KeyError,ConnectionError,asyncio.TimeoutError):pass
-        finally:await ws.close()
+                    msg = await ws.receive(timeout=2)
+                    if msg.type != aiohttp.WSMsgType.TEXT:
+                        break
+                    data = json.loads(msg.data)
+                    if isinstance(data.get('watch'), list):
+                        watch = set(map(str, data['watch'][:300]))
+                except asyncio.TimeoutError:
+                    pass
+        except (ValueError, TypeError, KeyError, ConnectionError, asyncio.TimeoutError):
+            pass
+        finally:
+            await ws.close()
         return ws
-    app.router.add_get('/stock-stream',stream)
+
+    app.router.add_get('/stock-stream', stream)
     app.cleanup_ctx.append(feed)
-    app.router.add_post('/stocks-api',api)
+    app.router.add_post('/stocks-api', api)

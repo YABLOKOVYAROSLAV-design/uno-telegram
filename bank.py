@@ -116,6 +116,9 @@ def settle(db,t):
             WHERE c=? AND w=? AND win=1 AND rivals<>'') GROUP BY u HAVING count(distinct d)>=3 ORDER BY score DESC""",(c,prev)).fetchall()
             for u,score in best:
                 if score==best[0][1]:award(db,c,u,'mvp'+str(prev),t,15000,'Игрок недели · '+day(prev))
+def portfolio(db,c,u):
+    """Whole rubles on the exchange account. stocks.py replaces this at import."""
+    return 0
 def rake(paid,fee):
     """Club commission on a table payout: RAKE% of what the player takes, never more than the profit."""
     return max(0,min(paid-fee,paid*RAKE//100))
@@ -125,7 +128,7 @@ def fund_total(db,c):
     return first(db,'SELECT coalesce(sum(n),0) FROM b11_fund WHERE c=?',c)
 def taxable(db,c,u):
     """Wallet plus deposit minus the bank loan principal: borrowed money is not taxed."""
-    return first(db,"""SELECT p.safe+coalesce(v.amount,0)-coalesce(l.principal,0) FROM b11_user p
+    return portfolio(db,c,u)+first(db,"""SELECT p.safe+coalesce(v.amount,0)-coalesce(l.principal,0) FROM b11_user p
         LEFT JOIN vault_save v ON v.c=p.c AND v.u=p.u LEFT JOIN vault_loan l ON l.c=p.c AND l.u=p.u AND l.active=1
         WHERE p.c=? AND p.u=?""",c,u)
 def wealth_tax(capital):
@@ -173,7 +176,7 @@ def wealth(db,c):
     rows=[dict(id=u,n=n,value=value+ingame(db,c,u)['total']) for u,n,value in db.execute(sql,(c,c,c))]
     return sorted(rows,key=lambda x:(-x['value'],x['id']))
 def ingame(db,c,u):
-    """Wallet rubles that are on a table, a football coupon or a forecast right now."""
+    """Rubles on a table, a football coupon, a forecast or the exchange account right now."""
     sport=first(db,"""SELECT coalesce(sum(f.own-f.returned),0) FROM fund12 f JOIN sp_slip b ON b.id=f.id
         WHERE b.c=? AND b.u=? AND b.pay IS NULL AND f.legacy=0""",c,u)
     try:forecasts=first(db,"SELECT coalesce(sum(stake),0) FROM pm_bet WHERE c=? AND u=? AND pay IS NULL",c,u)
@@ -185,7 +188,8 @@ def ingame(db,c,u):
         s=json.loads(raw)
         if s.get('phase')=='game' and u in s.get('ps',[]):
             tables+=s.get('_fees11',{}).get(u,s.get('stake',0)*s.get('series10',1))
-    return dict(sport=sport,forecasts=forecasts,tables=tables,total=sport+forecasts+tables)
+    invest=portfolio(db,c,u)
+    return dict(sport=sport,forecasts=forecasts,tables=tables,invest=invest,total=sport+forecasts+tables+invest)
 def journal(db,c,u,before=0):
     return [dict(id=i,t=t,kind=k,n=n,delta=z,label=l) for i,t,k,n,z,l in db.execute('SELECT id,t,kind,n,delta,label FROM b11_tx WHERE c=? AND u=? AND id<? ORDER BY id DESC LIMIT 40',(c,u,before or 2**62))]
 def state(db,c,u,t):
