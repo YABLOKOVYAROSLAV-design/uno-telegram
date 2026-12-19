@@ -25,12 +25,18 @@ from game import TITLES, act, deal, lobby, require, today, paired, balance, pend
 TOKEN = os.environ.get("BOT_TOKEN", "")
 DB = os.environ.get("DB_PATH", "uno.sqlite")
 DEPTH = Path(__file__).with_name("depth.html").read_bytes()
+P30_CSS = Path(__file__).with_name("design-system.css").read_bytes()
+P30_UI = Path(__file__).with_name("ui.js").read_bytes()
 
 
-def game_page(filename):
+def game_page(filename, *, depth=True):
     page = Path(__file__).with_name(filename).read_bytes()
+    marker = b'<html lang="ru" data-p30-page="' + filename.removesuffix(".html").encode() + b'">'
+    page = page.replace(b'<html lang="ru">', marker, 1)
     end = b"</body>" if b"</body>" in page else b"</html>"
-    return page.replace(end, DEPTH + end, 1)
+    design = b'<style id="p30-design-system">' + P30_CSS + b"</style>"
+    ui = b'<script id="p30-ui">' + P30_UI + b"</script>"
+    return page.replace(end, (DEPTH if depth else b"") + design + ui + end, 1)
 
 
 HTML = game_page("index.html")
@@ -148,7 +154,7 @@ def backup():
     if DB==":memory:":return
     dest=Path(DB).resolve().parent/"p28-backups";dest.mkdir(exist_ok=True)
     file=dest/(today()+".sqlite")
-    if file.exists():return
+    if file.exists() and time.time()-file.stat().st_mtime<1800:return
     tmp=dest/"next.tmp"
     with closing(connect()) as source,closing(sqlite3.connect(tmp)) as copy:
         source.backup(copy,pages=128)
@@ -244,7 +250,11 @@ def setup():
 
 
 def auth(raw):
-    pairs = dict(parse_qsl(raw, strict_parsing=True))
+    require(bool(TOKEN), "Авторизация недоступна")
+    require(isinstance(raw, str) and len(raw)<=16384, "Некорректная авторизация")
+    fields = parse_qsl(raw, strict_parsing=True, max_num_fields=64)
+    pairs = dict(fields)
+    require(len(fields)==len(pairs), "Некорректная авторизация")
     signature = pairs.pop("hash", "")
     secret = hmac.digest(b"WebAppData", TOKEN.encode(), "sha256")
     body = "\n".join(f"{k}={v}" for k, v in sorted(pairs.items()))
@@ -772,6 +782,12 @@ def transition(s,p,name,a,db,chat):
         s["turnSince"]=time.time()
         s["reminded"]=False
 
+def public_uno_state(s,p):
+    view = {k:v for k,v in s.items() if k not in ("analytics","caughtCount","transfers","metrics","nominees","chainFrames","hands","deck","pile","forced","pending","expelled","expelled_names","viewers","waiting")}
+    view["events"]=[{k:v for k,v in e.items() if k not in ("drawn","slot") or e.get("p")==p} for e in s.get("events",[])]
+    return view
+
+
 def api(a):
     key, p, name, photo = auth(a["auth"])
     if a["op"]=="view" and a.get("wait") and isinstance(a.get("known"),int) and a.get("day")==today():
@@ -834,8 +850,7 @@ def api(a):
                 queue_result(db,chat,key,s)
             s["rev"] = rev + 1
             db.execute("UPDATE rooms SET state=? WHERE key=?", (json.dumps(s),key))
-        view = {k:v for k,v in s.items() if k not in ("analytics","caughtCount","transfers","metrics","nominees","chainFrames","hands","deck","pile","forced","pending","expelled","expelled_names","viewers","waiting")}
-        view["events"]=[{k:v for k,v in e.items() if k not in ("drawn","slot") or e["p"]==p} for e in s.get("events",[])]
+        view = public_uno_state(s,p)
         if s["phase"]=="done":
             view["records"]=dict(db.execute("SELECT uid,n FROM bigplays WHERE chat=?",(chat,)))
             highlight=db.execute("SELECT play FROM highlights WHERE chat=? AND day=?",(chat,s.get("day",today()))).fetchone()
@@ -988,7 +1003,7 @@ SPORT=game_page("sport.html")
 STOCKS=game_page("stocks.html")
 MARKETS=game_page("markets.html")
 BUSINESS=game_page("business.html")
-PANEL=Path(__file__).with_name("admin.html").read_bytes()
+PANEL=game_page("admin.html", depth=False)
 async def portal(request):
     if request.path=="/admin" or (request.path=="/" and request.query.get("tgWebAppStartParam","").endswith("_p28_admin")):
         return send_page(request,PANEL)
@@ -1620,3 +1635,4 @@ if __name__=="__main__":
     threading.Thread(target=business.worker,args=(connect,),daemon=True).start()
     threading.Thread(target=poll,daemon=True).start()
     web.run_app(app(),host="0.0.0.0",port=int(os.environ.get("PORT","8080")),access_log=None)
+
