@@ -33,6 +33,11 @@ def log_schema(db):
     db.execute('CREATE INDEX IF NOT EXISTS admin_log_c ON admin_log(c,id)')
 
 
+def to_fund(db, chat, u, t, n, label):
+    """Money an admin takes from a player goes to the club fund; undoing the take returns it (n < 0)."""
+    db.execute('INSERT INTO b11_fund(c,u,t,kind,n,label) VALUES(?,?,?,?,?,?)', (chat, u, t, 'admin', n, label))
+
+
 def record(db, c, actor, action, detail='', target=None, target_n=None, amount=None, tx=None):
     """Admin action log, shown in the admin panel. tx is the wallet entry a give/take created, for undo."""
     log_schema(db)
@@ -188,6 +193,8 @@ def handle(db, chat, actor, sub, args, target, nonce=None):
         delta = n if sub == 'give' else -n
         bank.ensure(db, chat, u, name)
         bank.log(db, chat, u, int(time.time()), 'award', delta, delta, 'Админ · ' + reason, nonce)
+        if delta < 0:
+            to_fund(db, chat, u, int(time.time()), n, 'Списание админом · ' + reason)
         tx = db.execute('SELECT max(id) FROM b11_tx WHERE c=? AND u=?', (chat, u)).fetchone()[0]
         record(db, chat, actor, sub, reason, u, name, delta, tx)
         safe = bank.first(db, 'SELECT safe FROM b11_user WHERE c=? AND u=?', chat, u)
