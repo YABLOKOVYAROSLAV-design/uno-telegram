@@ -1,64 +1,190 @@
-import sport,club
-import sqlite3,unittest,stocks,bank,time
-class Exchange(unittest.TestCase):
+"""P28 Invest broker account. Run with python -m unittest test_stocks."""
+from contextlib import closing
+from decimal import Decimal
+from pathlib import Path
+from unittest import TestCase
+import json
+import sqlite3
+import tempfile
+import time
+
+import bank
+import club
+import sport
+import stocks
+
+P = stocks.to_px
+
+
+class Broker(TestCase):
     def setUp(self):
-        self.db=sqlite3.connect(':memory:')
-        self.addCleanup(self.db.close)
-        club.schema(self.db);sport.schema(self.db);bank.schema(self.db);stocks.schema(self.db)
-        self.t=int(time.time())
-        stocks.cache.clear()
-        self.addCleanup(stocks.cache.clear)
-        stocks.publish('SBER',10,self.t,'test')
-        self.trade()
-        self.db.execute('UPDATE b11_user SET safe=2000000')
-    def trade(self,op='view',q=1,rev=0,px=1000):
-        return stocks.account(self.db,1,'1','A',dict(op=op,code='SBER',q=q,rev=rev,px=px,contract=''),self.t)
-    def test_orders(self):
-        self.assertEqual(self.trade('buy',200000)['cash'],0)
-        self.assertRaises(ValueError,self.trade,'buy',1,1)
-        self.assertRaises(ValueError,self.trade,'close',1,0)
-        stocks.publish('SBER',12,self.t,'test')
-        self.assertRaises(ValueError,self.trade,'close',1,1)
-        self.assertEqual(self.trade('close',200000,1,1200)['cash'],2400000)
-        self.assertEqual(self.trade()['realized'],400000)
-    def test_stale(self):
-        self.t+=1900
-        self.assertRaises(ValueError,self.trade,'buy')
-        self.assertEqual(self.trade()['cash'],2000000)
-    def test_rounding(self):
-        stocks.publish('SBER',10.23,self.t,'test')
-        self.assertEqual(self.trade('buy',2,0,1023)['cash'],1999979)
-        self.assertEqual(self.trade('close',2,1,1023)['cash'],1999999)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / 'x.sqlite'
+        self.connect = lambda: sqlite3.connect(self.path)
+        with closing(self.connect()) as db, db:
+            club.schema(db); sport.schema(db); bank.schema(db); stocks.schema(db)
+            bank.ensure(db, 1, '1', 'A')
+            bank.log(db, 1, '1', 0, 'award', 1_000_000, 1_000_000, 'test')
+        stocks.INST.clear(); stocks.Q.clear()
+        self.addCleanup(stocks.Q.clear); self.addCleanup(stocks.INST.clear)
+        stocks.fx = (Decimal('80'), '19.12.2026', time.time())
+        self.t = int(time.time()) - 600
+        self.share('SBER', 300, lot=10)
+        self.rev = self.act()['rev']
 
-    def test_crypto(self):
-        stocks.publish('BTC',5000000,self.t,'Kraken')
-        b=dict(op='buy',code='BTC',q=20000,px=500000000,contract='',rev=0)
-        a=stocks.account(self.db,1,'1','A',b,self.t)
-        self.assertEqual(a['cash'],1999000)
-        self.assertEqual(a['positions']['BTC']['q'],20000)
-        self.assertRaises(ValueError,stocks.account,self.db,1,'1','A',b,self.t)
-        self.assertFalse(stocks.available(stocks.cache['BTC'],self.t+151))
-        self.assertEqual(stocks.account(self.db,2,'1','A',{},self.t)['ranking'],[])
+    def share(self, code, price, lot=1, t=None, cur='RUB', **kw):
+        stocks.INST[code] = dict(code=code, name=code, cat='ru' if cur == 'RUB' else 'us', cur=cur, lot=lot, kind=kw.pop('kind', 'share'),
+                                 board='TQBR' if cur == 'RUB' else 'US', **kw.pop('info', {}))
+        stocks.publish(code, P(price), t or self.t, P(price), **kw)
 
-    def test_pending(self):
-        import tempfile,os
-        self.db.commit()
-        with tempfile.TemporaryDirectory() as root:
-            connect=lambda:sqlite3.connect(os.path.join(root,'x.sqlite'))
-            db=connect()
-            self.db.backup(db)
-            def order(op='view',rev=0,target=0):
-                with db:
-                    return stocks.account(db,1,'1','A',dict(op=op,code='SBER',q=10,target=target,rev=rev),self.t)
-            order('limit',0,900)
-            stocks.sweep(connect)
-            self.assertEqual(order()['cash'],2000000)
-            stocks.publish('SBER',9,self.t,'test')
-            stocks.sweep(connect);stocks.sweep(connect)
-            self.assertEqual(order()['cash'],1999910)
-            order('stop',2,800);order('take',3,1100)
-            stocks.publish('SBER',12,self.t,'test')
-            stocks.sweep(connect)
-            a=order()
-            self.assertEqual((a['cash'],a['realized'],a['orders']),(2000030,30,[]))
-            db.close()
+    def act(self, op='view', **b):
+        with closing(self.connect()) as db, db:
+            b = dict(b, op=op)
+            if op != 'view':
+                b['rev'] = self.rev
+            a = stocks.account(db, 1, '1', 'A', b, int(time.time()))
+            self.rev = a['rev']
+            return a
+
+    def wallet(self):
+        with closing(self.connect()) as db:
+            return bank.first(db, "SELECT safe FROM b11_user WHERE c=1 AND u='1'")
+
+    def fund(self):
+        with closing(self.connect()) as db:
+            return bank.fund_total(db, 1)
+
+    def test_deposit_and_withdraw(self):
+        w = self.wallet()
+        a = self.act('deposit', amount=100_000)
+        self.assertEqual((a['rub'], self.wallet()), (10_000_000, w - 100_000))
+        a = self.act('withdraw', amount=40_000)
+        self.assertEqual((a['rub'], self.wallet()), (6_000_000, w - 60_000))
+        self.assertRaises(ValueError, self.act, 'withdraw', amount=70_000)
+
+    def test_market_order_waits_for_the_next_trade(self):
+        self.act('deposit', amount=100_000)
+        a = self.act('order', code='SBER', side='buy', kind='market', q=100)
+        self.assertEqual(len([o for o in a['orders'] if o['status'] == 'open']), 1)
+        self.assertGreater(a['rub_hold'], 0)
+        stocks.sweep(self.connect)                                  # no trade after the order yet
+        self.assertEqual(self.act()['positions'], {})
+        stocks.publish('SBER', P(310), int(time.time()) + 1)       # the next printed trade
+        stocks.sweep(self.connect, int(time.time()) + 2)
+        a = self.act()
+        cost = 100 * 31000
+        self.assertEqual(a['positions']['SBER']['q'], 100)
+        self.assertEqual(a['rub'], 10_000_000 - cost - stocks.fee(cost))
+        self.assertEqual(a['rub_hold'], 0)
+        self.assertEqual(a['history'][0]['kind'], 'buy')
+
+    def test_lot_and_cap(self):
+        self.act('deposit', amount=900_000)
+        self.assertRaises(ValueError, self.act, 'order', code='SBER', side='buy', kind='market', q=15)
+        self.assertRaises(ValueError, self.act, 'order', code='SBER', side='buy', kind='market', q=2000)  # 600 000 > cap
+
+    def test_limit_hold_cancel_and_stop(self):
+        self.act('deposit', amount=100_000)
+        a = self.act('order', code='SBER', side='buy', kind='limit', q=100, target=P(290))
+        hold = 100 * 29000; hold += stocks.fee(hold)
+        self.assertEqual(a['rub_hold'], hold)
+        oid = a['orders'][0]['id']
+        a = self.act('cancel', id=oid)
+        self.assertEqual(a['rub_hold'], 0)
+        self.act('order', code='SBER', side='buy', kind='limit', q=100, target=P(290))
+        now = int(time.time())
+        stocks.publish('SBER', P(295), now + 1); stocks.sweep(self.connect, now + 2)
+        self.assertEqual(self.act()['positions'], {})
+        stocks.publish('SBER', P(289), now + 3); stocks.sweep(self.connect, now + 4)
+        a = self.act()
+        self.assertEqual(a['positions']['SBER']['q'], 100)
+        a = self.act('order', code='SBER', side='sell', kind='stop', q=100, target=P(280))
+        self.assertRaises(ValueError, self.act, 'order', code='SBER', side='sell', kind='market', q=10)  # all shares are in the stop
+        stocks.publish('SBER', P(279), now + 10); stocks.sweep(self.connect, now + 11)
+        a = self.act()
+        self.assertEqual(a['positions'], {})
+        self.assertLess(a['realized'], 0)
+        self.assertGreater(self.fund(), 0)
+
+    def test_dollars_and_us_share(self):
+        self.share('AAPL', 200, cur='USD')
+        self.act('deposit', amount=100_000)
+        self.assertRaises(ValueError, self.act, 'order', code='AAPL', side='buy', kind='market', q=1)
+        a = self.act('fx', side='buy', usd=50_000)                 # $500
+        self.assertEqual(a['usd'], 50_000)
+        self.assertEqual(a['rub'], 10_000_000 - 4_000_000 - (4_000_000 * 50 // 10000 + 1))
+        self.act('order', code='AAPL', side='buy', kind='market', q=2)
+        stocks.publish('AAPL', P(201), int(time.time()) + 1); stocks.sweep(self.connect, int(time.time()) + 2)
+        a = self.act()
+        self.assertEqual(a['positions']['AAPL']['q'], 2)
+        self.assertEqual(a['usd'], 50_000 - 40_200 - stocks.fee(40_200))
+
+    def test_portfolio_counts_in_capital_and_tax(self):
+        with closing(self.connect()) as db:
+            before = bank.taxable(db, 1, '1')
+        self.act('deposit', amount=900_000)
+        with closing(self.connect()) as db:
+            self.assertEqual(bank.ingame(db, 1, '1')['invest'], 900_000)
+            self.assertEqual(bank.taxable(db, 1, '1'), before)
+            self.assertEqual(bank.state(db, 1, '1', int(time.time()))['ingame']['invest'], 900_000)
+
+    def test_profit_pays_income_tax_on_withdrawal(self):
+        self.act('deposit', amount=100_000)
+        self.act('order', code='SBER', side='buy', kind='market', q=100)
+        now = int(time.time())
+        stocks.publish('SBER', P(300), now + 1); stocks.sweep(self.connect, now + 2)
+        self.act('order', code='SBER', side='sell', kind='market', q=100)
+        stocks.publish('SBER', P(400), now + 3); stocks.sweep(self.connect, now + 4)
+        a = self.act()
+        profit = a['tax_base']
+        self.assertGreater(profit, 900_000)
+        before, n = self.wallet(), a['rub'] // 100
+        self.act('withdraw', amount=n)
+        tax = -(-min(n * 100, profit) * 13 // 10000)
+        self.assertEqual(self.wallet() - before, n - tax)
+
+    def test_bond_coupon_and_redemption(self):
+        self.share('SU1', 1000, kind='bond', nkd=P(10), info=dict(face=1000))
+        self.act('deposit', amount=100_000)
+        self.act('order', code='SU1', side='buy', kind='market', q=10)
+        now = int(time.time())
+        stocks.publish('SU1', P(1000), now + 1); stocks.sweep(self.connect, now + 2)
+        self.assertEqual(self.act()['positions']['SU1']['q'], 10)
+        with closing(self.connect()) as db, db:
+            db.execute("UPDATE inv_pos SET since=since-5*86400")
+            today = time.strftime('%Y-%m-%d', time.gmtime(now + 3 * 3600))
+            data = {'coupons': {'columns': ['coupondate', 'recorddate', 'value_rub'], 'data': [[today, today, 35.5]]},
+                    'amortizations': {'columns': ['amortdate', 'value_rub'], 'data': [[today, 1000]]}}
+            stocks.bond_events(db, 'SU1', data, now + 10)
+            stocks.bond_events(db, 'SU1', data, now + 20)       # once only
+        a = self.act()
+        self.assertEqual(a['positions'], {})
+        kinds = [h['label'] for h in a['history'][:2]]
+        self.assertTrue(any(k.startswith('Купон') for k in kinds) and any(k.startswith('Погашение') for k in kinds))
+
+    def test_us_split_and_dividend(self):
+        self.share('NVDA', 500, cur='USD')
+        self.act('deposit', amount=100_000)
+        self.act('fx', side='buy', usd=100_000)
+        self.act('order', code='NVDA', side='buy', kind='market', q=1)
+        now = int(time.time())
+        stocks.publish('NVDA', P(500), now + 1); stocks.sweep(self.connect, now + 2)
+        with closing(self.connect()) as db, db:
+            db.execute("UPDATE inv_pos SET since=since-5*86400")
+            stocks.us_events(db, 'NVDA', {'splits': {'1': dict(date=now - 86400, numerator=10, denominator=1)},
+                                          'dividends': {'2': dict(date=now - 3600, amount=0.01)}}, now)
+        a = self.act()
+        self.assertEqual(a['positions']['NVDA']['q'], 10)
+        self.assertTrue(any(h['label'].startswith('Дивиденды') for h in a['history']))
+
+    def test_migration_from_first_exchange(self):
+        with closing(self.connect()) as db, db:
+            db.execute("INSERT INTO stock_real VALUES(1,'2',?)", (json.dumps(dict(positions={'SBER': dict(q=5, cost=1500, contract=''),
+                                                                                             'BTC': dict(q=10**7, cost=4000, contract='')},
+                                                                              rev=3, history=[], realized=0)),))
+            bank.ensure(db, 1, '2', 'B')
+            a = stocks.account(db, 1, '2', 'B', {}, int(time.time()))
+        self.assertEqual(a['positions']['SBER'], dict(q=5, cost=150_000, since=a['positions']['SBER']['since']))
+        self.assertEqual(a['positions']['BTC']['cost'], 5_000)       # 4 000 ₽ at 80 ₽ = $50.00
+        self.assertEqual(a['deposited'], 550_000)

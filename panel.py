@@ -16,7 +16,7 @@ import club
 
 DAY = 86400
 CATS = {'games': 'Столы', 'casino': 'Казино', 'sport': 'Футбол', 'markets': 'Прогнозы',
-        'bonus': 'Бонусы и награды', 'tax': 'Налог на богатство', 'admin': 'Начисления админов', 'bank': 'Вклады и кредиты', 'peers': 'Займы между игроками'}
+        'bonus': 'Бонусы и награды', 'tax': 'Налог на богатство', 'invest': 'Биржа', 'admin': 'Начисления админов', 'bank': 'Вклады и кредиты', 'peers': 'Займы между игроками'}
 PEERS = {'peer_in', 'peerpay', 'lend', 'received'}
 
 
@@ -42,6 +42,8 @@ def category(kind, label):
         return 'sport'
     if kind.startswith('pm_'):
         return 'markets'
+    if kind in ('invest', 'stocks'):
+        return 'invest'
     if kind == 'casino':
         return 'casino'
     if kind in ('award', 'merge', 'reserve'):

@@ -865,12 +865,13 @@ function ledger11(list){
  return list.map(x=>`<div class="line11"><span>${esc(x.label)}<small>№${x.id} · ${new Date(x.t*1000).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})} МСК</small></span><b class="${x.delta>0?'mint':x.delta?'gold':'muted'}">${x.delta?(x.delta>0?'+':'')+cash11(x.delta):'✓'}</b></div>`).join('')||'<p>Здесь появятся все движения кошелька.</p>'
 }
 let hist11='all'
-const histNames11={all:'Все',games:'Игры',sport:'Футбол',markets:'Прогнозы',casino:'Казино',bank:'Банк',awards:'Бонусы'}
+const histNames11={all:'Все',games:'Игры',sport:'Футбол',markets:'Прогнозы',casino:'Казино',invest:'Биржа',bank:'Банк',awards:'Бонусы'}
 function kind11(k){
  if(['table','game'].includes(k))return 'games'
  if(['stake','return','earn','sport'].includes(k))return 'sport'
  if(k.startsWith('pm_'))return 'markets'
  if(k==='casino')return 'casino'
+ if(k==='invest'||k==='stocks')return 'invest'
  if(['award','merge','reserve'].includes(k))return 'awards'
  return 'bank'
 }
@@ -964,7 +965,7 @@ function bankPage11(page='bank',notice=''){
  if(page==='bank'){
  h=banner11(b)+`<div class="actions11">${['transactions','missions','shop','rich'].map(k=>'<button data-a="b11:'+k+'">'+ico11(k)+'<span>'+({rich:'Топ',transactions:'История',missions:'Задания',shop:'Магазин'})[k]+'</span></button>').join('')}</div>
  <div class="box11"><div class="line11"><span>Кошелёк<small>Все игры, казино, прогнозы и магазин</small></span><b class="gold">${cash11(b.safe)}</b></div>
- <div class="line11"><span>В игре<small>${['Столы '+cash11(b.ingame.tables),'Футбол '+cash11(b.ingame.sport),'Прогнозы '+cash11(b.ingame.forecasts)].join(' · ')}</small></span><b>${cash11(b.ingame.total)}</b></div>
+ <div class="line11"><span>В игре<small>${['Столы '+cash11(b.ingame.tables),'Футбол '+cash11(b.ingame.sport),'Прогнозы '+cash11(b.ingame.forecasts),'Биржа '+cash11(b.ingame.invest||0)].join(' · ')}</small></span><b>${cash11(b.ingame.total)}</b></div>
  <div class="line11"><span>Вклад</span><b>${cash11(b.vault.savings)}</b></div>
  <div class="line11"><span>Долг<small>${b.debt?'В срок спишется из кошелька, нехватка — из фрибета':'Кредитов и займов нет'}</small></span><b class="${b.debt?'minus':'muted'}">${b.debt?'−'+cash11(b.debt):'0 ₽'}</b></div>
  <div class="line11"><span>Фрибет недели<small>Только ставки на футбол, обновляется в понедельник</small></span><b class="mint">${cash11(b.freebet)}</b></div>
@@ -1268,7 +1269,7 @@ function home(){
  ${live.length?`<div class="h17"><b>Сейчас играют</b><small>${live.length} ${live.length===1?'стол':'стола'}</small></div>${live.map(row).join('')}`:''}
  <div class="h17" id="tiles9"><b>Столы клуба</b><small>7 игр</small></div>
  <div class="grid">${list.map(k=>`<button data-a="go:${k}" class="tile${k==='mafia'?' wide17':''}" style="--tone:${info[k][2]}">${art17(k)}<span class="cap">${info[k][3]}</span><b>${info[k][0]}</b>${status(k,s.tables[k])}</button>`).join('')}</div>
- <button class="oracle16" style="background:linear-gradient(115deg,#11233a,#09564d)" data-a="go:stocks"><span>↗</span><strong>Биржа</strong><small>Крипто · акции · фонды · фьючерсы</small></button>
+ <button class="oracle16" style="background:linear-gradient(115deg,#11233a,#09564d)" data-a="go:stocks"><span>↗</span><strong>Биржа</strong><small>Акции РФ и США · облигации · фонды · валюта · крипто</small></button>
  <button class="lounge13" data-a="arc:view"><span>♠ ♦</span><strong>P28 Casino</strong><small>Полёт · Кирка · Слоты · Плинко</small><i class="bulbs17">${'<em></em>'.repeat(24)}</i></button>
  <div class="pair17"><button class="ball17" data-a="go:sport"><b>Футбол</b><small>Фрибет недели · ставки</small></button><button class="orb17" data-a="go:markets"><b>Прогнозы</b><small>Polymarket по-русски</small><span>🔮</span></button></div>
  ${s.admin?'<button class="oracle16 admin17" data-a="go:admin"><span>🛠</span><strong>Админка</strong><small>Видна только админам</small></button>':''}
