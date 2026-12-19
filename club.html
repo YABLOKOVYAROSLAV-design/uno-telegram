@@ -874,7 +874,7 @@ let hist11='all'
 const histNames11={all:'Все',games:'Игры',sport:'Футбол',markets:'Прогнозы',casino:'Казино',invest:'Биржа',biz:'Бизнес',bank:'Банк',awards:'Бонусы'}
 function kind11(k){
  if(['table','game'].includes(k))return 'games'
- if(['stake','return','earn','sport'].includes(k))return 'sport'
+ if(['stake','return','earn','sport','sportfee'].includes(k))return 'sport'
  if(k.startsWith('pm_'))return 'markets'
  if(k==='casino')return 'casino'
  if(k==='invest'||k==='stocks')return 'invest'

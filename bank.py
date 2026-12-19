@@ -12,6 +12,9 @@ SEED=100000
 UNITS={'poker':'Фишки','durak':'Козыри','21':'Жетоны'}
 DAILY=1000
 RAKE=2  # percent of what a winner takes from a table, goes to the club fund
+LOAN_FEE=1  # percent of a loan between players, paid by the borrower when the loan starts, to the fund
+PENALTY=5   # percent of a credit or loan collected after its due date, to the fund
+SPORT_FEE=2 # percent of the profit of a winning coupon, on the part staked from the wallet, to the fund
 TAX=[(100000,1),(300000,2)]  # weekly: 1% of capital above 100 000, 2% above 300 000
 LABELS={'uno':'Уно','durak':'Дурак','poker':'Покер','21':'21','nard':'Нарды','city':'Кварталы','mafia':'Мафия'}
 TIERS=[(0,'Silver'),(100000,'Gold'),(500000,'Platinum'),(1000000,'Black'),(5000000,'Imperial'),(10000000,'Legend')]
@@ -390,6 +393,7 @@ def base(db,c,u,w):
     return max(0,SEED-max(0,debt-SEED*((w-prev)//WEEK)))
 
 def collect(db,t):
+    fines=[]  # late fines are charged after every debt due has been paid
     db.execute("UPDATE peer12 SET status='expired' WHERE status='offer' AND expires<=?",(t,))
     for i,c,l,r,z,bill in db.execute("SELECT id,c,lender,borrower,owed,bill FROM peer12 WHERE status='live' AND bill<=?",(t,)).fetchall():
         # Due date: the borrower's wallet pays first, the rest is held back from next week's football freebet.
@@ -398,12 +402,24 @@ def collect(db,t):
             if paid:log(db,c,r,bill,'peerpay',paid,-paid,'Заём №'+str(i)+' · списано из кошелька',w=bill)
             pay_lender(db,c,l,i,z,z,bill)
             if z-paid:log(db,c,r,bill,'peer_offset',z-paid,0,'Заём №'+str(i)+' · удержано из фрибета '+str(z-paid)+' ₽',w=bill)
+            fines.append((c,r,bill,z,'Пени за просрочку займа №'+str(i)))
 
-    for i,c,u,bill,n in db.execute('SELECT id,c,u,bill,charge FROM vault_loan WHERE active=1 AND bill<=?',(t,)).fetchall():
+    for i,c,u,bill,n,p in db.execute('SELECT id,c,u,bill,charge,principal FROM vault_loan WHERE active=1 AND bill<=?',(t,)).fetchall():
         paid=min(n,first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,u))
         if db.execute('UPDATE vault_loan SET active=0,charge=? WHERE id=? AND active=1',(n-paid,i)).rowcount:
             if paid:log(db,c,u,bill,'repay',paid,-paid,'Кредит и проценты · списано из кошелька',w=bill)
+            # The wallet pays the interest first; what is held from the freebet is not real money and stays out of the fund.
+            to_fund(db,c,u,bill,'interest',min(paid,n-p),'Проценты по кредиту')
+            fines.append((c,u,bill,n,'Пени за просрочку кредита'))
             if n-paid:log(db,c,u,bill,'offset',n-paid,0,'Кредит · удержано из фрибета '+day(bill)+' · '+str(n-paid)+' ₽',w=bill)
+    for f in fines:penalty(db,*f)
+
+def penalty(db,c,u,t,debt,label):
+    """A fine for a debt collected after its due date: from the wallet, as far as it goes, to the fund."""
+    n=min(debt*PENALTY//100,first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,u))
+    if n>0:
+        log(db,c,u,t,'penalty',n,-n,label+' · '+str(PENALTY)+' %',w=week(t))
+        to_fund(db,c,u,t,'penalty',n,label)
 
 def periodic(db,t):
     collect(db,t)
@@ -455,11 +471,13 @@ def change(db,c,u,t,op,x,a):
     p=q['principal']
     accrued=q['units']
     if x==q['owed']:
+        interest=x-p
         p=accrued=0
     else:
-        paid=min(accrued//DEN,x)
+        paid=interest=min(accrued//DEN,x)
         accrued-=paid*DEN
         p-=x-paid
+    to_fund(db,c,u,t,'interest',interest,'Проценты по кредиту')
     charge=p+(accrued+p*q['bp']*max(0,q['due']-t)+DEN//2)//DEN
     db.execute('UPDATE vault_loan SET principal=?,carry=?,stamp=?,charge=?,active=? WHERE id=?',
                (p,accrued,t,charge,int(charge>0),q['id']))
@@ -580,6 +598,12 @@ def refund(db,sid,pay,t):
     r=pay if legacy else min(own,pay)
     db.execute('UPDATE fund12 SET returned=? WHERE id=?',(r,sid))
     log(db,c,u,t,'return',r,r,'Расчёт купона №'+str(sid))
+    if not legacy and pay>s and own:
+        # The commission is charged on the profit of the wallet part of the stake only; the freebet part is free.
+        fee=min(r,(pay-s)*own//s*SPORT_FEE//100)
+        if fee:
+            log(db,c,u,t,'sportfee',fee,-fee,'Комиссия '+str(SPORT_FEE)+' % с выигрыша · купон №'+str(sid))
+            to_fund(db,c,u,t,'sportfee',fee,'Комиссия с выигрыша · купон №'+str(sid))
     live,p=contract(db,c,u)
     a=min(r,g)+(max(0,pay-s) if legacy else 0)
     b=min(r-a,k,max(0,p-rights(db,c,u)[1])) if key and set(live.split(",")).intersection(key.split(",")) else 0
@@ -632,5 +656,9 @@ def peer_action(db,c,u,t,op,x,a):
     log(db,c,l,t,'lend',n,-n,'Выдан заём №'+str(i))
     db.execute("UPDATE peer12 SET status='live',due=?,bill=?,gain=? WHERE id=?",(due,bill,g-rights(db,c,l)[0],i))
     log(db,c,r,t,'peer_in',n,n,'Получен заём №'+str(i))
+    fee=n*LOAN_FEE//100
+    if fee:
+        log(db,c,r,t,'loanfee',fee,-fee,'Сбор '+str(LOAN_FEE)+' % за заём №'+str(i))
+        to_fund(db,c,r,t,'loanfee',fee,'Сбор за заём №'+str(i))
     return 0,'Вернуть '+str(z)+' ₽ до '+day(due)
 

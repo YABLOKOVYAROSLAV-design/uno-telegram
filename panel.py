@@ -38,7 +38,7 @@ def category(kind, label):
         return 'admin'
     if kind in ('table', 'game'):
         return 'games'
-    if kind in ('stake', 'return', 'earn', 'sport'):
+    if kind in ('stake', 'return', 'earn', 'sport', 'sportfee'):
         return 'sport'
     if kind.startswith('pm_'):
         return 'markets'

@@ -43,7 +43,7 @@ class Wallet(TestCase):
         args=dict(deal=b['peers']['deals'][0]['id'],weekBill=b['vault']['weekBill'],nonce='accept-once-112')
         self.assertRaises(ValueError,self.request,'3','accept',20000,**args)
         for _ in range(2):
-            self.assertEqual(self.request('2','accept',20000,**args)['safe'],21000)
+            self.assertEqual(self.request('2','accept',20000,**args)['safe'],20800)   # 1 % loan fee to the fund
         # Borrowed money is spent freely, but not lent on or put on deposit.
         self.assertEqual(self.request('2')['lendable'],0)
         self.assertRaises(ValueError,self.request,'2','offer',1000,bp=0,recipient='3')
@@ -51,8 +51,9 @@ class Wallet(TestCase):
         self.clock.return_value=args['weekBill']
         for _ in range(2):
             borrower=self.request('2')
-            # 17 050 still owed: the wallet pays 17 000, the last 50 is held back from the freebet.
-            self.assertEqual(borrower['vault']['base'],99950)
+            # 17 050 still owed: the wallet pays 16 800, the last 250 is held back from the freebet;
+            # nothing is left in the wallet for the late fine.
+            self.assertEqual(borrower['vault']['base'],99750)
             self.assertEqual(borrower['safe'],1000)    # the new day's bonus comes after the bill
             self.assertEqual(self.request('1')['safe'],11000+4000+17050+1000)
 
@@ -85,17 +86,17 @@ class Wallet(TestCase):
             if not bank_first:
                 borrow()
             b=self.request(uid)
-            self.assertEqual(b['safe'],106000)
+            self.assertEqual(b['safe'],105850)    # 150 loan fee
             self.assertEqual(b['debt'],105000)
             self.assertTrue(b['peers']['blocked'])
             charge=b['vault']['loan']['charge']+15750
         # Player 3 spent everything: his debt is held back from the freebet, as before.
         with closing(self.connect()) as db, db:
-            bank.log(db,-1,'3',self.clock.return_value,'award',106000,-106000,'spent')
+            bank.log(db,-1,'3',self.clock.return_value,'award',105850,-105850,'spent')
         self.clock.return_value=bill
         two,three=self.request('2'),self.request('3')
-        short=max(0,charge-106000)
-        self.assertEqual((two['vault']['base'],two['safe']),(100000-short,max(0,106000-charge)+1000))
+        short=max(0,charge-105850)   # fines come after the debts, so they never add to what the freebet holds back
+        self.assertEqual((two['vault']['base'],two['safe']),(100000-short,max(0,105850-charge)+1000))
         self.assertEqual((three['vault']['base'],three['safe']),(0,1000))
         self.assertEqual(self.request('1')['safe'],1000+31500+1000)
         self.clock.return_value+=bank.WEEK
@@ -128,6 +129,44 @@ class Wallet(TestCase):
         self.assertEqual(b['safe'],32740)
         self.assertTrue(any(x['label'].startswith('Казино · Слоты') for x in b['history']))
         self.assertRaises(ValueError,play,'slots',100000,9)
+
+    def fund(self,kind=None):
+        with closing(self.connect()) as db:
+            return bank.first(db,'SELECT coalesce(sum(n),0) FROM b11_fund WHERE c=-1'+(' AND kind=?' if kind else ''),*([kind] if kind else []))
+
+    def test_fund_sources(self):
+        # Loan fee: 1 % of a loan between players, paid by the borrower.
+        b=self.request('1','offer',20000,bp=500,recipient='2')
+        self.request('2','accept',20000,deal=b['peers']['deals'][0]['id'],weekBill=b['vault']['weekBill'])
+        self.assertEqual(self.fund('loanfee'),200)
+        # Interest on the club credit: what the borrower pays above the principal.
+        v=self.request('3')['vault']
+        self.request('3','borrow',50000,bp=v['bp'],weekBill=v['weekBill'])
+        self.clock.return_value+=3*bank.DAY
+        q=self.request('3')['vault']['loan']
+        self.request('3','repay',q['owed'],bp=v['bp'],loanId=q['id'],full=True)
+        self.assertEqual(self.fund('interest'),q['owed']-50000)
+        self.assertGreater(q['owed'],50000)
+        # Late fine: 5 % of the loan collected after its due date, after the debt itself.
+        with closing(self.connect()) as db,db:
+            bank.log(db,-1,'2',self.clock.return_value,'award',5000,5000,'Prize')
+        self.clock.return_value=b['vault']['weekBill']
+        self.request('2')
+        self.assertEqual(self.fund('penalty'),21000*5//100)
+        # Football: 2 % of the profit on the wallet part of a winning coupon, nothing on a loss or a refund.
+        t=self.clock.return_value;w=bank.week(t)
+        with closing(self.connect()) as db,db:
+            bank.log(db,-1,'1',t,'award',50000,50000,'Prize')
+            spent=bank.weekly(db,-1,'1',w)
+            sid=db.execute("INSERT INTO sp_slip(c,u,w,t,nonce,k,stake,legs) VALUES(-1,'1',?,?,'fee',1,?,'[]')",(w,t,spent+20000)).lastrowid
+            bank.fund(db,-1,'1',w,t,sid)
+            own=bank.first(db,'SELECT own FROM fund12 WHERE id=?',sid)
+            self.assertEqual(own,20000)
+            pay=(spent+20000)*2
+            db.execute('UPDATE sp_slip SET pay=? WHERE id=?',(pay,sid))
+            bank.refund(db,sid,pay,t)
+        self.assertEqual(self.fund('sportfee'),(pay-spent-20000)*20000//(spent+20000)*2//100)
+        self.assertEqual(self.fund(),sum(self.fund(k) for k in ('loanfee','interest','penalty','sportfee')))
 
     def test_tower_removed(self):
         import casino,json
