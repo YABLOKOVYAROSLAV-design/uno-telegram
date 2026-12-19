@@ -145,7 +145,7 @@ class Business(TestCase):
             bank.ensure(db, C, '2', 'Боря')
         auth = lambda raw: ('k', '2', 'Боря', None)
         rev = casino.transact(self.connect, auth, dict(auth='x'))['rev']
-        casino.transact(self.connect, auth, dict(auth='x', action='slots', arg=1000, rev=rev))
+        casino.transact(self.connect, auth, dict(auth='x', action='slots', rules=21, arg=1000, rev=rev))
         self.assertEqual(self.biz('slots')['week_in'], 20)
 
     def test_daily_payout_and_costs(self):
@@ -204,3 +204,75 @@ class Business(TestCase):
             self.assertEqual(bank.ingame(db, C, '1')['business'], 245_000)
             self.assertEqual(bank.taxable(db, C, '1'), 150_000 + 245_000)
             self.assertEqual(bank.state(db, C, '1', self.t)['capital'], 395_000)
+
+    def test_share_board(self):
+        bid = self.act('1','buy',kind='store')['mine'][0]['id']
+        item = self.act('1','publish',id=bid,pct=100,price=80000)['listings'][0]
+        self.assertRaises(ValueError,self.act,'1','accept',offer=item['id'])
+        self.assertRaises(ValueError,self.act,'1','publish',id=bid,pct=1,price=100)
+        self.assertRaises(ValueError,self.act,'3','decline',offer=item['id'])
+        before = self.safe('1') + self.safe('2')
+        result = self.act('2','accept',offer=item['id'])
+        self.assertEqual(self.safe('1') + self.safe('2'),before)
+        self.assertEqual(result['mine'][0]['mine'],100)
+        self.assertEqual(result['listings'],[])
+        self.assertRaises(ValueError,self.act,'3','accept',offer=item['id'])
+
+    def test_new_industries(self):
+        for kind in ['taxi','factory','store','office']:
+            bid=self.act('1','buy',kind=kind)['club'][-1]['id']
+            self.act('1','service',id=bid,kind='cover',on=True)
+            self.act('1','manager',id=bid)
+            self.assertRaises(ValueError,self.act,'2','service',id=bid,kind='ads',on=True)
+            self.act('1','sell',id=bid)
+
+    def test_service_daily_and_capital(self):
+        bid=self.act('1','buy',kind='taxi')['mine'][0]['id']
+        for k in ('ads','audit','cover'):
+            self.act('1','service',id=bid,kind=k,on=True)
+        with mock.patch.object(business,'randbelow',side_effect=[0,12]):
+            b=self.act('1','view',t=self.t+86400)['mine'][0]
+        self.assertEqual(b['week_cost'],2200*88//100+350+160+240)
+        self.assertGreater(b['kassa'],0)
+        with closing(self.connect()) as db,db:
+            a=stocks.account(db,C,'1','Аня',{'op':'view'},self.t+86400)
+            self.assertEqual(a['wealth'][-1][1],next(x['value'] for x in a['rich'] if x['id']=='1'))
+
+    def test_public_issue_and_auction(self):
+        bid=self.act('1','buy',kind='office')['mine'][0]['id']
+        ipo=self.act('1','publish',mode='ipo',id=bid,pct=25,price=60000)['listings'][0]
+        self.assertRaises(ValueError,self.act,'1','publish',mode='ipo',id=bid,pct=15,price=100)
+        money=self.safe('1')
+        r=self.act('2','accept',offer=ipo['id'])
+        self.assertEqual(self.safe('1'),money)
+        self.assertEqual(r['mine'][0]['kassa'],60000)
+        self.assertEqual(r['mine'][0]['mine'],25)
+        a=self.act('2','publish',mode='auction',id=bid,pct=10,price=10000)['listings'][0]
+        later=self.t+28801
+        self.assertRaises(ValueError,self.act,'3','accept',t=later,offer=a['id'],price=10000)
+        result=self.act('3','accept',t=later,offer=a['id'],price=9500)
+        self.assertEqual(result['mine'][0]['mine'],10)
+        self.assertEqual(self.safe('3'),490500)
+
+    def test_expired_and_unrelated(self):
+        bid=self.act('1','buy',kind='store')['mine'][0]['id']
+        item=self.act('1','publish',id=bid,pct=25,price=5000)['listings'][0]
+        with closing(self.connect()) as db,db:
+            self.assertRaises(ValueError,business.answer,db,C+1,'2',item['id'],True,self.t)
+        self.assertRaises(ValueError,self.act,'2','accept',t=self.t+48*3600+1,offer=item['id'])
+
+    def test_merge_and_rescue(self):
+        dst=self.act('1','buy',kind='coffee')['mine'][0]['id']
+        src=self.act('1','buy',kind='taxi')['mine'][1]['id']
+        self.assertRaises(ValueError,self.act,'2','merge',id=dst,source=src)
+        result=self.act('1','merge',id=dst,source=src)
+        self.assertEqual(len(result['mine']),1)
+        self.assertEqual(result['mine'][0]['level'],2)
+        self.assertRaises(ValueError,self.act,'1','merge',id=dst,source=src)
+        with closing(self.connect()) as db,db:
+            db.execute('UPDATE biz SET kassa=-8000 WHERE id=?',(dst,))
+        self.assertRaises(ValueError,self.act,'1','bankrupt',id=dst)
+        self.assertEqual(self.act('1','recover',id=dst)['mine'][0]['kassa'],-6000)
+        with closing(self.connect()) as db,db:
+            db.execute('UPDATE biz SET kassa=-200000 WHERE id=?',(dst,))
+        self.assertEqual(self.act('1','bankrupt',id=dst)['mine'],[])

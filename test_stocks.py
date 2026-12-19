@@ -188,3 +188,33 @@ class Broker(TestCase):
         self.assertEqual(a['positions']['SBER'], dict(q=5, cost=150_000, since=a['positions']['SBER']['since']))
         self.assertEqual(a['positions']['BTC']['cost'], 5_000)       # 4 000 ₽ at 80 ₽ = $50.00
         self.assertEqual(a['deposited'], 550_000)
+
+    def test_league_and_liquidation(self):
+        initial=self.wallet()
+        now=int(time.time())
+        self.act('join22',team='North')
+        self.assertRaises(ValueError,self.act,'join22',team='South')
+        self.assertRaises(ValueError,self.act,'long22',code='SBER',leverage=2)
+        self.share('SBER',300,t=now)
+        self.act('long22',code='SBER',leverage=2)
+        self.share('SBER',330,t=now+1)
+        self.assertEqual(self.act()['league']['me']['value'],120000)
+        self.share('SBER',150,t=now+2)
+        stocks.sweep(self.connect,now+3)
+        me=self.act()['league']['me']
+        self.assertEqual((me['cash'],me['code']),(0,None))
+        self.assertEqual(self.wallet(),initial)
+
+    def test_club_fund(self):
+        now=int(time.time())
+        self.share('SBER',300,t=now)
+        self.act('join22',team='A & B')
+        self.act('long22',code='SBER',leverage=1)
+        self.share('SBER',330,t=now+1)
+        self.act('exit22',code='SBER')
+        with closing(self.connect()) as db,db:
+            other=stocks.account(db,1,'2','Alice',{},now)
+            both=stocks.account(db,1,'2','Alice',dict(op='join22',team='A & B',rev=other['rev']),now)
+            self.assertEqual(both['league']['teams'][0]['pct'],5)
+            self.assertIsNone(stocks.league_view22(db,2,'2',now)['me'])
+            self.assertIsNone(stocks.league_view22(db,1,'2',now+604800)['me'])

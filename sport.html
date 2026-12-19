@@ -165,10 +165,22 @@ function stats9(d){
  return `<p class="between"><b>${a}</b>${n}<b>${b}</b></p><div class="meter"><div style="width:${a+b?100*a/(a+b):50}%"></div></div>`
  }).join('')||blank9
 }
+const minute22={}
+function until22(d,v){return events9({...d,events:(d.events||[]).filter(e=>e.elapsed<=v)})}
+function replay22(v){
+ const d=snapshot9
+ minute22[d.match.id]=v
+ $('minute22').textContent=v+'′'
+ $('events22').innerHTML=until22(d,v)
+}
 function main9(d){
  const x=d.match
  if(section9==='teams')return pitch9(d)
- if(section9==='events')return events9(d)
+ if(section9==='events'){
+  const max=Math.max(90,...(d.events||[]).map(e=>Number(e.elapsed)||0))
+  const v=minute22[d.match.id]??max
+  return `<label class="between">Хронология <b id="minute22">${v}′</b></label><input aria-label="События до минуты" type="range" min="0" max="${max}" value="${v}" oninput="replay22(+this.value)"><section id="events22">${until22(d,v)}</section>`
+ }
  if(section9==='stats')return stats9(d)
  if(section9==='h2h')return d.series?.map((a,i)=>'<h3>'+esc(i?d.teams[i-1].name:'Личные встречи')+'</h3>'+ (a.map(([t,h,a,b,v])=>`<p><small>${date(t,false)}</small> ${esc(h)} <em>${a} : ${b}</em> ${esc(v)}</p>`).join('')||blank9)).join('')||blank9
  if(section9==='rank')return d.tables?.map(t=>'<h3>'+esc(t.rows[0]?.groupName||'Таблица')+'</h3><small>Место · команда / игры / очки</small>'+t.rows.map(r=>`<p class="between ${d.teams.some(z=>z.id===r.teamId)?'win':''}"><span>${r.rank}. ${esc(d.names[r.teamId]||'№'+r.teamId)}</span><b>${r.played} / ${r.points}</b></p>`).join('')).join('')||blank9
@@ -183,7 +195,7 @@ function main9(d){
 }
 function draw9(){
  const d=snapshot9,x=d.match,scroll=sheet.scrollTop,left=$('sections9')?.scrollLeft||0
- sheet.innerHTML=`<div class="score9"><div class="between"><small>${esc(leagues[x.l])} · ${x.s==='Live'?Math.floor(x.sec/60)+'′ LIVE':x.s==='Finished'?'Завершён':date(x.t)}</small>${btn('close','✕')}</div><div class="teams"><span>${esc(x.h)}</span><b>${x.score[0]==null?'VS':x.score.join(' : ')}</b><span>${esc(x.a)}</span></div><div class="scroll" id="sections9">${Object.entries(labels9).map(([i,n])=>btn('section:'+i,n,i===section9?'on':'')).join('')}</div></div><small>${d.seen?'Данные матча · '+date(d.seen):'Детали пока недоступны'}</small>${main9(d)}`
+ sheet.innerHTML=`<div class="score9"><div class="between"><small>${esc(leagues[x.l])} · ${x.s==='Live'?Math.floor(x.sec/60)+'′ LIVE':x.s==='Finished'?'Завершён':date(x.t)}</small>${btn('close','✕')}</div><div class="teams"><span>${esc(x.h)}</span><b>${x.score[0]==null?'VS':x.score.join(' : ')}</b><span>${crest22(x.a)}${esc(x.a)}</span></div><div class="scroll" id="sections9">${Object.entries(labels9).map(([i,n])=>btn('section:'+i,n,i===section9?'on':'')).join('')}</div></div><small>${d.seen?'Данные матча · '+date(d.seen):'Детали пока недоступны'}</small>${main9(d)}`
  if(section9==='odds')sheet.insertAdjacentHTML('beforeend',oddsChart11(x.id))
  $('sections9').scrollLeft=left;sheet.scrollTop=scroll
 }
@@ -221,7 +233,7 @@ function sportProfile9(a){
 function match(x){
  const [minute11,score11]=status11(x),live=x.s==='Live',extra=Object.keys(x.o).filter(m=>markets[m]?.[0]!=='1X2').length
  return `<article><div class="between"><small>${esc(leagues[x.l])}</small>${pin10(x)}${live?`<b class="live">● LIVE · ${esc(minute11)}</b>`:`<small>${date(x.t)}</small>`}</div>
- <div class="teams" data-a="detail:${x.id}"><span>${esc(x.h)}</span><b>${live||x.s==='Finished'?esc(score11):'<small>VS</small>'}</b><span>${esc(x.a)}</span></div>
+ <div class="teams" data-a="detail:${x.id}"><span>${crest22(x.h)}${esc(x.h)}</span><b>${live||x.s==='Finished'?esc(score11):'<small>VS</small>'}</b><span>${crest22(x.a)}${esc(x.a)}</span></div>
  <div class="between">${btn('fav:'+encodeURIComponent(x.h),favorites9.includes(x.h)?'★':'☆','club9')}${btn('detail:'+x.id,'Матч-центр ↗','club9')}${btn('fav:'+encodeURIComponent('#'+x.id),favorites9.includes('#'+x.id)?'★ Матч':'☆ Матч','club9')}${btn('fav:'+encodeURIComponent(x.a),favorites9.includes(x.a)?'★':'☆','club9')}</div>
  ${x.s==='Finished'?'<small>Завершён</small>':Object.keys(x.o).length?`<div class="odds">${[8250,8256,8253].map(m=>odd(x,m)).join('')}</div>${extra?btn('more:'+x.id,'Ещё исходы · '+extra+' ↗','more'):''}`:'<small>Приём закрыт · нет свежей линии или другая неделя</small>'}</article>`
 }
@@ -235,11 +247,59 @@ function more(x){
 function ticket(){set('ticket',picks.length?btn('slip',`Купон · ${picks.length} &nbsp; → &nbsp; ${money(stake)}`,'primary'):'')}
 function choose(n,k){let r=1;for(let i=1;i<=k;i++)r=r*(n-i+1)/i;return r}
 let weekly12=0,fromSafe12=0
+function crest22(team){
+ const letters=team.split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase()
+ let h=0
+ for(const x of team)h=(h*31+x.charCodeAt(0))%360
+ return `<i class="crest22" aria-hidden="true" style="--h:${h}">${esc(letters)}</i>`
+}
+let compact22=false
+function calculate22(legs,size,amount){
+ const lines=[],count=choose(legs.length,size),base=Math.floor(amount/count)
+ function add(indices,start){
+  if(indices.length===size){
+   const part=base+Number(lines.length<amount%count)
+   let num=BigInt(part),den=1n
+   for(const j of indices){
+    const l=legs[j],p=String(l.r===-1?0:l.r===0?1:l.price),[whole,frac='']=p.split('.')
+    num*=BigInt(whole+frac);den*=10n**BigInt(frac.length)
+   }
+   lines.push({indices,part,num,den});return
+  }
+  for(let i=start;i<legs.length;i++)add([...indices,i],i+1)
+ }
+ add([],0)
+ const unit=lines.reduce((d,l)=>l.den>d?l.den:d,1n)
+ const sum=lines.reduce((v,l)=>v+l.num*(unit/l.den),0n)
+ return {lines,pay:Number((sum*2n+unit)/(2n*unit))}
+}
+function scenario22(){
+ const box=$('scenario22');if(!box)return
+ if(!Number.isSafeInteger(stake)||stake<100){box.textContent='Укажи целую сумму от 100 ₽';return}
+ const legs=picks.map((p,i)=>({...p,r:Number($('leg22_'+i).value)}))
+ const {lines,pay}=calculate22(legs,k,stake)
+ const won=lines.filter(x=>x.num>0n).length
+ box.innerHTML=`<div class="between"><b>Выплата ${money(pay)}</b><b class="${pay<stake?'loss':'win'}">${profit(pay-stake)}</b></div>
+ ${legs.length>k?'<div class="risk22"><small>Итог, если промах только в одном матче</small>'+legs.map((_,j)=>{const net=calculate22(legs.map((l,i)=>({...l,r:i===j?-1:1})),k,stake).pay-stake;return '<span class="'+(net<0?'loss':'win')+'">№'+(j+1)+' '+profit(net)+'</span>'}).join('')+'</div>':''}
+ <small>С выплатой ${won} из ${lines.length} · до безубыточности ${money(Math.max(0,stake-pay))}</small>`+parts22(lines)
+}
+function parts22(lines){
+ return '<div class="parts22">'+lines.map(l=>`<div><span>${l.indices.map(j=>j+1).join(' + ')}</span><small>${money(l.part)}</small><b>${(Number(l.num)/Number(l.den)).toLocaleString('ru-RU',{maximumFractionDigits:4})} ₽</b></div>`).join('')+'<small>Округление до рубля после сложения всех выплат</small></div>'
+}
+function recap22(x){
+ if(x.closed||x.k===1||x.legs.some(l=>![-1,0,1].includes(l.r)))return ''
+ const {lines}=calculate22(x.legs,x.k,x.stake)
+ return `<details class="calc22"><summary>Расчёт · с выплатой ${lines.filter(l=>l.num>0n).length} из ${lines.length}</summary>${parts22(lines)}</details>`
+}
+function banner22(){
+ const live=line.filter(x=>x.s==='Live'),pinned=line.filter(x=>pins10.includes(x.id)||favorites9.includes('#'+x.id)||favorites9.includes(x.h)||favorites9.includes(x.a))
+ const pool=pinned.length?pinned:live.length?live:line.slice(0,3)
+ if(!pool.length||query10||league||day9||tab9!=='up'||compact22)return ''
+ return '<div class="arena22">'+pool.slice(0,8).map(x=>`<button data-a="detail:${x.id}"><small>${pinned.length?'★ Избранное':live.length?'● LIVE':'Ближайшие матчи'} · ${esc(leagues[x.l])}</small><strong>${esc(x.h)} — ${esc(x.a)}</strong><span>${x.s==='Live'?esc(status11(x)[1]):date(x.t)}　↗</span></button>`).join('')+'</div>'
+}
 function estimate(){
- const n=picks.length,count=choose(n,k);let sum=0,i=0
- function walk(start,left,m){if(!left){sum+=m*(Math.floor(stake/count)+(i++<stake%count));return}
- for(let j=start;j<n;j++)walk(j+1,left-1,m*picks[j].price)}
- walk(0,k,1)
+ scenario22()
+ const sum=Number.isSafeInteger(stake)&&stake>=100?calculate22(picks,k,stake).pay:0
  fromSafe12=Math.max(0,stake-weekly12)
  $('estimate').textContent=(fromSafe12?'Из кошелька '+money(fromSafe12)+' · ':'')+'Если все пройдут ≈ '+money(Math.round(sum))
 }
@@ -248,7 +308,8 @@ function slip(){
  show('Купон'+' · '+n,picks.map(p=>`<article><div class="between"><b>${esc(p.title)}</b>${btn('del:'+p.id,'×')}</div><div class="between">${esc(p.label)} <em>${p.was16&&p.was16!==p.price?`<s>${p.was16}</s> `:''}× ${p.price}</em></div></article>`).join('')+
  `<select id="type">${Array.from({length:Math.max(1,n-1)},(_,i)=>n-i).map(v=>`<option value="${v}" ${k===v?'selected':''}>${v===n?n===1?'Ординар':'Экспресс':'Система '+v+' из '+n+' · '+choose(n,v)+' комбинаций'}</option>`).join('')}</select>
  <small>Общая сумма · от 100 игровых ₽</small><input type="number" inputmode="numeric" id="amount" value="${stake}">
- <div class="scroll">${[100,500,1000,5000,10000].map(v=>btn('sum:'+v,money(v))).join('')}</div><p id="estimate"></p><small>Проверим счёт и цены. Если коэффициент вырос — примем по новому, если упал — покажем и спросим ещё раз.</small><p>${btn('send','Подтвердить прогноз','primary',sending)}</p>`)
+ <div class="scroll">${[100,500,1000,5000,10000].map(v=>btn('sum:'+v,money(v))).join('')}</div><p id="estimate"></p><details class="calc22" open><summary>Сценарии · от 0 ₽ до полной выплаты</summary><small>Меняй результаты для проверки. Купон останется прежним.</small>
+ ${picks.map((p,i)=>`<label class="sim22"><span>${i+1}. ${esc(p.title)}</span><select id="leg22_${i}" onchange="scenario22()"><option value="1">Прошёл</option><option value="-1">Мимо</option><option value="0">Возврат</option></select></label>`).join('')}<div id="scenario22"></div></details><small>Проверим счёт и цены. Если коэффициент вырос — примем по новому, если упал — покажем и спросим ещё раз.</small><p>${btn('send','Подтвердить прогноз','primary',sending)}</p>`)
  $('type').onchange=e=>{k=+e.target.value;nonce='';estimate()}
  $('amount').oninput=e=>{stake=+e.target.value;nonce='';estimate();ticket()};estimate()
 }
@@ -383,6 +444,7 @@ function coupons19(html,anchor){
   let cursor=main.firstChild
   for(const node of [...t.content.childNodes]){
    const prev=old.get(node.dataset?.slip)
+   if(prev?.querySelector('details[open]')&&node.querySelector('details'))node.querySelector('details').open=true
    const keep=prev&&prev.isEqualNode(node)?prev:node
    if(keep!==cursor&&cursor&&(!cursor.dataset?.slip||cursor.dataset.slip===node.dataset?.slip)){const next=cursor.nextSibling;cursor.replaceWith(keep);cursor=next}
    else if(keep!==cursor)main.insertBefore(keep,cursor)
@@ -407,8 +469,9 @@ function history(){
  return `<article data-slip="${x.id}" class="${active?'active10':''}"><b class="badge19 ${active?'':x.pay>x.stake?'win':x.pay<x.stake?'loss':''}">${active?'● В игре':x.closed?'Закрыт':x.pay>x.stake?'Выигрыш':x.pay<x.stake?'Проигрыш':'Возврат'}</b><div class="between"><b>${esc(names[x.u]||'Игрок')} · №${x.id}</b><small>${date(x.t)}</small></div>
  <div class="between"><p class="tag">${x.closed?'Закрыт досрочно':x.k===1?'Ординар':express?'Экспресс · '+x.k:'Система '+x.k+'/'+x.legs.length}</p>${express?'<em>× '+x.legs.reduce((v,l)=>v*l.price,1).toFixed(2)+'</em>':''}</div>
  <div class="split10"><div><small>В купоне</small><strong>${money(x.stake)}</strong></div><div><small>${active?'Возможная выплата':'Выплата'}</small><strong>${active?(max==null?'—':money(max)):money(x.pay)}</strong></div></div>
- ${x.legs.map(l=>`<button class="leg10" data-a="detail:${l.id}"><span class="between"><small>${esc(l.league||'Матч')} ${!x.closed&&l.minute!=null?'· '+l.minute+'′':''}</small><b>${!x.closed?(l.result?.join(':')||l.current?.join(':')||'') : ''}</b></span><b>${esc(l.title)} ↗</b><span class="between"><small>${esc(l.label)}</small><b>× ${l.price}</b></span><span class="${(l.r??l.project)===1?'win':(l.r??l.project)===-1?'loss':''}">${esc(x.closed?'Расчёт зафиксирован':({'0':'Возврат','1':'Прошёл','-1':'Мимо'})[l.r]||l.hint||'Ожидаем данные')}</span></button>`).join('')}
+ ${x.legs.map((l,i)=>`<button class="leg10" data-a="detail:${l.id}"><span class="between"><small>${esc(l.league||'Матч')} ${!x.closed&&l.minute!=null?'· '+l.minute+'′':''}</small><b>${!x.closed?(l.result?.join(':')||l.current?.join(':')||'') : ''}</b></span><b>${i+1}. ${esc(l.title)} ↗</b><span class="between"><small>${esc(l.label)}</small><b>× ${l.price}</b></span><span class="${(l.r??l.project)===1?'win':(l.r??l.project)===-1?'loss':''}">${esc(x.closed?'Расчёт зафиксирован':({'0':'Возврат','1':'Прошёл','-1':'Мимо'})[l.r]||l.hint||'Ожидаем данные')}</span></button>`).join('')}
  ${!active?`<div class="between"><small>Итог</small><b class="${x.pay>=x.stake?'win':'loss'}">${profit(x.pay-x.stake)}</b></div>`:`<small>${max!=null?'Максимум чистыми · '+profit(max-x.stake):''}${x.projection!=null?'<br>По текущему счёту · '+profit(x.projection-x.stake):''}</small>`}
+ ${recap22(x)}
  ${x.offer&&mode==='mine'?btn('cash10:'+x.id+':'+x.offer,'Закрыть за '+money(x.offer),'primary'):''}</article>`
  }).join('')||'<p class="blank">Купонов пока нет</p>')
 }
@@ -470,6 +533,11 @@ function render(anchor){
  html=ranking10()
  }
  }
+ if(tab<2&&!multi11){
+ filters=btn('compact22',compact22?'Подробно':'Компактно','club9')+filters
+ if(!tab)html=banner22()+html
+ }
+ $('main').classList.toggle('compact22',tab<2&&compact22&&!multi11)
  if(tab<2&&multi11){html=stadium11();filters=''}
  set('filter','<div class="scroll">'+filters+'</div>');if(tab===2)coupons19(html,anchor);else set('main',html)
 }
@@ -499,7 +567,7 @@ async function refresh(submit=false,force=false){
  if(tab===2&&!submit&&!force&&(touch19||performance.now()<until19))return
  const anchor=anchor19()
  weekly12=d.weekly; $('cash').textContent=money(d.balance);set('summary10',`<span>Фрибет · ${money(d.weekly||0)}</span><span>Кошелёк · ${money((d.balance||0)-(d.weekly||0))}</span><span>В игре · ${money(d.held||0)}</span><span class="${d.profit<0?'loss':'win'}">Итог · ${profit(d.profit||0)}</span>`);$('week').textContent=date(d.w,false)+' — '+date(d.w+604799,false)+' · МСК'+(d.base<100000?' · Старт '+money(d.base)+' после кредита':'')
- $('state').textContent=tab<2?d.status+' · МСК':'Последние 80 купонов · МСК'
+ $('state').textContent=tab<2?d.status+' · получено '+new Date().toLocaleTimeString('ru-RU',{timeZone:'Europe/Moscow'})+' МСК':'Последние 80 купонов · МСК'
  if(view==='stats')stats=d
  else{prev9=Object.fromEntries(line.map(o=>[o.id,o.o]));ended9=d.finished||[];line=d.line;markets=d.markets;leagues=d.leagues;ingest11(d.t||Math.floor(Date.now()/1000))}
  render(anchor)
@@ -510,6 +578,7 @@ function back(){if(sheet.open)sheet.close();else location.replace('/club'+launch
 document.addEventListener('click',e=>{
  const a=e.target.closest('[data-a]')?.dataset.a;if(!a||sending)return
  const [op,v,m]=a.split(':'),x=line.find(o=>o.id==v);if(buttons11(op,v)||action10(op,v,m)||centerClick9(op,v))return
+ if(op==='compact22'){compact22=!compact22;render();return}
  if(op==='back')return back()
  if(op==='toLine'){sheet.close();tab=0;tab9='up';league=0;day9='';query10=$('search10').value='';refresh(false,true);render();window.scrollTo(0,0);return}
  if(op==='close')return sheet.close()

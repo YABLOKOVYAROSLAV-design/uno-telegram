@@ -79,7 +79,7 @@ function toast(m){const e=$('toast');e.textContent=m;e.style.display='block';cle
 async function api(body){
  const r=await fetch('/stocks-api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:tg?.initData||'',...body}),signal:AbortSignal.timeout(15000)})
  const d=await r.json().catch(()=>({error:'Сервер не ответил'}));if(!r.ok||d.error)throw new Error(d.error||'Ошибка');return d}
-function take(d){S=d;if(d.catalog)Object.assign(CAT,d.catalog);if(d.note)toast(d.note);render();watch()}
+function take(d){S=d;track22(d.catalog||{});if(d.catalog)Object.assign(CAT,d.catalog);if(d.note)toast(d.note);alertsCheck22();render();watch()}
 async function load(full){try{take(await api({op:full?'catalog':'view'}))}catch(e){$('main').innerHTML=`<div class="empty">${esc(e.message)}<br><br><button onclick="load(true)">Повторить</button></div>`}}
 async function act(body){if(busy)return;busy=true;try{take(await api({...body,rev:S.rev}));return true}catch(e){if(/изменился/.test(e.message))await load();throw e}finally{busy=false}}
 
@@ -104,12 +104,14 @@ function home(){
  return `<section class="card hero">
   <small>Брокерский счёт · игровые ₽</small><h1>${minor(T.value)}</h1>
   <div class="chg"><span class="${cls(T.day)}">${sign(T.day,n=>minor(n))} за день</span> · <span class="${cls(T.gain)}">${sign(T.gain,n=>minor(n))} за всё время</span></div>
-  ${spark(S.snaps.map(s=>s[1]))}
+  ${curve22()}
   <div class="grid3"><div><small>Рубли</small><b>${minor(S.rub-S.rub_hold)}</b></div><div><small>Доллары</small><b>${minor(S.usd-S.usd_hold,'USD')}</b></div><div><small>В бумагах</small><b>${minor(T.rubPos+toRub(T.usdPos,'USD'))}</b></div></div>
   <div class="acts"><button class="main" onclick="money('deposit')">Пополнить</button><button onclick="money('withdraw')">Вывести</button><button onclick="fxSheet()">Валюта</button></div>
   <div class="cap"><div class="row"><span class="mute">Капитал в клубе</span><b class="${capital<0?'down':''}">${rubs(capital)}</b></div>
    <small>Кошелёк ${rubs(c.wallet)} · Биржа ${rubs(c.invest)}${c.savings?' · Вклад '+rubs(c.savings):''}${c.ingame?' · В играх '+rubs(c.ingame):''}${c.lent?' · Выдано в долг '+rubs(c.lent):''}${c.debt?` · <span class="down">Долги −${rubs(c.debt)}</span>`:''}</small></div>
  </section>
+ <div class="acts"><button onclick="capital22()">Мой капитал · Forbes</button><button onclick="location.replace('/business?shares=1'+location.hash)">Доли игроков ↗</button></div>
+ <button class="league22" onclick="league22()"><b>Лига фондов　↗</b><span>${S.league.me?esc(S.league.me.team)+' · '+fmt(S.league.me.value)+' баллов':'Создать команду · 100 000 баллов'}</span></button>
  <div class="sec"><h2>Мои активы</h2>${pos.length?`<small><a class="gold" onclick="go('folio')">Все</a></small>`:''}</div>
  <div class="card">${pos.length?pos.slice(0,5).map(([i,p])=>holdingRow(i,p)).join(''):`<div class="empty">Пока пусто. Пополните счёт и купите первую бумагу на вкладке «Рынок».</div>`}</div>
  ${moved.length?`<div class="sec"><h2>Лидеры дня</h2></div><div class="lead"><div class="card"><small>Рост</small>${moved.slice(0,5).map(([i,x])=>mini(i,x)).join('')}</div><div class="card"><small>Падение</small>${moved.slice(-5).reverse().map(([i,x])=>mini(i,x)).join('')}</div></div>`:''}
@@ -117,7 +119,7 @@ function home(){
  ${S.ranking.length?`<div class="sec"><h2>Рейтинг клуба</h2><small>доходность счёта</small></div><div class="card">${S.ranking.map((r,n)=>`<div class="it"><span class="ic" style="background:${n?'var(--card2)':'#7a5a12'}">${n+1}</span><div class="nm"><b>${esc(r.name)}</b></div><div class="pr"><b class="${cls(r.gain)}">${sign(r.gain,x=>minor(x))}</b><small class="${cls(r.pct)}">${sign(r.pct,x=>fmt(x,1)+'%')}</small></div></div>`).join('')}</div>`:''}
  <p class="note">Цены и правила как на настоящей бирже: Мосбиржа, рынок США, Kraken, курс ЦБ. Деньги игровые. Комиссия брокера ${fmt(S.fee_bp/100,2)}%, обмен валюты ${fmt(S.fx_bp/100,1)}%${S.ndfl?`, НДФЛ ${S.ndfl}% с прибыли при выводе и с купонов и дивидендов`:''}. Комиссии и налог идут в фонд клуба.</p>`}
 function mini(i,x){return `<button class="it" onclick="open_('${i.code}')">${icon(i)}<div class="nm"><b>${esc(i.code.replace('_TOM',''))}</b></div><div class="pr"><b class="${cls(x)}">${sign(x,v=>fmt(v,1)+'%')}</b></div></button>`}
-function quoteRow(i,sub){if(!i)return '';const x=pct(i.px||i.prev,i.prev);return `<button class="it" onclick="open_('${i.code}')">${icon(i)}<div class="nm"><b>${esc(i.name)}</b><small>${esc(sub||i.code.replace('_TOM',''))}${i.kind==='bond'&&i.nkd?' · НКД '+px(i.nkd,'RUB'):''}</small></div><div class="pr"><b>${px(i.mark,i.cur)}</b><small class="${i.px?cls(x):'mute'}">${i.px?sign(x,v=>fmt(v,2)+'%'):'нет сделок'}</small></div></button>`}
+function quoteRow(i,sub){if(!i)return '';const x=pct(i.px||i.prev,i.prev);return `<button class="it" onclick="open_('${i.code}')">${icon(i)}<div class="nm"><b>${esc(i.name)}</b><small>${esc(sub||i.code.replace('_TOM',''))}${i.kind==='bond'&&i.nkd?' · НКД '+px(i.nkd,'RUB'):''}</small></div>${miniChart22(i)}<div class="pr"><b>${px(i.mark,i.cur)}</b><small class="${i.px?cls(x):'mute'}">${i.px?sign(x,v=>fmt(v,2)+'%'):'нет сделок'}</small></div></button>`}
 function holdingRow(i,p){const v=posValue(i,p),g=v-p.cost,x=p.cost?g/p.cost*100:0
  return `<button class="it" onclick="open_('${i.code}')">${icon(i)}<div class="nm"><b>${esc(i.name)}</b><small>${qty(i,p.q)} шт · ${px(i.mark,i.cur)}</small></div><div class="pr"><b>${minor(v,i.cur)}</b><small class="${cls(g)}">${sign(g,n=>minor(n,i.cur))} · ${sign(x,n=>fmt(n,1)+'%')}</small></div></button>`}
 function spark(v){if(v.length<2)return '';const lo=Math.min(...v),hi=Math.max(...v),w=300,h=46,d=hi-lo||1
@@ -134,12 +136,12 @@ function list(){
  return a}
 function market(){
  const a=list()
- return `<div style="margin-top:4px"><input id="q" type="search" placeholder="Название или тикер: Сбер, AAPL, ОФЗ, золото" value="${esc(query)}" oninput="query=this.value;shown=60;refreshList()"></div>
+ return `<div id="heatWrap22">${heat22()}</div><div style="margin-top:4px"><input id="q" type="search" placeholder="Название или тикер: Сбер, AAPL, ОФЗ, золото" value="${esc(query)}" oninput="query=this.value;shown=60;refreshList()"></div>
  <div class="chips">${Object.entries(CATS).map(([k,n])=>`<button class="${k===cat?'on':''}" onclick="cat='${k}';shown=60;render()">${n}</button>`).join('')}</div>
  <div class="chips" style="margin-top:-4px">${[['turn','По обороту'],['up','Рост'],['down','Падение'],['name','А–Я']].map(([k,n])=>`<button class="${k===sort?'on':''}" style="min-height:32px;font-size:12.5px" onclick="sort='${k}';render()">${n}</button>`).join('')}</div>
  <div class="card" id="list" style="padding-top:4px;padding-bottom:4px">${listHTML(a)}</div>`}
 function listHTML(a){return a.length?a.slice(0,shown).map(i=>quoteRow(i,i.code.replace('_TOM','')+(i.cat==='bond'?' · облигация':'')+(i.lot>1?' · лот '+i.lot:''))).join('')+(a.length>shown?`<button class="more" onclick="shown+=80;refreshList()">Ещё ${a.length-shown}</button>`:''):`<div class="empty">${Object.keys(CAT).length?'Ничего не нашлось':'Загружаем инструменты…'}</div>`}
-function refreshList(){const e=$('list');if(e){e.innerHTML=listHTML(list());watch()}}
+function refreshList(){if($('heatWrap22'))$('heatWrap22').innerHTML=heat22();const e=$('list');if(e){e.innerHTML=listHTML(list());watch()}}
 
 // ------------------------------------------------------------ portfolio, orders, operations
 function folio(){
@@ -148,6 +150,7 @@ function folio(){
  const total=T.rubPos+toRub(T.usdPos,'USD')+S.rub+toRub(S.usd,'USD')||1
  const share=Object.entries(groups).map(([g,l])=>[g,l.reduce((s,[i,p])=>s+toRub(posValue(i,p),i.cur),0)]).concat([['cash',S.rub+toRub(S.usd,'USD')]]).filter(x=>x[1]>0)
  return `<section class="card hero"><small>Портфель</small><h1>${minor(T.value)}</h1><div class="chg"><span class="${cls(T.day)}">${sign(T.day,n=>minor(n))} за день</span></div>
+  ${allocation22(share,total)}${calendar22()}
   ${share.map(([g,v])=>`<div style="margin-top:9px"><div class="row"><small>${g==='cash'?'Свободные деньги':CATS[g]}</small><small>${fmt(v/total*100,1)}% · ${minor(v)}</small></div><div class="bar"><i style="width:${v/total*100}%"></i></div></div>`).join('')}
   <div class="cap"><div class="row"><span class="mute">Внесено на счёт</span><b>${minor(S.deposited)}</b></div><div class="row"><span class="mute">Зафиксированная прибыль</span><b class="${cls(S.realized)}">${sign(S.realized,n=>minor(n))}</b></div>${S.ndfl?`<div class="row"><span class="mute">Прибыль под НДФЛ при выводе</span><b>${minor(Math.max(0,S.tax_base))}</b></div>`:''}</div></section>
  ${pos.length?Object.entries(groups).map(([g,l])=>`<div class="sec"><h2>${CATS[g]||g}</h2></div><div class="card">${l.map(([i,p])=>holdingRow(i,p)).join('')}</div>`).join(''):`<div class="card empty">Бумаг пока нет</div>`}`}
@@ -164,17 +167,21 @@ function ops(){return `<div class="sec"><h2>Операции</h2></div><div clas
 async function cancelOrder(id){try{await act({op:'cancel',id})}catch(e){toast(e.message)}}
 
 // ------------------------------------------------------------ instrument sheet
-function sheet(html){$('dlgIn').innerHTML='<button class="x" onclick="closeSheet()">✕</button>'+html;if(!$('dlg').open)$('dlg').showModal()}
+function sheet(html){$('dlg').scrollTop=0;$('dlgIn').innerHTML='<button class="x" onclick="closeSheet()">✕</button>'+html;if(!$('dlg').open)$('dlg').showModal()}
 function closeSheet(){$('dlg').close();dlgCode=null;watch()}
 $('dlg').addEventListener('close',()=>{dlgCode=null})
-function open_(code){dlgCode=code;range='1m';paint();loadChart();watch()}
-function paint(){const i=I(dlgCode);if(!i)return;const p=S.positions[i.code],x=i.px?pct(i.px,i.prev):0,b=S.bonds?.[i.code]||{}
+function open_(code){chart22=[];dlgCode=code;range='1m';paint();loadChart();watch()}
+function paint(){chart22=[];const i=I(dlgCode);if(!i)return;const p=S.positions[i.code],x=i.px?pct(i.px,i.prev):0,b=S.bonds?.[i.code]||{}
  const v=p?posValue(i,p):0,g=p?v-p.cost:0
  sheet(`<div class="row" style="justify-content:flex-start;gap:12px">${icon(i)}<div><b style="font-size:18px">${esc(i.name)}</b><br><small>${esc(i.code)} · ${CATS[i.cat]||''}${i.lot>1?' · лот '+i.lot:''}</small></div></div>
  <div class="big" id="dPx">${px(i.mark,i.cur)}</div>
  <div class="chg"><span class="${cls(x)}">${i.px?sign(x,n=>fmt(n,2)+'%')+' за день':'Сегодня сделок не было'}</span> · <small>${liveTrade(i)?'<span class="dot on"></span>сделка '+dt(i.t):i.t?'последняя сделка '+dt(i.t):'цена закрытия'}</small></div>
  <div class="ranges">${[['1d','День'],['1w','Неделя'],['1m','Месяц'],['1y','Год'],['5y','5 лет']].map(([k,n])=>`<button class="${k===range?'on':''}" onclick="range='${k}';paint();loadChart()">${n}</button>`).join('')}</div>
+ <section id="canvas22"><div class="ranges"><button onclick="view22=view22==='line'?'candles':'line';graph22()">Свечи / линия</button><button onclick="zoomChart22=Math.max(1,zoomChart22/2);graph22()">−</button><button onclick="zoomChart22=Math.min(12,zoomChart22*2);graph22()">+</button><button onclick="$('canvas22').classList.toggle('full22')">⛶</button></div>
  <div id="chart"><div class="msg">Загружаем график…</div></div>
+ <small id="read22"></small><small id="ta22"></small>
+ <div class="row"><label><input id="mark22" type="checkbox" style="width:auto"> Уровень по касанию</label><button onclick="levels22=[];graph22()">Сбросить</button></div></section>
+ <div class="row"><input id="level22" style="width:48%" inputmode="decimal" placeholder="Цена сигнала"><button id="alert22" onclick="alert22()">${alerts22.has(i.code)?'Отменить · '+px(alerts22.get(i.code).px,i.cur):'Следить'}</button></div><small>Сигналы действуют, пока открыта биржа</small>
  ${p?`<div class="card" style="background:var(--card2);margin:12px 0 0"><div class="row"><small>В портфеле</small><small>${qty(i,p.q)} шт</small></div><div class="row"><b>${minor(v,i.cur)}</b><b class="${cls(g)}">${sign(g,n=>minor(n,i.cur))}</b></div><small>Средняя цена ${px(Math.floor(p.cost*unit(i)*1e6/100/p.q),i.cur)}</small></div>`:''}
  <div class="kv"><div><small>Закрытие вчера</small><b>${px(i.prev,i.cur)}</b></div><div><small>Оборот сегодня</small><b>${i.turn?fmt(i.turn/(i.turn>1e9?1e9:1e6),1)+(i.turn>1e9?' млрд ':' млн ')+cur(i.cur):'—'}</b></div>
  ${i.kind==='bond'?`<div><small>Номинал</small><b>${fmt(b.face||1000)} ₽</b></div><div><small>Цена, % номинала</small><b>${b.pct?fmt(b.pct,2)+'%':'—'}</b></div><div><small>Купон</small><b>${b.coupon?fmt(b.coupon)+' ₽':'—'}${b.percent?' · '+fmt(b.percent,2)+'%':''}</b></div><div><small>НКД</small><b>${px(i.nkd,'RUB')}</b></div><div><small>Следующий купон</small><b>${b.next?new Date(b.next).toLocaleDateString('ru-RU'):'—'}</b></div><div><small>Погашение</small><b>${b.mat?new Date(b.mat).toLocaleDateString('ru-RU'):'—'}</b></div>`:''}
@@ -182,16 +189,153 @@ function paint(){const i=I(dlgCode);if(!i)return;const p=S.positions[i.code],x=i
  <div class="acts"><button class="go buy" style="margin:0" onclick="orderSheet('buy')">Купить</button><button class="go sell" style="margin:0" ${p?'':'disabled'} onclick="orderSheet('sell')">Продать</button></div>`)}
 async function loadChart(){const code=dlgCode,r=range,n=++chartReq
  try{const d=await api({op:'chart',code,range:r});if(n!==chartReq||!$('chart'))return;drawChart(d.bars)}catch(e){if(n===chartReq&&$('chart'))$('chart').innerHTML=`<div class="msg">${esc(e.message)}</div>`}}
-function drawChart(bars){const el=$('chart');if(!bars.length){el.innerHTML='<div class="msg">Нет данных за этот период</div>';return}
- const w=600,h=180,lo=Math.min(...bars.map(b=>b[3])),hi=Math.max(...bars.map(b=>b[2])),d=hi-lo||1,y=v=>(h-8-(v-lo)/d*(h-24)).toFixed(1),step=w/bars.length,up=bars[bars.length-1][4]>=bars[0][1]
- let s=''
- if(bars.length<=90){const bw=Math.max(1.5,step*.62);for(const [n,b] of bars.entries()){const xc=(n+.5)*step,c=b[4]>=b[1]?'#38d996':'#ff6680'
-  s+=`<line x1="${xc}" x2="${xc}" y1="${y(b[2])}" y2="${y(b[3])}" stroke="${c}" stroke-width="1.2"/><rect x="${xc-bw/2}" y="${Math.min(y(b[1]),y(b[4]))}" width="${bw}" height="${Math.max(1,Math.abs(y(b[1])-y(b[4])))}" fill="${c}" rx="1"/>`}}
- else{const pts=bars.map((b,n)=>`${((n+.5)*step).toFixed(1)},${y(b[4])}`).join(' '),c=up?'#38d996':'#ff6680'
-  s=`<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".28"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs><polygon points="0,${h} ${pts} ${w},${h}" fill="url(#g)"/><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="2"/>`}
- el.innerHTML=`<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${s}<text x="${w-4}" y="12" fill="#93a2b6" font-size="11" text-anchor="end">${fmt(hi)}</text><text x="${w-4}" y="${h-1}" fill="#93a2b6" font-size="11" text-anchor="end">${fmt(lo)}</text></svg>`}
-
-// ------------------------------------------------------------ order ticket
+let period22=30,chart22=[],zoomChart22=1,levels22=[],view22='candles'
+const alerts22=new Map(),samples22=new Map()
+function track22(quotes){
+ for(const [code,v] of Object.entries(quotes)){
+  if(!v[4])continue
+  const samples=samples22.get(code)||[]
+  if(samples.at(-1)?.[0]===v[6])samples.pop()
+  samples.push([v[6],v[4]])
+  samples22.set(code,samples.slice(-36))
+ }
+}
+function miniChart22(i){
+ const points=samples22.get(i.code)||[]
+ return points.length<2?'':'<span class="miniChart22">'+spark(points.map(x=>x[1]))+'</span>'
+}
+function alertsCheck22(){
+ for(const [code,a] of alerts22){
+  const i=I(code)
+  if(liveTrade(i)&&(a.up?i.px>=a.px:i.px<=a.px)){
+   alerts22.delete(code);toast(code+' · цена достигнута '+px(i.px,i.cur))
+   if($('alert22')&&dlgCode===code)$('alert22').textContent='Цена достигнута'
+  }
+ }
+}
+function alert22(){
+ const i=I(dlgCode),target=Math.round(Number($('level22').value.replace(',','.'))*1e6)
+ if(alerts22.has(i.code)){alerts22.delete(i.code);$('alert22').textContent='Следить';return}
+ if(!Number.isSafeInteger(target)||target<=0||!i.mark){$('alert22').textContent='Укажи цену';return}
+ alerts22.set(i.code,{px:target,up:target>=i.mark})
+ $('alert22').textContent='Отменить · '+px(target,i.cur);watch()
+}
+async function contest22(body){
+ try{if(await act(body))league22()}catch(e){$('errorLeague22').textContent=e.message}
+}
+function league22(){
+ const {me,teams}=S.league
+ const codes=Object.keys(CAT).map(I).filter(i=>['ru','us','crypto','fund'].includes(i.cat)&&i.px).sort((a,b)=>a.code.localeCompare(b.code))
+ sheet(`<h2>Лига фондов</h2><p class="note">До понедельника, 00:00 МСК. Каждый участник управляет 100 000 турнирных баллов. Результат фонда — средняя доходность участников. Баллы отдельно от кошелька и капитала. Расчёт по изменению цены в валюте инструмента, без комиссий и дивидендов.</p>
+ ${!me?`<input id="teamName22" placeholder="Название нового фонда" maxlength="24"><button class="go main" onclick="contest22({op:'join22',team:$('teamName22').value})">Создать фонд</button>`:`
+ <div class="card hero"><small>${esc(me.team)} · моя часть</small><h2>${fmt(me.value)} баллов · ${sign(me.value/1000-100,x=>fmt(x,2))}%</h2>
+ <small>${me.benchmark==null?'Нет актуального сравнения с IMOEX':'IMOEX с момента входа '+sign(me.benchmark,fmt)+'%'}</small>
+ ${me.code?`<p>${esc(me.code)} · ×${me.lev} · вход ${fmt(me.entry/1e6,5)}${me.stale?' · нет свежей цены':''}</p>
+ <button class="go sell" onclick="contest22({op:'exit22',code:S.league.me.code})">Закрыть позицию</button>`:me.cash?`
+ <select id="instrument22" aria-label="Инструмент">${codes.map(i=>`<option value="${esc(i.code)}">${esc(i.code)} · ${px(i.px,i.cur)}</option>`).join('')}</select>
+ <p class="note">В позицию направляются все ваши баллы. Плечо ×2 удваивает изменение. При наблюдаемом падении на 50% позиция обнуляется до следующей недели.</p>
+ <div class="acts">${[1,2].map(n=>`<button onclick="if(confirm('Открыть позицию ×${n} на все турнирные баллы?'))contest22({op:'long22',code:$('instrument22').value,leverage:${n}})">Лонг ×${n}</button>`).join('')}</div>`:'До следующей недели'}</div>`}
+ <p id="errorLeague22" class="down"></p>
+ <h2>Команды недели</h2>${teams.map((f,i)=>`<section class="card"><div class="row"><b>${i+1}. ${esc(f.name)}</b><b class="${cls(f.pct)}">${sign(f.pct,x=>fmt(x,2))}%</b></div>
+ ${f.members.map(m=>`<div class="row cut22"><span>${esc(m.name)} · ${esc(m.code||'Баллы')}${m.stale?' *':''}</span><b>${fmt(m.value)}</b></div>`).join('')}
+ ${me?'':`<button class="go main" data-team="${esc(f.name)}" onclick="contest22({op:'join22',team:this.dataset.team})" >Вступить до понедельника</button>`}</section>`).join('')}
+ <small>* Нет свежей цены. Без котировки используется последняя известная цена или цена входа.</small>`)
+}
+function capital22(){
+ const c=S.capital,g=S.breakdown
+ const items=[['Кошелёк',c.wallet],['Вклад',c.savings],['Биржа',c.invest],['Предприятия и взносы',g.business],['Купоны · свои средства',g.sport],['За столами',g.tables],['Прогнозы',g.forecasts],['Выдано',c.lent],['Долги',-c.debt]]
+ sheet(`<h2>Мой капитал</h2><div class="big">${rubs(items.reduce((n,x)=>n+x[1],0))}</div>
+ ${S.wealth.length>1?spark(S.wealth.map(x=>x[1])):'<small>График появится со второго дня посещения биржи</small>'}
+ ${items.map(([t,v])=>`<div class="row cut22"><span>${t}</span><b class="${v<0?'down':''}">${rubs(v)}</b></div>`).join('')}
+ <small>Долги банка и между игроками учитываются по основному долгу. Ломбард — с начислениями.</small>
+ <h2>P28 Forbes</h2>${S.rich.map((x,j)=>`<div class="row cut22"><span>${j+1}. ${esc(x.n)}</span><b>${rubs(x.value)}</b></div>`).join('')}
+ <h2>Движение в кошельке</h2>${S.journal.map(x=>`<div class="row cut22"><span>${esc(x.label)}<br><small>${dt(x.t)}</small></span><b class="${cls(x.delta)}">${sign(x.delta,rubs)}</b></div>`).join('')}`)
+}
+function curve22(){
+ const rows=S.snaps.filter(([d])=>!period22||Date.parse(S.snaps.at(-1)[0])-Date.parse(d)<period22*86400000)
+ return `<div class="curve22">${rows.length>1?spark(rows.map(r=>r[1])):'<small>Пока одна точка за период</small>'}
+ <div class="ranges">${[[7,'7Д'],[30,'1М'],[90,'3М'],[365,'1Г'],[0,'Все']].map(([d,n])=>`<button class="${d===period22?'on':''}" onclick="period22=${d};render()">${n}</button>`).join('')}</div>
+ <small>Стоимость счёта с учётом пополнений · ${rows.length} дн.</small>
+ ${S.benchmark?`<div class="row cut22"><span>С ${esc(S.benchmark.day)}<br>Без пополнений и выводов</span><b>Счёт ${sign(S.benchmark.account,x=>fmt(x,2))}%<br>IMOEX ${sign(S.benchmark.index,x=>fmt(x,2))}%</b></div>`:''}</div>`
+}
+function heat22(){
+ const items=list().filter(i=>i.prev>0&&i.px>0).slice(0,16)
+ if(!items.length)return ''
+ return '<div class="heat22">'+items.map((i,n)=>{
+  const change=pct(i.px,i.prev)
+  return `<button data-code="${esc(i.code)}" onclick="open_(this.dataset.code)" style="background:hsl(${change>0?161:change<0?346:215} 51% ${22+Math.min(17,Math.abs(change)*3)}%);grid-column:span ${n<2?2:1}"><b>${esc(i.code)}</b><span>${sign(change,x=>fmt(x,2))}%</span></button>`
+ }).join('')+'</div><small>Изменение к прошлому закрытию · первые по выбранной сортировке</small>'
+}
+function allocation22(share,total){
+ if(!share.length)return ''
+ let v=0
+ const segments=share.map(([k,a],i)=>{const prev=v;v+=a/total*100;return 'hsl('+((156+54*i)%360)+' 65% 60%) '+prev+'% '+v+'%'}).join(',')
+ return `<div class="allocation22"><div class="ring22" style="background:conic-gradient(${segments})"></div><div>${share.map(([k,a],i)=>`<button style="border-left:4px solid hsl(${(156+54*i)%360} 65% 60%)" onclick="$('slice22').textContent=this.dataset.value;this.closest('.allocation22').querySelector('.ring22').style.rotate='${360*i/share.length}deg'" data-value="${minor(a)}">${CATS[k]||'Деньги'} · ${fmt(100*a/total,1)}%</button>`).join('')}<b id="slice22">${minor(total)}</b></div></div>`
+}
+function calendar22(){
+ const events=[]
+ for(const x of S.dividends||[])events.push([x.day,x.code,'Реестр · '+fmt(x.amount,4)+' '+x.cur])
+ const past=S.history.filter(x=>x.kind==='income').slice(0,12)
+ const paid=past.length?'<h2>Полученные выплаты</h2>'+past.map(x=>`<div class="row cut22"><span>${esc(x.label)}<br><small>${dt(x.t)}</small></span><b>${minor(x.amount,x.cur)}</b></div>`).join(''):''
+ for(const [code,b] of Object.entries(S.bonds||{})){
+  if(b.next)events.push([b.next,code,'Купон '+(b.coupon?fmt(b.coupon)+' ₽ за шт.':'')])
+  if(b.mat)events.push([b.mat,code,'Погашение'])
+ }
+ return paid+(events.length?'<h2>Купоны, погашения и реестры</h2>'+events.sort().map(([d,c,l])=>`<div class="row cut22"><b>${esc(c)}</b><small>${esc(l)} · ${esc(d)}</small></div>`).join(''):'')
+}
+function indicators22(values){
+ let gain=0,loss=0,fast=values[0],slow=fast,signal=0
+ values.forEach((v,j)=>{
+  if(!j)return
+  const delta=v-values[j-1],g=Math.max(0,delta),l=Math.max(0,-delta)
+  gain=j<=14?gain+g/14:(13*gain+g)/14
+  loss=j<=14?loss+l/14:(13*loss+l)/14
+  fast+=(v-fast)*2/13;slow+=(v-slow)*2/27;signal+=(fast-slow-signal)*.2
+ })
+ return (values.length>14?'RSI 14 · '+fmt(gain+loss?100*gain/(gain+loss):50,1):'RSI · мало данных')+(values.length>=35?'　MACD '+fmt(fast-slow,4)+' / сигнал '+fmt(signal,4):'')
+}
+function graph22(){
+ const el=$('chart');if(!el||!chart22.length)return
+ const bars=chart22.slice(-Math.max(5,Math.ceil(chart22.length/zoomChart22)))
+ const values=chart22.map(b=>b[4]),maxV=Math.max(0,...bars.map(b=>b[5]||0))
+ const lo=Math.min(...bars.map(b=>b[3])),hi=Math.max(...bars.map(b=>b[2])),step=600/bars.length
+ const y=v=>172-(v-lo)/(hi-lo||1)*156
+ const line=(pts,c)=>'<polyline points="'+pts.join(' ')+'" stroke="'+c+'" stroke-width="1.8" fill="none"/>'
+ let art='',ma=[],trace=[]
+ bars.forEach((b,j)=>{
+  const x=(j+.5)*step,color=b[4]>=b[1]?'#41e4ac':'#ff708b',w=Math.max(.4,step*.62)
+  if(view22==='candles')art+=`<path d="M${x} ${y(b[2])}V${y(b[3])}" stroke="${color}"/><rect x="${x-w/2}" y="${Math.min(y(b[1]),y(b[4]))}" width="${w}" height="${Math.max(.7,Math.abs(y(b[1])-y(b[4])))}" fill="${color}"/>`
+  if(maxV)art+=`<path d="M${x} 208v-${(b[5]||0)*28/maxV}" stroke="${color}" stroke-width="${w}" opacity=".55"/>`
+  trace.push(x+','+y(b[4]))
+  const n=chart22.length-bars.length+j+1
+  if(n>=20)ma.push(x+','+y(values.slice(n-20,n).reduce((a,b)=>a+b)/20))
+ })
+ if(view22==='line')art+=line(trace,'#68eacb')
+ if(ma.length)art+=line(ma,'#ffd270')
+ for(const v of levels22)art+=`<path stroke="#b09bff" stroke-dasharray="6 4" d="M0 ${y(v)}h600"/>`
+ const trades=S.history.filter(t=>t.code===dlgCode&&['buy','sell'].includes(t.kind)&&t.t>=bars[0][0]&&t.t<=S.now)
+ for(const t of trades){
+  const j=bars.findLastIndex(b=>b[0]<=t.t)
+  if(j>=0)art+=`<circle cx="${(j+.5)*step}" cy="${y(bars[j][4])}" r="5" stroke="white" fill="${t.kind==='buy'?'#18ad80':'#e54669'}"/>`
+ }
+ el.innerHTML=`<svg viewBox="0 0 600 210" preserveAspectRatio="none">${art}</svg>`
+ $('ta22').textContent=indicators22(values)+(ma.length?' · SMA 20 золотая':'')+(maxV?' · объём внизу':'')+(trades.length?' · точки сделок':'')
+ const describe=j=>{const b=bars[j];$('read22').textContent=dt(b[0])+' · О '+fmt(b[1],4)+'  В '+fmt(b[2],4)+'  Н '+fmt(b[3],4)+'  З '+fmt(b[4],4)+(b[5]!=null?' · Объём '+fmt(b[5]):'')}
+ describe(bars.length-1)
+ el.onclick=e=>{
+  const r=el.getBoundingClientRect()
+  describe(Math.max(0,Math.min(bars.length-1,Math.floor((e.clientX-r.left)/r.width*bars.length))))
+  if($('mark22').checked){levels22.push(hi-(210*(e.clientY-r.top)/r.height-16)*(hi-lo)/156);$('mark22').checked=false;graph22()}
+ }
+ let span=0
+ el.ontouchstart=e=>{if(e.touches.length===2)span=Math.abs(e.touches[0].clientX-e.touches[1].clientX)}
+ el.ontouchmove=e=>{if(span&&e.touches.length===2){e.preventDefault();const d=Math.abs(e.touches[0].clientX-e.touches[1].clientX);zoomChart22=Math.max(1,Math.min(12,zoomChart22*d/span));span=d;graph22()}}
+}
+function drawChart(bars){
+ chart22=bars;zoomChart22=1;levels22=[]
+ if(!bars.length){$('chart').textContent='Нет данных за этот период';return}
+ graph22()
+}
 let T={}
 function orderSheet(side){const i=I(dlgCode);T={code:i.code,side,kind:'market',lots:1,price:'',err:''};ticket()}
 function tq(i){return i.kind==='crypto'?Math.round((parseFloat(String(T.lots).replace(',','.'))||0)*1e8):(parseInt(T.lots)||0)*i.lot}
@@ -202,7 +346,7 @@ function ticket(){const i=I(T.code),p=S.positions[i.code],leg=i.cur==='USD'?'usd
  const canSell=p?p.q-locked:0,maxLots=i.kind==='crypto'?null:T.side==='buy'?Math.floor(free/((i.mark+(i.nkd||0))*i.lot*100/1e6*1.035)):Math.floor(canSell/i.lot)
  sheet(`<div class="row" style="justify-content:flex-start;gap:12px">${icon(i)}<div><b style="font-size:18px">${T.side==='buy'?'Покупка':'Продажа'}</b><br><small>${esc(i.name)} · ${px(i.mark,i.cur)}</small></div></div>
  <div class="seg ${T.side}">${[['buy','Купить'],['sell','Продать']].map(([k,n])=>`<button class="${k===T.side?'on':''}" ${k==='sell'&&!p?'disabled':''} onclick="T.side='${k}';if(T.kind==='stop'&&T.side==='buy')T.kind='market';ticket()">${n}</button>`).join('')}</div>
- <div class="seg">${Object.entries(KIND).filter(([k])=>k!=='stop'||T.side==='sell').map(([k,n])=>`<button class="${k===T.kind?'on':''}" onclick="T.kind='${k}';T.price=T.price||(${i.mark}/1e6).toFixed(${i.mark<1e7?4:2}).replace('.',',');ticket()">${n}</button>`).join('')}</div>
+ <div class="seg">${Object.entries(KIND).filter(([k])=>k!=='stop'||T.side==='sell').map(([k,n])=>`<button class="${k===T.kind?'on':''}" onclick="T.kind='${k}';T.price=T.price||(${i.mark}/1e6).toFixed(${i.mark<1e7?4:2}).replace('.',',');ticket()">${k==='limit'&&T.side==='sell'?'Тейк-профит':n}</button>`).join('')}</div>
  ${T.kind!=='market'?`<small>${T.kind==='limit'?(T.side==='buy'?'Купить, когда цена опустится до':'Продать, когда цена поднимется до'):'Продать, если цена упадёт до'}, ${cur(i.cur)} за ${i.kind==='crypto'?'1 монету':'1 шт'}</small><input id="tp" inputmode="decimal" value="${esc(T.price)}" oninput="T.price=this.value;upd()" style="margin:6px 0 10px">`:''}
  <small>${i.kind==='crypto'?'Количество монет':'Количество лотов'+(i.lot>1?` · в лоте ${i.lot} шт`:'')}</small>
  <div class="step" style="margin-top:6px">${i.kind==='crypto'?'':`<button onclick="T.lots=Math.max(1,(parseInt(T.lots)||1)-1);ticket()">−</button>`}<input id="tl" inputmode="decimal" value="${esc(T.lots)}" oninput="T.lots=this.value;upd()">${i.kind==='crypto'?'':`<button onclick="T.lots=(parseInt(T.lots)||0)+1;ticket()">+</button>`}</div>
@@ -242,13 +386,13 @@ function fxInfo(side){const c=Math.round((parseFloat(($('usd').value||'').replac
 async function sendFx(side){const c=Math.round((parseFloat(($('usd').value||'').replace(',','.'))||0)*100);try{await act({op:'fx',side,usd:c});closeSheet()}catch(e){fxSheet($('usd').value,e.message,side)}}
 
 // ------------------------------------------------------------ live prices
-function visible(){const s=new Set([...Object.keys(S?.positions||{}),...(S?.orders||[]).filter(o=>o.status==='open').map(o=>o.code)]);if(dlgCode)s.add(dlgCode)
+function visible(){const s=new Set([...alerts22.keys(),...Object.keys(S?.positions||{}),...(S?.orders||[]).filter(o=>o.status==='open').map(o=>o.code)]);if(dlgCode)s.add(dlgCode)
  if(tab==='market')list().slice(0,shown).forEach(i=>s.add(i.code));if(tab==='home')Object.keys(S?.popular||{}).forEach(k=>s.add(k));return [...s].slice(0,300)}
 function watch(){if(ws&&ws.readyState===1)ws.send(JSON.stringify({watch:visible()}))}
 function connect(){if(!tg?.initData||document.hidden||ws&&ws.readyState<2)return
  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/stock-stream')
  ws.onopen=()=>{ws.send(JSON.stringify({auth:tg.initData}));watch()}
- ws.onmessage=e=>{const d=JSON.parse(e.data);if(!d.quotes)return;Object.assign(CAT,d.quotes);if(S)S.now=Math.floor(Date.now()/1000)
+ ws.onmessage=e=>{const d=JSON.parse(e.data);if(!d.quotes)return;Object.assign(CAT,d.quotes);track22(d.quotes);if(S)S.now=Math.floor(Date.now()/1000);alertsCheck22()
   if($('dlg').open){if(dlgCode&&d.quotes[dlgCode]&&$('dPx'))$('dPx').textContent=px(I(dlgCode).mark,I(dlgCode).cur);return}
   if(tab==='market')refreshList();else if(tab!=='ops')render()}
  ws.onclose=()=>setTimeout(connect,4000)}

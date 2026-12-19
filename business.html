@@ -41,7 +41,7 @@ dialog::backdrop{background:#000a}dialog .in{padding:18px 16px calc(18px + env(s
 const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();try{tg?.setHeaderColor('#0d0b08');tg?.setBackgroundColor('#0d0b08')}catch(e){}
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const rub=n=>Number(n).toLocaleString('ru-RU')+'\u00a0₽',sign=n=>(n>0?'+':n<0?'−':'')+rub(Math.abs(n)),cls=n=>n>0?'up':n<0?'down':'mute'
-const ART={coffee:'☕',book:'⚽',slots:'🎰',pawn:'💍'}
+const ART={factory:'⚙',store:'🛍',taxi:'🚕',office:'🏢',coffee:'☕',book:'⚽',slots:'🎰',pawn:'💍'}
 const dt=t=>new Date(t*1000).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
 let S=null,busy=false
 function toast(m){if(!m)return;const e=$('toast');e.textContent=m;e.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>e.style.display='none',3400)}
@@ -51,33 +51,99 @@ async function load(){try{S=await api({op:'view'});render()}catch(e){$('main').i
 async function act(body,keep){if(busy)return;busy=true;try{S=await api(body);if(!keep)closeSheet();render();toast(S.note);return true}catch(e){if(keep)throw e;toast(e.message)}finally{busy=false}}
 function sheet(html){$('dlgIn').innerHTML='<button class="x" onclick="closeSheet()">✕</button>'+html;if(!$('dlg').open)$('dlg').showModal()}
 function closeSheet(){if($('dlg').open)$('dlg').close()}
+let zoom22=1,night22=new Date().getHours()<7||new Date().getHours()>=19
+const colors22=['#ec9553','#6f99ef','#a383e4','#4bc4a7','#fa7f97','#e9c85d','#8fb8cc','#91c967']
+function city22(){
+ const lots=S.catalog.flatMap((c,j)=>{
+  const owned=S.club.filter(b=>b.kind===c.kind)
+  return (owned.length?owned:[null]).map(b=>({c,b,j}))
+ })
+ const net=S.mine.reduce((n,b)=>n+Math.floor((b.week_in-b.week_cost)*b.mine/100),0)
+ return `<section class="district22"><div class="row"><b>Город клуба</b><div class="lens22">
+ <button aria-label="Уменьшить" onclick="scale22(-.15)">−</button><button onclick="night22=!night22;$('town22').classList.toggle('night22')">${'☀ / ☾'}</button><button aria-label="Увеличить" onclick="scale22(.15)">+</button></div></div>
+ <div id="town22" class="${night22?'night22':''}"><div id="world22" style="zoom:${zoom22};width:${Math.ceil(lots.length/2)*126+32}px">
+ <div class="road22"><i></i><i></i></div>
+ ${lots.map(({c,b,j},idx)=>`<button class="lot22 ${b?'owned22':''}" style="--wall:${colors22[j%8]};--high:${26+(b?b.level*9+j%3*8:0)}px;left:${12+Math.floor(idx/2)*126}px;top:${idx%2?174:13}px" onclick="building22('${c.kind}',${b?.id||0})">
+ <span class="block22"><i class="front22"></i><i class="side22"></i><i class="roof22">${ART[c.kind]}</i></span>
+ <b>${esc(c.name)}</b><small>${b?esc(b.owners[0]?.name||'Клуб')+' · '+b.level+' ур.':'Доступно'}</small></button>`).join('')}</div></div>
+ <div class="row"><small>Доля в результате недели</small><b class="${net<0?'down':'up'}">${rub(net)}</b></div>
+ <div class="acts"><button onclick="jump22('mine22')">Мои · ${S.mine.length}</button><button onclick="jump22('shop22')">Купить</button><button onclick="jump22('board22')">Доли · ${S.listings.length}</button></div></section>`
+}
+function jump22(id){const e=$(id)||$('shop22');e?.scrollIntoView({block:'start'})}
+function scale22(v){zoom22=Math.min(1.6,Math.max(.7,zoom22+v));$('world22').style.zoom=zoom22}
+function building22(kind,id){
+ const b=S.club.find(x=>x.id===id),c=S.catalog.find(x=>x.kind===kind)
+ if(!b){jump22('shop22_'+kind);return}
+ sheet(`<h2>${ART[kind]} ${esc(b.name)} №${id}</h2><p>${esc(c.about)}</p><p>Доход недели · ${rub(b.week_in)}</p>
+ ${b.owners.map(o=>`<div class="row"><span>${esc(o.name)}</span><b>${o.pct}%</b></div>`).join('')}
+ <button class="go main" onclick="closeSheet();jump22('${S.mine.some(x=>x.id===id)?'biz22_'+id:'board22'}')">${S.mine.some(x=>x.id===id)?'Управлять':'Рынок долей'}</button>`)
+}
+function mergeSheet22(id){
+ const b=S.mine.find(x=>x.id===id)
+ const eligible=S.mine.filter(x=>x.id!==id&&x.mine===100&&x.revenue&&x.kassa>=0&&x.invested>=b.next[0])
+ sheet(`<h2>Слияние · ${esc(b.name)}</h2><p>Второе предприятие прекратит работу. Его касса и вложения перейдут в ${esc(b.name)} №${id}, уровень вырастет на один. Команда и услуги второго предприятия не переносятся.</p>
+ ${eligible.map(x=>`<button class="go main" onclick="if(confirm('Закрыть №${x.id} и присоединить к №${id}? Действие необратимо.'))act({op:'merge',id:${id},source:${x.id}})">Присоединить · ${esc(x.name)} №${x.id}</button>`).join('')||'<small>Нужен ещё один собственный бизнес с ежедневной выручкой, без дефицита, с вложениями от '+rub(b.next[0])+'.</small>'}`)
+}
+function plans22(b){
+ if(!b.major||!b.revenue)return ''
+ return `<details class="plans22"><summary>Команда и защита · ${b.services.length}</summary><p class="note">Расходы списываются ежедневно из кассы до отключения. Выручка зависит от уровня и событий дня.</p>${[['ads','Маркетолог','+15% к выручке',350],['audit','Бухгалтер','−12% базовых расходов',160],['cover','Страховка','80% выручки при поломке',240]].map(([k,n,tip,cost])=>{
+ const on=b.services.includes(k)
+ return `<div class="row"><span>${n}<br><small>${tip}<br>${rub(cost)} в день</small></span><button aria-pressed="${on}" onclick="if(confirm('${on?'Отключить':'Подключить'} · ${n}, ${cost} ₽ в день?'))act({op:'service',id:${b.id},kind:'${k}',on:${!on}})">${on?'Отключить':'Включить'}</button></div>`
+ }).join('')}</details>`
+}
+function publish22(id,max){
+ sheet(`<h2>Публичная продажа</h2><p>Лот доступен клубу 48 часов. При продаже деньги получает продавец. При IPO деньги поступают в кассу и распределяются по новым долям при сборе. Вместе с долей переходят права на доход и обязанность покрывать расходы.</p>
+ <label>Размещение<select id="issue22"><option value="sale">Продажа по заданной цене</option><option value="auction">Аукцион · −5% каждые 8 ч, до −25%</option>${max===100?'<option value="ipo">IPO · до 49% в пользу компании</option>':''}</select></label>
+ <label>Доля предприятия, от 1 до ${max}%<input id="portion22" type="number" min="1" max="${max}" value="${Math.min(10,max)}"></label>
+ <label>Цена всего лота, ₽<input id="ask22" inputmode="numeric" type="number" min="1" max="100000000"></label>
+ <button class="go main" onclick="if(confirm('Выставить долю на продажу?'))act({op:'publish',mode:$('issue22').value,id:${id},pct:+$('portion22').value,price:+$('ask22').value})">Разместить на бирже</button>`)
+}
+function board22(){
+ return '<div class="sec" id="board22"><h2>Рынок долей</h2><small>Игроки клуба</small></div>'+ (S.listings.map(o=>`<div class="card"><div class="row"><b>${esc(o.name)} №${o.biz} · ${o.pct}%</b><b class="gold">${rub(o.price)}</b></div>
+ <small>${o.mode==='ipo'?'IPO · деньги в кассу':o.mode==='auction'?'Аукцион · −5% каждые 8 ч':'Продажа'} · ${o.pct*100} акций из 10 000<br>${esc(o.seller)} · до ${dt(o.expires)}<br>Оценка доли ${rub(o.value)} · результат предприятия за неделю ${rub(o.net)}</small>
+ <button class="go main" onclick="if(confirm('${o.mine?'Снять предложение':'Купить '+o.pct+'% за '+rub(o.price)+' с участием в расходах и доходах'}?'))act({op:'${o.mine?'decline':'accept'}',offer:${o.id},price:${o.price}})">${o.mine?'Снять с продажи':'Купить долю'}</button></div>`).join('')||'<div class="card"><small>Нет открытых предложений. Владельцы могут выставить долю в карточке предприятия.</small></div>')
+}
 function render(){
+ const oldTown=$('town22'),sx=oldTown?.scrollLeft||0,sy=oldTown?.scrollTop||0
+ const opened=[...document.querySelectorAll('details[open]')].map(e=>e.closest('[id^=biz22_]')?.id).filter(Boolean)
+
  $('wallet').textContent='Кошелёк '+rub(S.wallet)
  const inc=S.offers.filter(o=>!o.out)
  $('main').innerHTML=`<section class="card hero"><small>Мои бизнесы</small><h1>${rub(S.assets)}</h1><small>${S.pledged?`доли ${rub(S.assets-S.pledged)} · взносы в складчинах ${rub(S.pledged)}`:`стоимость долей в капитале · при продаже клубу ${S.rules.resale}% вложенного`}${S.debt?` · <span class="down">долг ломбарду ${rub(S.debt)}</span>`:''}</small></section>
- ${inc.length?`<div class="sec"><h2>Вам предлагают</h2></div>${inc.map(o=>`<div class="card"><b>${esc(o.seller)}</b> продаёт ${o.pct}% · ${esc(name(o.kind))} за <b>${rub(o.price)}</b><div class="acts"><button class="main" onclick="act({op:'accept',offer:${o.id}})">Купить долю</button><button onclick="act({op:'decline',offer:${o.id}})">Отказаться</button></div></div>`).join('')}`:''}
- ${S.mine.length?`<div class="sec"><h2>Мои</h2></div>${S.mine.map(mineCard).join('')}`:''}
- <div class="sec"><h2>Купить</h2><small>цена уходит в фонд клуба</small></div>${S.catalog.map(shop).join('')}
+ ${city22()}
+ ${inc.length?`<div class="sec"><h2>Вам предлагают</h2></div>${inc.map(o=>`<div class="card"><b>${esc(o.seller)}</b> продаёт ${o.pct}% · ${esc(name(o.kind))} за <b>${rub(o.price)}</b><div class="acts"><button class="main" onclick="act({op:'accept',offer:${o.id},price:${o.price}})">Купить долю</button><button onclick="act({op:'decline',offer:${o.id},price:${o.price}})">Отказаться</button></div></div>`).join('')}`:''}
+ ${S.mine.length?`<div class="sec" id="mine22"><h2>Мои</h2></div>${S.mine.map(mineCard).join('')}`:''}
+ ${board22()}
+ <div class="sec" id="shop22"><h2>Купить</h2><small>цена уходит в фонд клуба</small></div>${S.catalog.map(shop).join('')}
  ${pawnBlock()}
  ${S.club.length?`<div class="sec"><h2>Бизнесы клуба</h2></div><div class="card">${S.club.map(b=>`<div class="row" style="padding:7px 0"><span>${ART[b.kind]} <b>${esc(b.name)}</b>${b.kind==='coffee'?` · ${b.level} ур.`:''}<br><small>${b.owners.map(o=>esc(o.name)+' '+o.pct+'%').join(', ')}</small></span><small>${rub(b.week_in)} за неделю</small></div>`).join('')}</div>`:''}
  <details class="card"><summary>Как это работает</summary><div class="note">
- <p><b>Кофейня.</b> Выручка ${rub(2000)}–${rub(3600)} в день, в выходные на 20% больше, расходы ${rub(1300)} в день. Иногда приходит блогер (×2) или ломается кофемашина (день без выручки). Деньги копятся в кассе: соберите их хотя бы раз в ${S.rules.kassa_days} дня, иначе кофейня закроется до вашего прихода. Управляющий собирает кассу сам за ${S.rules.manager}% выручки. Улучшения: 2 уровень за ${rub(30000)} (выручка ×1,4), 3 уровень за ${rub(60000)} (×1,8).</p>
+ <p><b>Кофейня и производство.</b> Выручка ${rub(2000)}–${rub(3600)} в день, в выходные на 20% больше, расходы ${rub(1300)} в день. Иногда приходит блогер (×2) или ломается кофемашина (день без выручки). Деньги копятся в кассе: соберите их хотя бы раз в ${S.rules.kassa_days} дня, иначе кофейня закроется до вашего прихода. Управляющий собирает кассу сам за ${S.rules.manager}% выручки. Улучшения: 2 уровень за ${rub(30000)} (выручка ×1,4), 3 уровень за ${rub(60000)} (×1,8), 4 за 115 000 ₽ (×2,15), 5 за 185 000 ₽ (×2,6). Базовые суммы выше относятся к кофейне. Каждая конкурирующая кофейня снижает выручку на 3%, максимум на 15%.</p>
  <p><b>Контора и автоматы</b> получают процент с оборота остальных игроков, ставки владельцев не считаются. В зачёт идут купоны с коэффициентом от ${String(S.rules.min_odds).replace('.',',')} и раунды казино, где можно было выиграть хотя бы ×2. Из нескольких одиночных ставок на один матч считается одна, самая крупная. Ставки с фрибета идут в зачёт на ${S.rules.freebet}%, возвраты и отменённые купоны не идут. У дохода есть потолок на неделю. Касса выплачивается владельцам каждый день сама.</p>
  <p><b>Ломбард.</b> Из ${rub(250000)} лицензия стоит ${rub(50000)}, а ${rub(200000)} становятся кассой ломбарда и остаются вашими. Займ: до ${rub(S.rules.loan_max)}, до ${S.rules.loan_share}% счёта на Бирже и не больше кассы, ${S.rules.loan_rate/100}% в неделю, на 7 или 14 дней. Если не вернуть в срок, долг спишется из кошелька, а нехватка — продажей бумаг на Бирже.</p>
- <p><b>Складчина.</b> Дорогие бизнесы можно купить вместе. Взнос от ${rub(10000)}, доли и доход делятся по взносам. Если за ${S.rules.pool_hours/24} дня не собрали всю сумму, взносы вернутся. Решения (улучшить, продать клубу) принимает тот, у кого больше всего долей. Долю можно продать другому игроку по своей цене.</p></div></details>`}
+ <p><b>Складчина.</b> Дорогие бизнесы можно купить вместе. Взнос от ${rub(10000)}, доли и доход делятся по взносам. Если за ${S.rules.pool_hours/24} дня не собрали всю сумму, взносы вернутся. Решения (улучшить, продать клубу) принимает тот, у кого больше всего долей. Долю можно продать другому игроку по своей цене.</p></div></details>`
+ $('town22').scrollTo(sx,sy)
+ for(const id of opened){const d=$(id)?.querySelector('.plans22');if(d)d.open=true}
+ if(!oldTown&&location.search.includes('shares'))jump22('board22')
+}
 function name(k){return S.catalog.find(c=>c.kind===k)?.name||k}
 function mineCard(b){const wk=b.cap?Math.min(100,b.week_in/b.cap*100):0,mx=Math.max(1,...b.chart.map(x=>Math.abs(x[1])))
- return `<div class="card"><div class="biz"><div class="art ${b.kind}">${ART[b.kind]}</div><div><h3>${esc(b.name)}${b.kind==='coffee'?` · ${b.level} уровень`:''}</h3>
+ return `<div class="card" id="biz22_${b.id}"><div class="biz"><div class="art ${b.kind}">${ART[b.kind]}</div><div><h3>${esc(b.name)}${b.revenue?` · ${b.level} уровень`:''}</h3>
  <small>${b.owners.map(o=>esc(o.name)+' '+o.pct+'%').join(' · ')}</small>
- ${b.kind==='coffee'?`<div><span class="tag ${b.manager?'on':''}">${b.manager?'Управляющий нанят':'Без управляющего'}</span>${!b.manager&&b.idle>=2?`<span class="tag" style="color:var(--down)">${b.idle>=S.rules.kassa_days?'Касса не собрана '+b.idle+' дн. · выручка стоит':'Соберите кассу: через '+(S.rules.kassa_days-b.idle)+' дн. выручка встанет'}</span>`:''}</div>`:''}</div></div>
+ ${b.revenue?`<div><span class="tag ${b.manager?'on':''}">${b.manager?'Управляющий нанят':'Без управляющего'}</span>${!b.manager&&b.idle>=2?`<span class="tag" style="color:var(--down)">${b.idle>=S.rules.kassa_days?'Касса не собрана '+b.idle+' дн. · выручка стоит':'Соберите кассу: через '+(S.rules.kassa_days-b.idle)+' дн. выручка встанет'}</span>`:''}</div>`:''}</div></div>
  <div class="grid3"><div><small>${b.kind==='pawn'?'Касса ломбарда':'В кассе'}</small><b class="${b.kassa<0?'down':''}">${rub(b.kassa)}</b></div><div><small>Доход недели</small><b>${rub(b.week_in)}</b></div><div><small>Ваша доля</small><b>${rub(Math.floor(b.worth*b.mine/100))}</b></div></div>
  ${b.cap?`<div style="margin-top:10px"><div class="row"><small>Потолок недели</small><small>${rub(b.week_in)} из ${rub(b.cap)}</small></div><div class="bar"><i style="width:${wk}%"></i></div></div>`:''}
- ${b.kind==='coffee'?`<small style="display:block;margin-top:8px">Выручка ${rub(b.revenue[0])}–${rub(b.revenue[1])} в день, расходы ${rub(b.cost)}</small>`:''}
+ ${b.revenue?`<small style="display:block;margin-top:8px">Выручка ${rub(b.revenue[0])}–${rub(b.revenue[1])} в день, расходы ${rub(b.cost)}</small>`:''}
+ <div class="row"><small>Расходы недели ${rub(b.week_cost)}</small><b class="${b.week_in>=b.week_cost?'up':'down'}">${rub(b.week_in-b.week_cost)}</b></div>${plans22(b)}
  <div class="chart" title="Итог по дням за 30 дней">${b.chart.map(([d,n])=>`<i style="height:${Math.max(2,Math.abs(n)/mx*100)}%;background:${n>0?'var(--up)':n<0?'var(--down)':'var(--card2)'}" title="${d}: ${n}"></i>`).join('')}</div>
  ${b.kind==='pawn'&&b.loans.length?`<div class="log">${b.loans.map(l=>`<div><span>${esc(l.name)} · ${rub(l.n)}<br><small>вернуть ${rub(l.owed-l.paid)} до ${dt(l.due)}</small></span><b class="${l.status==='overdue'?'down':''}">${l.status==='overdue'?'просрочен':'в займе'}</b></div>`).join('')}</div>`:''}
  <div class="acts">${b.kind!=='pawn'||b.kassa>0?`<button class="main" onclick="act({op:'collect',id:${b.id}})">${b.kind==='pawn'?'Забрать кассу':'Собрать'}</button>`:''}
- ${b.kind==='coffee'&&b.major&&b.next?`<button onclick="if(confirm('Улучшить за ${rub(b.next[0])}?'))act({op:'upgrade',id:${b.id}})">Улучшить · ${rub(b.next[0])}</button>`:''}
- ${b.kind==='coffee'&&b.major?`<button onclick="act({op:'manager',id:${b.id}})">${b.manager?'Уволить менеджера':'Менеджер · 15 %'}</button>`:''}
+ ${b.revenue&&b.major&&b.next?`<button onclick="if(confirm('Улучшить за ${rub(b.next[0])}?'))act({op:'upgrade',id:${b.id}})">Улучшить · ${rub(b.next[0])}</button>`:''}
+ ${b.revenue&&b.major?`<button onclick="act({op:'manager',id:${b.id}})">${b.manager?'Уволить менеджера':'Менеджер · 15 %'}</button>`:''}
+ ${b.revenue&&b.mine===100&&b.next&&b.kassa>=0?`<button onclick="mergeSheet22(${b.id})">Слияние</button>`:''}
+ ${b.revenue&&b.kassa<0?`<button onclick="if(confirm('Внести из кошелька ${rub(Math.ceil(-b.kassa/4))} и возобновить работу?'))act({op:'recover',id:${b.id}})">Покрыть ¼ дефицита</button>`:''}
+ ${b.revenue&&b.mine===100&&b.worth<=0?`<button onclick="if(confirm('Необратимо закрыть компанию без выплаты?'))act({op:'bankrupt',id:${b.id}})">Банкротство</button>`:''}
+ ${b.mine>=1?`<button onclick="publish22(${b.id},${Math.floor(b.mine)})">На биржу</button>`:''}
  <button onclick="offerSheet(${b.id})">Продать долю</button>
  ${b.major?`<button onclick="if(confirm('Продать клубу за ${rub(Math.floor(b.invested*S.rules.resale/100)+Math.max(0,b.kassa))}?'))act({op:'sell',id:${b.id}})">Продать клубу</button>`:''}</div>
  <details><summary>Журнал</summary><div class="log">${b.log.map(x=>`<div><span>${esc(x.label)}<br><small>${dt(x.t)}</small></span><b class="${cls(x.n)}">${x.n?sign(x.n):''}</b></div>`).join('')}</div></details></div>`}
@@ -89,7 +155,7 @@ function shop(c){
  else if(pool)foot=`<div style="margin-top:10px"><div class="row"><small>Складчина · ${pool.people.map(p=>esc(p.name)+' '+rub(p.n)).join(', ')}</small><small>${rub(got)} из ${rub(c.price)}</small></div><div class="bar"><i style="width:${got/c.price*100}%"></i></div>
   <div class="acts"><button class="main" onclick="pledgeSheet('${c.kind}',${pool.id},${c.price-got})">${mine?'Добавить взнос':'Вложиться'}</button>${mine?`<button onclick="act({op:'unpledge',pool:${pool.id}})">Забрать взнос</button>`:''}</div></div>`
  else foot=`<div class="acts"><button class="main" ${S.wallet<c.price?'disabled':''} onclick="if(confirm('Купить за ${rub(c.price)}?'))act({op:'buy',kind:'${c.kind}'})">Купить целиком</button><button onclick="pledgeSheet('${c.kind}',0,${c.price})">Складчина</button></div>`
- return `<div class="card"><div class="biz"><div class="art ${c.kind}">${ART[c.kind]}</div><div><h3>${esc(c.name)}</h3><small>${esc(c.about)}</small><div class="price">${rub(c.price)}</div>
+ return `<div class="card" id="shop22_${c.kind}"><div class="biz"><div class="art ${c.kind}">${ART[c.kind]}</div><div><h3>${esc(c.name)}</h3><small>${esc(c.about)}</small><div class="price">${rub(c.price)}</div>
  ${c.cap?`<span class="tag">потолок ${rub(c.cap)} в неделю</span>`:''}${c.kind==='coffee'&&c.count?`<span class="tag">в клубе: ${c.count}</span>`:''}</div></div>${foot}</div>`}
 function pledgeSheet(kind,pool,left){sheet(`<b style="font-size:19px">${pool?'Взнос в складчину':'Открыть складчину'}</b><p class="mute" style="font-size:13.5px">${esc(name(kind))} · осталось собрать ${rub(left)} · в кошельке ${rub(S.wallet)}</p>
  <input id="amt" inputmode="numeric" placeholder="Сумма взноса, ₽"><div class="chips">${[10000,25000,50000,100000,left].filter((x,i,a)=>x<=left&&a.indexOf(x)===i).map(x=>`<button onclick="$('amt').value=${x}">${x===left?'Весь остаток':rub(x)}</button>`).join('')}</div>
