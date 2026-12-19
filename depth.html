@@ -149,3 +149,54 @@ body[data-phase=game] #msg:has(#tools20){display:flex;align-items:center;justify
  @keyframes mark20{from{scale:.85}to{scale:1}}
 }
 </style>
+<style>
+body{--accent21:#87edd2}
+body[data-game=poker]{--accent21:#ffd68f}
+body[data-game=durak]{--accent21:#7aebc8}
+body[data-game="21"]{--accent21:#ffa0bd}
+body[data-game=nard]{--accent21:#ffc283}
+body[data-game=mafia]{--accent21:#cfacff}
+body[data-game=city]{--accent21:#81cdff}
+body:has(.biz){--accent21:#ffc78a}
+body:has(.ranges){--accent21:#8cbaff}
+body:has(.outs){--accent21:#c3a9ff}
+button,summary,[role=button]{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+body :is(button,input,summary,select,[role=button]):focus-visible{outline:3px solid var(--accent21)!important;outline-offset:-3px}
+body :is(.act,.acts,.seg13,.tabs13,.tabs,.ranges,.seg,.links17,.actions11,.tabs11,.booknav,.outs,.odds,.rail9,#controls,#actions,.filter20) button{
+ font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+body :is(.seg13,.tabs13,.tabs,.ranges,.seg,.links17,.tabs11,.booknav,.rail9,.outs,.odds) button:is(.on,.picked,[aria-pressed=true]){
+ box-shadow:inset 0 -3px var(--accent21),inset 0 1px #fff3,0 3px 7px #0003;
+}
+body :is(.act,.acts,.seg13,.tabs13,.tabs,.ranges,.seg,.links17,.actions11,.tabs11,.booknav,.outs,.odds,.rail9,#controls,#actions,.filter20) button:disabled{
+ opacity:.52;cursor:default;box-shadow:none;
+}
+body #play .status{border-inline-start:3px solid var(--accent21)}
+body #play .act.sticky{background:linear-gradient(180deg,#121d2bec,#07101c);border-top:1px solid #ffffff24;padding:6px 4px max(5px,env(safe-area-inset-bottom))}
+#play .act.sticky button:not(.primary,.warn,.picked,.on){background:linear-gradient(#2a3b50,#1a293e);color:#eaf1ff;border:1px solid #ffffff21;box-shadow:0 2px #060e18}
+#play .act.sticky button.primary{background:linear-gradient(150deg,#ffffffe0,transparent 58%),var(--accent21);color:#0a1a2a;border-color:transparent}
+body :is(.purse17,.bank,.pot,.price,.pr,.odds,.row,.sum,.act,.strip13,.led13,.bet13){font-variant-numeric:tabular-nums}
+body :is(.biz,.it,.q,.stad11){border-inline-start:2px solid color-mix(in srgb,var(--accent21) 46%,transparent)}
+body :is(.ranges,.seg,.seg13){border-radius:14px;background:#0002;box-shadow:inset 0 2px 6px #0003}
+.arc13[data-room=dice]{--accent21:#89efdc}
+.arc13[data-room=mine]{--accent21:#8acbff}
+.arc13[data-room=flight]{--accent21:#c0aaff}
+.arc13[data-room=slots]{--accent21:#ffb1d0}
+.arc13[data-room=plinko]{--accent21:#ffd393}
+#odds21{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;font-size:12px;padding:8px 10px;background:#0d1729;color:#cad7ec;border-radius:12px;border-left:3px solid var(--accent21)}
+#odds21 b{color:var(--accent21);font-variant-numeric:tabular-nums}
+.arc13 .seg13 button{white-space:normal;line-height:1.2;min-height:38px;min-width:0}
+.arc13 .tabs13 button{min-width:0}
+.arc13 .chip13.on{outline:2px solid var(--accent21);outline-offset:2px}
+.arc13 .strip13 span.cold{color:#ffacb4}
+.arc13 .msg13{line-height:1.25;white-space:normal;height:auto;min-height:23px}
+.arc13 .ledger21{display:grid;grid-template-columns:1fr auto auto;gap:6px 10px;font-size:12px;font-variant-numeric:tabular-nums;margin:8px 2px}
+.ledger21>*:nth-child(3n),.ledger21>*:nth-child(3n+2){text-align:right}
+@media(min-height:700px){
+ body :is(.seg,.tabs,.links17,.acts,.act.sticky,.odds,.outs,.tabs11,.actions11,.filter20) button:not(.pc,.card,.icon){min-height:39px}
+}
+@media(prefers-reduced-motion:no-preference){
+ body:not([data-level=eco]) :is(.act,.acts,.tabs,.seg13,.tabs13,.ranges,.links17,.actions11,.booknav,.outs,.odds,.rail9,.filter20) button:not(.pc,.card):enabled:active{scale:.965;filter:brightness(1.16)}
+ body:not([data-level=eco]) #play .act.sticky button:enabled:active{transform:perspective(350px) rotateX(-7deg);translate:0 2px}
+}
+</style>

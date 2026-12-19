@@ -15,7 +15,7 @@ class Plinko(TestCase):
             self.assertEqual(len(table), casino.PLINKO_ROWS + 1)
             self.assertEqual(table, table[::-1])
             rtp = sum(comb(12, k) * m for k, m in enumerate(table)) / 4096 / 10
-            self.assertTrue(0.95 <= rtp <= 0.97, (risk, rtp))
+            self.assertTrue(0.89 <= rtp <= 0.91, (risk, rtp))
 
     def test_drop(self):
         s = self.state()
@@ -30,8 +30,8 @@ class Plinko(TestCase):
         s = self.state()
         with patch('casino.randbelow', side_effect=[0, 1] * 6):
             casino.step(s, 'plinko', 100, 'low')
-        self.assertEqual(s['history'][0]['pay'], 40)
-        self.assertEqual(s['balance'], 940)
+        self.assertEqual(s['history'][0]['pay'], 50)
+        self.assertEqual(s['balance'], 950)
 
     def test_checks(self):
         self.assertRaises(ValueError, casino.step, self.state(), 'plinko', 100, 'mega')
@@ -40,7 +40,7 @@ class Plinko(TestCase):
 
 class Arcade18(TestCase):
     def test_dice(self):
-        for risk,total in [('seven',3456),('pair',3456),('high',3450)]:
+        for risk,total in [('eight',3240),('pair',3240),('high',3240)]:
             payouts=[]
             for x in range(6):
                 for y in range(6):
@@ -61,3 +61,47 @@ class Arcade18(TestCase):
                 casino.step(s,'mine',bad,None)
         casino.step(s,'mine',25000,None)
         self.assertEqual(s['balance'],0)
+
+class Odds21(TestCase):
+    def test_slots(self):
+        from itertools import product
+        payouts = []
+        for reels in product(range(6), repeat=3):
+            s = dict(balance=100, history=[])
+            with patch('casino.randbelow', side_effect=reels):
+                casino.step(s, 'slots', 100)
+            payouts.append(s['balance'])
+        self.assertEqual((payouts.count(1740), payouts.count(100), sum(payouts)), (6, 90, 19440))
+
+    def test_pockets(self):
+        for risk, table in casino.PLINKO.items():
+            n = sum(comb(12,k) for k,v in enumerate(table) if v>10)
+            self.assertEqual(n, 598 if risk=='low' else 158)
+
+    def test_mine(self):
+        for old in [False, True]:
+            s = dict(balance=100, history=[])
+            casino.step(s, 'mine', 100)
+            if old:
+                del s['round']['rules']
+            with patch('casino.randbelow',return_value=3):
+                casino.step(s, 'dig', 0)
+            self.assertEqual(bool(s['round']), old)
+        s = dict(balance=100, history=[])
+        casino.step(s, 'mine', 100)
+        with patch('casino.randbelow',return_value=4):
+            for i in range(12):
+                casino.step(s, 'dig', i)
+        self.assertEqual(s['balance'], 163800)
+
+    def test_routes(self):
+        for i,(chance,factor) in enumerate(casino.ROUTES):
+            self.assertEqual(chance*factor,9000)
+            for roll in [chance-1,chance]:
+                s = dict(balance=100, history=[])
+                casino.step(s, 'flight', 100)
+                with patch('casino.randbelow',return_value=roll):
+                    casino.step(s, 'route', i)
+                if roll<chance:
+                    casino.step(s, 'take', None)
+                self.assertEqual(s['balance'],factor if roll<chance else 0)

@@ -1059,28 +1059,30 @@ async function handle11(id){
 
 // P28 Casino. The shell is drawn once; each part updates on its own so reels and balls keep moving.
 const C13={s:null,mode:'flight',stake:100,risk:'mid',busy:false,pending:0,shown:null,tween:0,spin:0,gen:0}
-let guess18='seven'
-const guesses18={seven:'7 · ×5,76',pair:'Дубль · ×5,76',high:'8–12 · ×2,30'}
+let guess18='eight'
+const guesses18={eight:'8 · ×6,48',pair:'Дубль 2–6 · ×6,48',high:'9–12 · ×3,24'}
 function die18(n){
  const angles=['','rotateY(0deg)','rotateY(90deg)','rotateX(90deg)','rotateX(-90deg)','rotateY(-90deg)','rotateY(180deg)']
  const dots=[[],[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]]
  return '<div class="d18" style="--face:'+angles[n].replace('(','(-').replace('--','')+'">'+dots.slice(1).map((a,i)=>'<div style="transform:'+angles[i+1]+' translateZ(30px)">'+Array.from({length:9},(_,j)=>a.includes(j)?'<b></b>':'<i></i>').join('')+'</div>').join('')+'</div>'
 }
 const games13={dice:['Кости','⚄'],tower:['Башня','▦'],flight:['Полёт','✈'],mine:['Кирка','⛏'],slots:['Слоты','🎰'],plinko:['Плинко','●']}
-const icons13=['🍒','🔔','💎','🍋','⭐']
+const icons13=['🍒','🔔','💎','🍋','⭐','🍀']
 const risks13={low:'Низкий',mid:'Средний',high:'Высокий'}
-const routes13=[['Плавно',80,120],['Быстро',60,160],['Шторм',40,240]]
+const routes13=[['Плавно',75,120],['Быстро',50,180],['Шторм',30,300]]
+const legacyRoutes21=[['Плавно',80,120],['Быстро',60,160],['Шторм',40,240]]
 const rules13={
- dice:'Два кубика. Выбери сумму 7, одинаковые грани или сумму от 8 до 12. Шансы 6/36, 6/36 и 15/36. Дробные ₽ округляются вниз.',
+ dice:'Два кубика. Выбери сумму 8, дубль от 2 до 6 или сумму от 9 до 12. Шансы 5/36, 5/36 и 10/36. Дробные ₽ округляются вниз.',
  flight:'6 этапов. Выбери маршрут: на карточке шанс долететь и множитель. После удачного этапа можно забрать выигрыш. При неудаче выплата нулевая.',
- mine:'В 16 клетках спрятаны 3 ловушки. Каждый кристалл повышает множитель, забрать можно в любой момент. Ловушка обнуляет выплату. На 13-м кристалле выигрыш зачисляется сам.',
- slots:'Пять равновероятных символов. Три одинаковых дают ×12, пара возвращает ставку, три разных — ноль.',
+ mine:'В 16 клетках спрятаны 4 ловушки. Каждый кристалл повышает множитель, забрать можно в любой момент. Ловушка обнуляет выплату. На 12-м кристалле выигрыш зачисляется сам.',
+ slots:'Шесть равновероятных символов. Три одинаковых дают ×17,4, пара возвращает ставку, три разных — ноль.',
  plinko:'Шарик проходит 12 рядов колышков и падает в одну из 13 лунок. Края редкие и дорогие, центр частый и дешёвый. Риск меняет множители лунок.'}
 const $13=id=>dialog.querySelector('#'+id)
 const calm13=()=>document.body.dataset.level==='eco'||matchMedia('(prefers-reduced-motion: reduce)').matches
 const x13=n=>'×'+(Math.round(n*100)/100).toLocaleString('ru-RU')
 const chip13=v=>`<button class="chip13 c${v} ${C13.stake===v?'on':''}" aria-label="${v} ₽" aria-pressed="${v===C13.stake}" data-a="arc:amount:${v}"><span>${v>=1000?String(v/1000).replace(".",",")+"к":v}</span></button>`
-const mineX13=k=>{let a=1;for(let i=0;i<k;i++)a*=(16-i)/(13-i);return .96*a}
+const safe21=r=>r&&r.rules!==21?13:12
+const mineX13=k=>{const safe=safe21(C13.s.round);let a=1;for(let i=0;i<k;i++)a*=(16-i)/(safe-i);return (safe===12 ? .90 : .96)*a}
 
 function bal13(target){
  const el=$13('bal13');if(!el)return
@@ -1093,18 +1095,18 @@ function say13(text,tone=''){const el=$13('msg13');if(el){el.className='msg13 '+
 function result13(g){
  if(!g)return say13('')
  const net=g.pay-g.stake
- say13(g.pay?`<b>${g.pay>g.stake?'ВЫИГРЫШ':'ВОЗВРАТ'}</b> ${fmt(g.pay)} <small>${net>0?'+'+fmt(net):net?fmt(net):'±0'}</small>`:'<b>МИМО</b> <small>−'+fmt(g.stake)+'</small>',g.pay>g.stake?'win13':g.pay?'':'lose13')
+ say13(g.pay?`<b>${net>0?'ВЫИГРЫШ':net===0?'ВОЗВРАТ':'ЧАСТИЧНАЯ ВЫПЛАТА'}</b> ${fmt(g.pay)} <small>${net>0?'+'+fmt(net):net?fmt(net):'±0'}</small>`:'<b>МИМО</b> <small>−'+fmt(g.stake)+'</small>',net>0?'win13':net===0?'':'lose13')
 }
 function mount13(){
  C13.shown=null
  modal('P28 Casino',`<div class="arc13" data-static>
  <div class="top13"><div class="led13"><small>КОШЕЛЁК · ₽</small><b>₽ <span id="bal13">—</span></b></div><div class="lamp13" aria-hidden="true">${'<i></i>'.repeat(7)}</div></div>
  <nav class="tabs13" id="tabs13"></nav>
- <div class="felt13"><div id="stage13" class="stage13"></div><div id="msg13" class="msg13"></div></div>
- <div id="ctl13" class="ctl13"></div>
+ <div class="felt13"><div id="stage13" class="stage13"></div><div role="status" id="msg13" class="msg13"></div></div>
+ <div id="odds21" aria-live="polite"></div><div id="ctl13" class="ctl13"></div>
  <div class="recap19"><span>Последние раунды</span><b id="net19"></b></div><div class="strip13" id="hist13"></div>
- <details class="rules13"><summary>Правила</summary><p id="rule13"></p></details>
- <small class="foot13">Ставки идут из кошелька клуба, выигрыши возвращаются туда же. Возврат игроку около 96%. Только игровые ₽, без вывода.</small></div>`)
+ <details class="rules13"><summary>Расчёт последних раундов</summary><div id="ledger21" class="ledger21"></div></details><details class="rules13"><summary>Правила</summary><p id="rule13"></p></details>
+ <small class="foot13">Ставки идут из кошелька клуба, выигрыши возвращаются туда же. Средний возврат около 90% за ставку или один этап полёта до округления. Только игровые ₽, без вывода.</small></div>`)
 }
 const paths19={
  dice:'M7 2h10q5 0 5 5v10q0 5-5 5H7q-5 0-5-5V7q0-5 5-5M7 7h1m8 10h1m-5-5h.5M7 17h1m8-10h1',
@@ -1117,20 +1119,25 @@ function tabs13(){
  const r=C13.s?.round,el=$13('tabs13');if(!el)return
  el.closest('.arc13').dataset.room=C13.mode
  el.innerHTML=Object.entries(games13).filter(([k])=>k!=='tower').map(([k,[t,i]])=>`<button class="${C13.mode===k?'on':''}" data-a="arc:mode:${k}" ${r&&r.mode!==k?'disabled':''}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths19[k]}"/></svg>${t}</button>`).join('')
- $13('rule13').textContent=rules13[C13.mode]
+ $13('rule13').textContent=r&&r.rules!==21&&r.mode==='mine'?'Начатый раунд по прежним правилам. 3 ловушки, 13 кристаллов.':rules13[C13.mode]
 }
 function hist13(){
  const el=$13('hist13');if(!el)return
+ const ledger=$13('ledger21')
+ if(ledger)ledger.innerHTML='<b>Игра</b><b>Ставка</b><b>Итог, ₽</b>'+(C13.s.history||[]).map(g=>{
+  const delta=g.pay-g.stake
+  return `<span>${games13[g.mode][0]}</span><span>${fmt(g.stake)}</span><b style="color:${delta<0?'#ffacb4':delta?'#82ebbf':'inherit'}">${delta>0?'+':''}${fmt(delta)}</b>`
+ }).join('')
  const net=(C13.s.history||[]).reduce((a,g)=>a+g.pay-g.stake,0)
  $13('net19').textContent=(net>0?'+':'')+fmt(net)+' ₽'
- el.innerHTML=(C13.s.history||[]).map(g=>{const m=g.pay/g.stake;return `<span class="${m>1?'hot':m?'':'cold'}" title="${games13[g.mode][0]} · ${fmt(g.stake)} → ${fmt(g.pay)}">${games13[g.mode][1]} ${x13(m)}</span>`}).join('')||'<small>Здесь появятся последние 10 раундов</small>'
+ el.innerHTML=(C13.s.history||[]).map(g=>{const m=g.pay/g.stake;return `<span class="${m>1?'hot':m===1?'':'cold'}" title="${games13[g.mode][0]} · ${fmt(g.stake)} → ${fmt(g.pay)}">${games13[g.mode][1]} ${x13(m)}</span>`}).join('')||'<small>Здесь появятся последние 10 раундов</small>'
 }
 function stage13(force){
  const el=$13('stage13'),m=C13.mode;if(!el)return
  const r=C13.s.round,last=!r&&C13.s.history[0]?.mode===m?C13.s.history[0]:null,p=r?.path||last?.path||[]
  if(m==='dice'){
   el.dataset.mode=m
-  el.innerHTML='<div class="dice18">'+die18(p[0]||3)+die18(p[1]||5)+'</div><center>'+(last?'Сумма '+(p[0]+p[1])+' · '+guesses18[last.risk]:'Выбери прогноз')+'</center>'
+  el.innerHTML='<div class="dice18">'+die18(p[0]||3)+die18(p[1]||5)+'</div><center>'+(last?'Сумма '+(p[0]+p[1])+' · '+(last.rules===21?guesses18[last.risk]:({seven:'7',pair:'Дубль',high:'8–12'})[last.risk]):'Выбери прогноз')+'</center>'
   return
  }
  if(m==='tower'){
@@ -1141,13 +1148,13 @@ function stage13(force){
   }).join('')+'</div>'
   return
  }
- if(m==='plinko'){if(force||el.dataset.mode!=='plinko')el.innerHTML=board13();else pockets13();el.dataset.mode=m;return}
- if(m==='slots'){if(force||el.dataset.mode!=='slots')el.innerHTML=`<div class="slot13"><div class="marq13">★ P28 ★ ТРИ В РЯД ×12 ★</div><div class="reels13">${(last?p:[1,2,4]).map(v=>`<div class="reel13"><b>${icons13[v]}</b></div>`).join('')}</div><div class="pay13"><span>🍒🍒🍒 ×12</span><span>🍒🍒· ×1</span><span>🍒🔔💎 ×0</span></div></div>`;el.dataset.mode=m;return}
+ if(m==='plinko'){if(force||el.dataset.mode!=='plinko')el.innerHTML=board13();pockets13();el.dataset.mode=m;return}
+ if(m==='slots'){if(force||el.dataset.mode!=='slots')el.innerHTML=`<div class="slot13"><div class="marq13">★ P28 ★ ТРИ В РЯД ×17,4 ★</div><div class="reels13">${(last?p:[1,2,4]).map(v=>`<div class="reel13"><b>${icons13[v]}</b></div>`).join('')}</div><div class="pay13"><span>🍒🍒🍒 ×17,4</span><span>🍒🍒· ×1</span><span>🍒🔔💎 ×0</span></div></div>`;el.dataset.mode=m;return}
  el.dataset.mode=m
  if(m==='mine'){
   const k=r?p.length:0,boom=last&&!last.pay?p[p.length-1]:-1
-  el.innerHTML=`<div class="mine13">${Array.from({length:16},(_,i)=>{const j=p.indexOf(i);return r&&j<0?`<button data-a="arc:dig:${i}" class="tile13"></button>`:`<b class="tile13 ${j<0?'':i===boom?'boom':'gem'}">${j<0?'':i===boom?'💥':'💎'}</b>`}).join('')}</div>
-  <div class="between info13"><span>Кристаллов <b>${k}</b> · ловушек 3 из ${16-k}</span><span>${r?'Дальше '+x13(mineX13(k+1)):'Множитель до '+x13(mineX13(13))}</span></div>`
+  el.innerHTML=`<div class="mine13">${Array.from({length:16},(_,i)=>{const j=p.indexOf(i);return r&&j<0?`<button aria-label="Открыть клетку ${i+1}" data-a="arc:dig:${i}" class="tile13"></button>`:`<b class="tile13 ${j<0?'':i===boom?'boom':'gem'}">${j<0?'':i===boom?'💥':'💎'}</b>`}).join('')}</div>
+  <div class="between info13"><span>Кристаллов <b>${k}</b> · ловушек ${16-safe21(r)} из ${16-k}</span><span>${r?'Дальше '+x13(mineX13(k+1)):'Множитель до '+x13(mineX13(safe21(r)))}</span></div>`
  }else{
   const n=p.length,crash=last&&!last.pay,pts=[[6,82],[20,70],[34,60],[48,47],[62,36],[76,24],[90,12]]
   el.innerHTML=`<div class="sky13"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="${pts.map(q=>q.join(',')).join(' ')}"/></svg>
@@ -1177,10 +1184,30 @@ function drop13(g){
  if(calm13()){done();return Promise.resolve()}
  return ball.animate(frames,{duration:1700,easing:'linear'}).finished.then(done,done)
 }
+function odds21(b,m,r){
+ const pct=n=>(100*n).toLocaleString('ru-RU',{maximumFractionDigits:2})+'%';
+ let label='Шанс прибыли',value;
+ if(m==='slots')value=pct(1/36)+' · возврат '+pct(15/36);
+ if(m==='dice')value=pct((guess18==='high'?10:5)/36);
+ if(m==='mine'){
+  const k=r?.path.length||0;
+  label='Безопасная клетка';value=pct((safe21(r)-k)/(16-k));
+ }
+ if(m==='flight'){
+  label='Успех этапа';value=(r&&r.rules!==21?legacyRoutes21:routes13).map(q=>q[1]+'%').join(' / ');
+ }
+ if(m==='plinko'){
+  const weights=[1,12,66,220,495,792,924,792,495,220,66,12,1];
+  const chance=fn=>pct(b.plinko[C13.risk].reduce((n,x,i)=>n+(fn(x)?weights[i]:0),0)/4096);
+  value=chance(x=>x>10)+' · возврат '+chance(x=>x===10);
+ }
+ $13('odds21').innerHTML='<span>'+label+'</span><b>'+value+'</b>';
+}
 function ctl13(){
  const el=$13('ctl13'),b=C13.s,r=b.round,m=C13.mode;if(!el)return
+ odds21(b,m,r);
  if(r&&r.mode==='flight'){
-  el.innerHTML=`<div class="routes13">${routes13.map(([t,c,f],i)=>`<button data-a="arc:route:${i}"><b>${t}</b><span>${c}%</span><strong>${x13(f/100)}</strong><small>→ ${fmt(Math.floor(r.pay*f/100))}</small></button>`).join('')}</div>`+(r.path.length?btn('arc:take','Забрать '+fmt(r.pay),'cash13'):'<small class="hint13">Выбери маршрут первого этапа</small>')
+  el.innerHTML=`<div class="routes13">${(r.rules===21?routes13:legacyRoutes21).map(([t,c,f],i)=>`<button data-a="arc:route:${i}"><b>${t}</b><span>${c}%</span><strong>${x13(f/100)}</strong><small>→ ${fmt(Math.floor(r.pay*f/100))}</small></button>`).join('')}</div>`+(r.path.length?btn('arc:take','Забрать '+fmt(r.pay),'cash13'):'<small class="hint13">Выбери маршрут первого этапа</small>')
   return
  }
  if(r&&r.mode==='mine'){el.innerHTML=r.path.length?btn('arc:take','Забрать '+fmt(r.pay)+' · '+x13(r.pay/r.stake),'cash13'):'<small class="hint13">Открой любую клетку</small>';return}
@@ -1192,7 +1219,7 @@ function ctl13(){
 }
 function all13(force){tabs13();stage13(force);ctl13();hist13();bal13(C13.s.balance-C13.pending)}
 async function call13(data){
- const b=await request11({op:'arcade',rev:C13.s?.rev,...data})
+ const b=await request11({op:'arcade',rules:21,rev:C13.s?.rev,...data})
  C13.s=b;return b
 }
 async function arcade13(id){
@@ -1236,7 +1263,7 @@ async function arcade13(id){
 async function spin13(){
  const reels=[...dialog.querySelectorAll('.reel13 b')],t0=Date.now(),calm=calm13(),tag=++C13.spin
  say13('');reels.forEach(x=>x.parentNode.classList.add('spin13'))
- const timer=calm?0:setInterval(()=>reels.forEach(x=>{if(x.parentNode.classList.contains('spin13'))x.textContent=icons13[Math.random()*5|0]}),70)
+ const timer=calm?0:setInterval(()=>reels.forEach(x=>{if(x.parentNode.classList.contains('spin13'))x.textContent=icons13[Math.random()*icons13.length|0]}),70)
  try{
   const b=await call13({action:'slots',arg:C13.stake}),g=b.history[0]
   bal13(b.balance-g.pay);ctl13()
