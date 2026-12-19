@@ -776,6 +776,12 @@ def transition(s,p,name,a,db,chat):
         s["turnSince"]=time.time()
         s["reminded"]=False
 
+def public_uno_state(s,p):
+    view = {k:v for k,v in s.items() if k not in ("analytics","caughtCount","transfers","metrics","nominees","chainFrames","hands","deck","pile","forced","pending","expelled","expelled_names","viewers","waiting")}
+    view["events"]=[{k:v for k,v in e.items() if k not in ("drawn","slot") or e.get("p")==p} for e in s.get("events",[])]
+    return view
+
+
 def api(a):
     key, p, name, photo = auth(a["auth"])
     if a["op"]=="view" and a.get("wait") and isinstance(a.get("known"),int) and a.get("day")==today():
@@ -838,8 +844,7 @@ def api(a):
                 queue_result(db,chat,key,s)
             s["rev"] = rev + 1
             db.execute("UPDATE rooms SET state=? WHERE key=?", (json.dumps(s),key))
-        view = {k:v for k,v in s.items() if k not in ("analytics","caughtCount","transfers","metrics","nominees","chainFrames","hands","deck","pile","forced","pending","expelled","expelled_names","viewers","waiting")}
-        view["events"]=[{k:v for k,v in e.items() if k not in ("drawn","slot") or e["p"]==p} for e in s.get("events",[])]
+        view = public_uno_state(s,p)
         if s["phase"]=="done":
             view["records"]=dict(db.execute("SELECT uid,n FROM bigplays WHERE chat=?",(chat,)))
             highlight=db.execute("SELECT play FROM highlights WHERE chat=? AND day=?",(chat,s.get("day",today()))).fetchone()
