@@ -1069,7 +1069,6 @@ const risks13={low:'Низкий',mid:'Средний',high:'Высокий'}
 const routes13=[['Плавно',80,120],['Быстро',60,160],['Шторм',40,240]]
 const rules13={
  dice:'Два кубика. Выбери сумму 7, одинаковые грани или сумму от 8 до 12. Шансы 6/36, 6/36 и 15/36. Дробные ₽ округляются вниз.',
- tower:'Шесть этажей. На каждом две прочные плиты из трёх. После удачного шага забери выплату или поднимись выше. Провал обнуляет ставку.',
  flight:'6 этапов. Выбери маршрут: на карточке шанс долететь и множитель. После удачного этапа можно забрать выигрыш. При неудаче выплата нулевая.',
  mine:'В 16 клетках спрятаны 3 ловушки. Каждый кристалл повышает множитель, забрать можно в любой момент. Ловушка обнуляет выплату. На 13-м кристалле выигрыш зачисляется сам.',
  slots:'Пять равновероятных символов. Три одинаковых дают ×12, пара возвращает ставку, три разных — ноль.',
@@ -1114,7 +1113,7 @@ const paths19={
 function tabs13(){
  const r=C13.s?.round,el=$13('tabs13');if(!el)return
  el.closest('.arc13').dataset.room=C13.mode
- el.innerHTML=Object.entries(games13).map(([k,[t,i]])=>`<button class="${C13.mode===k?'on':''}" data-a="arc:mode:${k}" ${r&&r.mode!==k?'disabled':''}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths19[k]}"/></svg>${t}</button>`).join('')
+ el.innerHTML=Object.entries(games13).filter(([k])=>k!=='tower').map(([k,[t,i]])=>`<button class="${C13.mode===k?'on':''}" data-a="arc:mode:${k}" ${r&&r.mode!==k?'disabled':''}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths19[k]}"/></svg>${t}</button>`).join('')
  $13('rule13').textContent=rules13[C13.mode]
 }
 function hist13(){

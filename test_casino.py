@@ -50,18 +50,6 @@ class Arcade18(TestCase):
                     payouts.append(state['balance'])
             self.assertEqual(sum(payouts),total)
 
-    def test_tower(self):
-        for steps in range(1,7):
-            state=dict(balance=100,round=None,history=[])
-            casino.step(state,'tower',100)
-            with patch('casino.randbelow',return_value=1):
-                for _ in range(steps):
-                    casino.step(state,'climb',0)
-            if steps<6:
-                casino.step(state,'take',None)
-            self.assertEqual(state['balance'],96*3**steps//2**steps)
-
-class StakeLimits(TestCase):
     def test_virtual_limits(self):
         import club
         for key,cap in [('21',50000),('durak',50000),('poker',100000)]:

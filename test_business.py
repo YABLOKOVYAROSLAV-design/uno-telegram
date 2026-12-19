@@ -136,9 +136,8 @@ class Business(TestCase):
                 ('2', dict(mode='flight', stake=1000, path=[0])),          # x1.2 at most: no
                 ('2', dict(mode='flight', stake=1000, path=[0, 0, 0, 0])),  # x2.07: yes
                 ('2', dict(mode='mine', stake=1000, path=[1, 2, 3])),      # x1.88: no
-                ('2', dict(mode='tower', stake=1000, path=[1, 2])),
                 ('1', dict(mode='dice', stake=1000, path=[1, 1]))]]         # owner
-        self.assertEqual(got, [20, 0, 20, 0, 20, 0])
+        self.assertEqual(got, [20, 0, 20, 0, 0])
 
     def test_casino_hook(self):
         self.act('1', 'buy', kind='slots')

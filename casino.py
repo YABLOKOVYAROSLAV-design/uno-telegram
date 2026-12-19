@@ -18,7 +18,8 @@ PLINKO = {risk: half + half[-2::-1] for risk, half in {
     'mid': [300, 100, 40, 20, 10, 6, 3],
     'high': [1600, 240, 80, 20, 6, 2, 2],
 }.items()}
-GAMES = ('flight', 'mine', 'slots', 'plinko', 'dice', 'tower')
+GAMES = ('flight', 'mine', 'slots', 'plinko', 'dice')
+RETIRED = ('tower',)   # games that were removed: an open round is closed and paid out as it stands
 
 
 def schema(db):
@@ -52,13 +53,6 @@ def step(state, action, arg, risk=None):
             return
     elif action == 'take':
         need(game['path'], 'Сначала сделай ход')
-    elif game['mode']=='tower' and action=='climb':
-        need(type(arg) is int and 0<=arg<3)
-        game['path'].append(arg)
-        k=len(game['path'])
-        game['pay']=game['stake']*96*3**k//(100*2**k) if randbelow(3)!=arg else 0
-        if game['pay'] and k<6:
-            return
     elif game['mode']=='flight' and action=='route':
         need(type(arg) is int and 0<=arg<3)
         chance, factor = ROUTES[arg]
@@ -102,6 +96,18 @@ def transact(connect,auth,a):
         stamp,_,rev,body=row or (today,0,0,'{"round":null,"history":[]}')
         s=json.loads(body)
         s['balance']=bank.first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',chat,uid)
+        g=s.get('round')
+        if g and g['mode'] in RETIRED:
+            # The game was removed mid-round: return what the round is worth now
+            # (the stake before the first move, the current payout after it).
+            s['balance']+=g['pay']
+            s['history']=[g]+s['history'][:9]
+            s['round']=None
+            rev+=1
+            if g['pay']:
+                bank.log(db,chat,uid,t,'casino',g['pay'],g['pay'],'Казино · '+LABELS.get(g['mode'],'')+' · игра закрыта, возврат')
+            db.execute('INSERT OR REPLACE INTO arcade13 VALUES(?,?,?,?,?,?)',(chat,uid,today,0,rev,json.dumps(s)))
+            action='view'      # whatever the click was, it was meant for the closed round
         if action!='view':
             need(type(a.get('rev')) is int and a['rev']==rev,'Раунд изменился. Обнови стол')
             before=s['balance']

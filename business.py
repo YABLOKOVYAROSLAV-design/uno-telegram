@@ -242,8 +242,6 @@ def potential(game):
     mode, path = game.get('mode'), game.get('path') or []
     if mode in ('dice', 'slots', 'plinko'):
         return True
-    if mode == 'tower':
-        return len(path) >= 2
     if mode == 'mine':
         return len(path) >= 4
     if mode == 'flight':
