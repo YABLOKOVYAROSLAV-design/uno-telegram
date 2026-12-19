@@ -54,13 +54,13 @@ class Arcade18(TestCase):
         import club
         for key,cap in [('21',50000),('durak',50000),('poker',100000)]:
             self.assertEqual(max(club.stakes(key)),cap)
-        self.assertEqual(max(casino.STAKES),25000)
+        self.assertEqual(max(casino.STAKES),15000)
         s=dict(balance=25000,round=None,history=[])
-        for bad in (50000,25001,True):
+        for bad in (50000,25000,15001,True):
             with self.assertRaises(ValueError):
                 casino.step(s,'mine',bad,None)
-        casino.step(s,'mine',25000,None)
-        self.assertEqual(s['balance'],0)
+        casino.step(s,'mine',15000,None)
+        self.assertEqual(s['balance'],10000)
 
 class Odds21(TestCase):
     def test_slots(self):

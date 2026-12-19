@@ -10,7 +10,7 @@ from bank import day, need
 
 ROUTES = ((75, 120), (50, 180), (30, 300))
 LEGACY_ROUTES = ((80, 120), (60, 160), (40, 240))
-STAKES = (100, 250, 500, 1000, 2500, 5000, 10000, 25000)
+STAKES = (100, 250, 500, 1000, 2500, 5000, 10000, 15000)
 # Plinko: 12 rows of pegs, 13 pockets. Multipliers are tenths and mirror around the centre.
 # Return to player is about 90% for every risk level (binomial pocket odds).
 PLINKO_ROWS = 12

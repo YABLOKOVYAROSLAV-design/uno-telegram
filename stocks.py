@@ -124,7 +124,6 @@ def schema(db):
     CREATE INDEX IF NOT EXISTS inv_tx_u ON inv_tx(c,u,id);
     CREATE TABLE IF NOT EXISTS inv_event(c INTEGER,u TEXT,key TEXT,PRIMARY KEY(c,u,key));
     CREATE TABLE IF NOT EXISTS bench22(c INTEGER,u TEXT,day TEXT,idx REAL,capital INTEGER,dep INTEGER,PRIMARY KEY(c,u,day));
-    CREATE TABLE IF NOT EXISTS league22(c INTEGER,w INTEGER,u TEXT,team TEXT,cash INTEGER,code TEXT,entry INTEGER DEFAULT 0,leverage INTEGER DEFAULT 1,idx REAL,PRIMARY KEY(c,w,u));
     CREATE TABLE IF NOT EXISTS club_snap22(c INTEGER,u TEXT,d TEXT,value INTEGER,PRIMARY KEY(c,u,d));
     CREATE TABLE IF NOT EXISTS inv_snap(c INTEGER,u TEXT,d TEXT,value INTEGER,PRIMARY KEY(c,u,d));
     CREATE TABLE IF NOT EXISTS inv_pool(c INTEGER PRIMARY KEY,kop INTEGER NOT NULL DEFAULT 0);
@@ -318,8 +317,6 @@ async def moex_board(session, board):
             quiet(k, to_px(prev) if prev else None, **extra)
 
 
-# Group league. A team portfolio has one isolated, equally funded sleeve per player.
-# Units are independent of the broker ledger, and no debt carries into the next week.
 index22 = {}
 div_calendar22 = {}
 
@@ -348,72 +345,6 @@ async def fetch_index22(session):
     m = next(iter(rows(data,'marketdata')), {})
     if m.get('CURRENTVALUE'):
         index22.update(value=float(m['CURRENTVALUE']),t=now_ts())
-
-
-def league_value22(cash, entry, leverage, price):
-    if not entry or not price:
-        return cash
-    return max(0,cash + cash * leverage * (price-entry)//entry)
-
-
-def league_act22(db,c,u,b,t):
-    w=bank.week(t)
-    player=db.execute('SELECT team,cash,code,entry,leverage FROM league22 WHERE c=? AND w=? AND u=?',(c,w,u)).fetchone()
-    if b['op']=='join22':
-        team=b.get('team')
-        check(not player,'Участие уже подтверждено')
-        check(type(team) is str and 2<=len(team.strip())<=24 and team.isprintable(),'Название фонда от 2 до 24 символов')
-        team=team.strip()
-        idx=index22.get('value') if t-index22.get('t',0)<1800 else None
-        db.execute('INSERT INTO league22(c,w,u,team,cash,idx) VALUES(?,?,?,?,100000,?)',(c,w,u,team,idx))
-        return 'Вы в фонде «'+team+'» до понедельника'
-    check(player,'Сначала выберите фонд')
-    team,cash,code,entry,lev=player
-    opening=b['op']=='long22'
-    if opening:
-        check(not code and cash>0,'Сначала закройте позицию или дождитесь новой недели')
-        code,lev=b.get('code'),b.get('leverage')
-        check(type(lev) is int and lev in (1,2),'Допустимо плечо 1 или 2')
-        check(type(code) is str and INST.get(code,{}).get('cat') in ('ru','us','crypto','fund'),'Выбери акцию, фонд или криптовалюту')
-    else:
-        check(code and code==b.get('code'),'Позиция уже изменилась')
-    q=Q.get(code,{})
-    check(q.get('px') and -120<=t-q['t']<=FRESH,'Нужна свежая сделка за последние пять минут')
-    if opening:
-        entry=q['px']
-    else:
-        cash=league_value22(cash,entry,lev,q['px'])
-        code,entry,lev=None,0,1
-    db.execute('UPDATE league22 SET cash=?,code=?,entry=?,leverage=? WHERE c=? AND w=? AND u=?',(cash,code,entry,lev,c,w,u))
-    return 'Позиция фонда открыта' if opening else 'Позиция закрыта · '+str(cash)+' баллов'
-
-
-def league_view22(db,c,u,t):
-    teams={}
-    me=None
-    for uid,name,team,cash,code,entry,lev,idx in db.execute("""SELECT f.u,p.n,f.team,f.cash,f.code,f.entry,f.leverage,f.idx
-       FROM league22 f JOIN b11_user p ON f.c=p.c AND f.u=p.u WHERE f.c=? AND f.w=? ORDER BY f.rowid""",(c,bank.week(t))):
-        q=Q.get(code,{})
-        last=q.get('px') or q.get('prev')
-        v=league_value22(cash,entry,lev,last)
-        member=dict(name=name,code=code,lev=lev,entry=entry,cash=cash,value=v,stale=bool(code and (not q.get('px') or t-q['t']>FRESH)))
-        fund=teams.setdefault(team,dict(name=team,total=0,members=[]))
-        fund['total']+=v
-        fund['members'].append(member)
-        if uid==u:
-            me=dict(member,team=team,benchmark=round(100*(index22['value']/idx-1),2) if idx and t-index22.get('t',0)<1800 else None)
-    for f in teams.values():
-        f['pct']=round(f['total']/len(f['members'])/1000-100,3)
-    return dict(me=me,teams=sorted(teams.values(),key=lambda f:-f['pct']))
-
-
-def liquidate22(db,now):
-    for c,u,entry,code in db.execute("SELECT c,u,entry,code FROM league22 WHERE w=? AND leverage=2 AND code IS NOT NULL",(bank.week(now),)).fetchall():
-        q=Q.get(code,{})
-        if q.get('px') and now-q['t']<=FRESH and q['px']*2<=entry:
-            changed=db.execute('UPDATE league22 SET cash=0,entry=0,leverage=1,code=NULL WHERE c=? AND u=? AND w=? AND entry=? AND code=? AND leverage=2',(c,u,bank.week(now),entry,code))
-            if changed.rowcount:
-                db.execute('UPDATE inv_acct SET rev=rev+1 WHERE c=? AND u=?',(c,u))
 
 
 async def cbr(session):
@@ -638,7 +569,6 @@ def order_rows(db, where, params=()):
 def sweep(connect, now=None):
     now = now or now_ts()
     with closing(connect()) as db, db:
-        liquidate22(db,now)
         todo = [o for o in order_rows(db, "status='open'") if ready(o, Q.get(o['code']), now)]
         if not todo:
             return 0
@@ -881,9 +811,7 @@ def account(db, c, u, n, b, t):
     note = ''
     if op not in ('view', 'catalog'):
         check(b.get('rev') == a['rev'], 'Счёт изменился. Обновите данные')
-        if op in ('join22','long22','exit22'):
-            note=league_act22(db,c,u,b,t)
-        elif op in ('deposit', 'withdraw'):
+        if op in ('deposit', 'withdraw'):
             note = transfer(db, c, u, a, b, t)
         elif op == 'fx':
             note = convert(db, c, u, a, b, t)
@@ -933,7 +861,7 @@ def account(db, c, u, n, b, t):
     series = db.execute('SELECT d,value FROM club_snap22 WHERE c=? AND u=? ORDER BY d DESC LIMIT 366',(c,u)).fetchall()[::-1]
     out = dict(a, benchmark=index_comparison22(db,c,u,t,total),
                dividends=[x for code in pos for x in div_calendar22.get(code,[]) if x['day']>=today],
-               league=league_view22(db,c,u,t), positions=pos, wealth=series, rich=club['rich'], breakdown=club['ingame'], journal=club['history'], value=total, prev=before[-1] if before else None, snaps=snaps, orders=orders, history=history,
+               positions=pos, wealth=series, rich=club['rich'], breakdown=club['ingame'], journal=club['history'], value=total, prev=before[-1] if before else None, snaps=snaps, orders=orders, history=history,
                ranking=sorted(ranking, key=lambda r: -r['gain']), popular=popular, note=note, now=t,
                fx=[str(fx[0]), fx[1]] if fx else None, fee_bp=FEE_BP, fx_bp=FX_BP, ndfl=NDFL,
                wallet=club['safe'], capital=dict(wallet=club['safe'], savings=club['vault']['savings'], invest=total // 100,

@@ -111,7 +111,6 @@ function home(){
    <small>Кошелёк ${rubs(c.wallet)} · Биржа ${rubs(c.invest)}${c.savings?' · Вклад '+rubs(c.savings):''}${c.ingame?' · В играх '+rubs(c.ingame):''}${c.lent?' · Выдано в долг '+rubs(c.lent):''}${c.debt?` · <span class="down">Долги −${rubs(c.debt)}</span>`:''}</small></div>
  </section>
  <div class="acts"><button onclick="capital22()">Мой капитал · Forbes</button><button onclick="location.replace('/business?shares=1'+location.hash)">Доли игроков ↗</button></div>
- <button class="league22" onclick="league22()"><b>Лига фондов　↗</b><span>${S.league.me?esc(S.league.me.team)+' · '+fmt(S.league.me.value)+' баллов':'Создать команду · 100 000 баллов'}</span></button>
  <div class="sec"><h2>Мои активы</h2>${pos.length?`<small><a class="gold" onclick="go('folio')">Все</a></small>`:''}</div>
  <div class="card">${pos.length?pos.slice(0,5).map(([i,p])=>holdingRow(i,p)).join(''):`<div class="empty">Пока пусто. Пополните счёт и купите первую бумагу на вкладке «Рынок».</div>`}</div>
  ${moved.length?`<div class="sec"><h2>Лидеры дня</h2></div><div class="lead"><div class="card"><small>Рост</small>${moved.slice(0,5).map(([i,x])=>mini(i,x)).join('')}</div><div class="card"><small>Падение</small>${moved.slice(-5).reverse().map(([i,x])=>mini(i,x)).join('')}</div></div>`:''}
@@ -219,27 +218,6 @@ function alert22(){
  if(!Number.isSafeInteger(target)||target<=0||!i.mark){$('alert22').textContent='Укажи цену';return}
  alerts22.set(i.code,{px:target,up:target>=i.mark})
  $('alert22').textContent='Отменить · '+px(target,i.cur);watch()
-}
-async function contest22(body){
- try{if(await act(body))league22()}catch(e){$('errorLeague22').textContent=e.message}
-}
-function league22(){
- const {me,teams}=S.league
- const codes=Object.keys(CAT).map(I).filter(i=>['ru','us','crypto','fund'].includes(i.cat)&&i.px).sort((a,b)=>a.code.localeCompare(b.code))
- sheet(`<h2>Лига фондов</h2><p class="note">До понедельника, 00:00 МСК. Каждый участник управляет 100 000 турнирных баллов. Результат фонда — средняя доходность участников. Баллы отдельно от кошелька и капитала. Расчёт по изменению цены в валюте инструмента, без комиссий и дивидендов.</p>
- ${!me?`<input id="teamName22" placeholder="Название нового фонда" maxlength="24"><button class="go main" onclick="contest22({op:'join22',team:$('teamName22').value})">Создать фонд</button>`:`
- <div class="card hero"><small>${esc(me.team)} · моя часть</small><h2>${fmt(me.value)} баллов · ${sign(me.value/1000-100,x=>fmt(x,2))}%</h2>
- <small>${me.benchmark==null?'Нет актуального сравнения с IMOEX':'IMOEX с момента входа '+sign(me.benchmark,fmt)+'%'}</small>
- ${me.code?`<p>${esc(me.code)} · ×${me.lev} · вход ${fmt(me.entry/1e6,5)}${me.stale?' · нет свежей цены':''}</p>
- <button class="go sell" onclick="contest22({op:'exit22',code:S.league.me.code})">Закрыть позицию</button>`:me.cash?`
- <select id="instrument22" aria-label="Инструмент">${codes.map(i=>`<option value="${esc(i.code)}">${esc(i.code)} · ${px(i.px,i.cur)}</option>`).join('')}</select>
- <p class="note">В позицию направляются все ваши баллы. Плечо ×2 удваивает изменение. При наблюдаемом падении на 50% позиция обнуляется до следующей недели.</p>
- <div class="acts">${[1,2].map(n=>`<button onclick="if(confirm('Открыть позицию ×${n} на все турнирные баллы?'))contest22({op:'long22',code:$('instrument22').value,leverage:${n}})">Лонг ×${n}</button>`).join('')}</div>`:'До следующей недели'}</div>`}
- <p id="errorLeague22" class="down"></p>
- <h2>Команды недели</h2>${teams.map((f,i)=>`<section class="card"><div class="row"><b>${i+1}. ${esc(f.name)}</b><b class="${cls(f.pct)}">${sign(f.pct,x=>fmt(x,2))}%</b></div>
- ${f.members.map(m=>`<div class="row cut22"><span>${esc(m.name)} · ${esc(m.code||'Баллы')}${m.stale?' *':''}</span><b>${fmt(m.value)}</b></div>`).join('')}
- ${me?'':`<button class="go main" data-team="${esc(f.name)}" onclick="contest22({op:'join22',team:this.dataset.team})" >Вступить до понедельника</button>`}</section>`).join('')}
- <small>* Нет свежей цены. Без котировки используется последняя известная цена или цена входа.</small>`)
 }
 function capital22(){
  const c=S.capital,g=S.breakdown
