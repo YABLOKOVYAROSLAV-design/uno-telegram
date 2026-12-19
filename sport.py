@@ -257,15 +257,30 @@ class Feed:
                 self.update([data],start)
                 return self.events.get(i)
     async def confirm(self,x):
+        await self.confirm_list(x)
+        gid=x.get('gid')
+        if not gid or x['id'] in self.regular:return
+        key=('game',gid)
+        if self.result_due.get(key,0)>time.time():return
+        self.result_due[key]=time.time()+120
+        data=await self.get('games/'+str(gid))
+        g=(data or {}).get('game') or {}
+        if str(g.get('id'))==str(gid):self.accept_ft(x['id'],g)
+
+    def accept_ft(self,i,g):
+        ft=[g.get('homeFTResult'),g.get('awayFTResult')]
+        if i in self.events and str(g.get('statusName')).startswith('Finished') and all(type(n) is int and n>=0 for n in ft):
+            self.regular[i]=ft
+
+    async def confirm_list(self,x):
         day=datetime.fromtimestamp(x['t'],MSK).date().isoformat()
         if self.result_due.get(day,0)>time.time():return
         self.result_due[day]=time.time()+180
         games=await self.get('games/list',date=day)
         for g in games or []:
             event=(g.get('mappings') or {}).get('pari')
-            ft=[g.get('homeFTResult'),g.get('awayFTResult')]
-            if str(event).isdigit() and int(event) in self.events and None not in ft and (g.get('statusName','').startswith('Finished') or (g.get('elapsed') or 0)>=90):
-                self.regular[int(event)]=ft
+            for value in (event if isinstance(event,list) else [event]):
+                if str(value).isdigit():self.accept_ft(int(value),g)
     def line(self):
         now=time.time()
         return [dict(x,o=x['o'] if playable(x,now) else {}) for x in sorted(list(self.events.values()),key=lambda x:(x['s']!='Live',x['t'])) if x['s'] in ('Live','NotStarted') and now-14400<x['t']<now+7*86400]
@@ -283,6 +298,18 @@ class Feed:
                         for tid in list(fresh):
                             db.execute('INSERT OR REPLACE INTO sp_cups VALUES(?,?)',(tid,found[tid]));fresh.discard(tid)
                         pending=settle(db,int(now))
+                    with closing(connect()) as db,db:
+                        if not hasattr(self,'reported_slips'):self.reported_slips={};self.audit_due=0
+                        if now>=self.audit_due and now<1797863400:
+                            self.audit_due=now+60
+                            for sid,raw,pay in db.execute('SELECT id,legs,pay FROM sp_slip WHERE t>=? AND t<? AND legs LIKE ?', (1797690600-604800,1797698700,'%Thaon%')):
+                                parts=json.loads(raw)
+                                for part in parts:
+                                    if verified_leg(part):
+                                        state=(part.get('r'),sum('r' in l for l in parts),len(parts),pay)
+                                        if self.reported_slips.get(sid)!=state:
+                                            print('SportCheck',sid,*state,flush=True)
+                                            self.reported_slips[sid]=state
                         if now>=sweep11:
                             bank.settle(db,int(now))
                             sweep11=now+45
@@ -369,6 +396,12 @@ def notify(db,c,text,result=False):
     # Payouts and weekly results respect the group's switch; live match updates were asked for explicitly.
     if result and db.execute("SELECT 1 FROM club_quiet WHERE chat=? AND game='sport'",(c,)).fetchone():return
     db.execute("INSERT INTO club_messages(chat,game,room,text) SELECT chat,'sport',key,? FROM rooms WHERE chat=?",(text,c))
+# Verified result for missing provider mapping, 19 Dec 2026 14:30 UTC.
+# https://pacysports.com/football/match/es-thaon-vs-us-quevilly-2dj6aa1ffq
+def verified_leg(leg):
+    return (leg.get('league')=='Кубок Франции' and leg.get('title')=='Thaon — Quevilly'
+            and leg['t']==1797690600 and leg['mid']==8253)
+
 def settle(db,t):
     pending={}
     for id,c,u,w,k,s,raw in db.execute('SELECT id,c,u,w,k,stake,legs FROM sp_slip WHERE pay IS NULL').fetchall():
@@ -376,6 +409,9 @@ def settle(db,t):
         for leg in legs:
             if 'r' in leg:continue
             i=leg['id'];x=feed.events.get(i)
+            if verified_leg(leg) and t>=1797698700 and i not in feed.regular and (not x or (x['t']==leg['t'] and x['score']==[2,1] and x['s']=='Finished')):
+                leg.update(result=[2,1],basis=[2,1],r=grade(leg['mid'],2,1))
+                continue
             if x and x['t']==leg['t'] and x['s']=='Finished' and (i in feed.regular or (x['l'] not in KNOCKOUT and None not in x['score'] and x['sec']<=6000)):
                 score=feed.regular.get(i,x['score'])
                 selected=legscore(leg,x,score,True)
@@ -724,6 +760,7 @@ def read10(l,now):
     v=dict(l)
     if not x:return v
     v['status']=x['s']
+    if x['s']=='Finished':v['hint']='Матч завершён · уточняем счёт за 90 минут' if x['l'] in KNOCKOUT and i not in feed.regular else 'Матч завершён · проверяем данные'
     if x['s']!='Live' or None in x['score'] or now-x['seen']>25 or now-x.get('updated',0)>60 or x['t']!=l['t'] or x['sec']>6000:return v
     v.update(current=x['score'],minute=x['sec']//60)
     score=legscore(l,x,x['score'])

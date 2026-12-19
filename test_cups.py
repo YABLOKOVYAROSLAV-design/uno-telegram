@@ -67,3 +67,15 @@ class Cups(TestCase):
             sport.feed.regular[x['id']] = [1, 1]
             sport.settle(db, x['t'] + 9100)
             self.assertEqual(db.execute('SELECT pay FROM sp_slip').fetchone()[0], 0)
+
+    def test_missing_mapping_system(self):
+        with closing(sqlite3.connect(':memory:')) as db,db:
+            club.schema(db);sport.schema(db);bank.schema(db)
+            leg=dict(league='Кубок Франции',title='Thaon — Quevilly',id=9001,t=1797690600,mid=8253,price=1.53)
+            self.assertFalse(sport.verified_leg(dict(leg,t=leg['t']+86400)))
+            legs=[leg]+[dict(id=j,t=leg['t'],mid=8250,price=1.5) for j in range(5)]
+            db.execute("INSERT INTO sp_slip(c,u,w,t,nonce,k,stake,legs) VALUES(-1,'1',-1,0,'n',4,20000,?)",(json.dumps(legs),))
+            sport.settle(db,1797699000)
+            raw,pay=db.execute('SELECT legs,pay FROM sp_slip').fetchone()
+            self.assertEqual(json.loads(raw)[0]['r'],-1)
+            self.assertIsNone(pay)
