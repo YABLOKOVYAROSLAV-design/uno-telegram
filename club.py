@@ -857,7 +857,7 @@ def is_admin(p):
     return p in admin.admins()
 
 # Games whose results the bot posts to the group. A row in club_quiet turns them off.
-NOTIFY=('uno',*GAMES,'sport','markets')
+NOTIFY=('uno',*GAMES,'sport','markets','business')
 def quiet(db,chat,k):
     return db.execute('SELECT 1 FROM club_quiet WHERE chat=? AND game=?',(chat,k)).fetchone() is not None
 def muted(db,chat):

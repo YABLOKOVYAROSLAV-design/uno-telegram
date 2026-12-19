@@ -119,6 +119,9 @@ def settle(db,t):
 def portfolio(db,c,u):
     """Whole rubles on the exchange account. stocks.py replaces this at import."""
     return 0
+def business(db,c,u):
+    """(value of business shares, pawnshop debt) in rubles. business.py replaces this at import."""
+    return 0,0
 def rake(paid,fee):
     """Club commission on a table payout: RAKE% of what the player takes, never more than the profit."""
     return max(0,min(paid-fee,paid*RAKE//100))
@@ -128,7 +131,8 @@ def fund_total(db,c):
     return first(db,'SELECT coalesce(sum(n),0) FROM b11_fund WHERE c=?',c)
 def taxable(db,c,u):
     """Wallet plus deposit minus the bank loan principal: borrowed money is not taxed."""
-    return portfolio(db,c,u)+first(db,"""SELECT p.safe+coalesce(v.amount,0)-coalesce(l.principal,0) FROM b11_user p
+    assets,owe=business(db,c,u)
+    return portfolio(db,c,u)+assets-owe+first(db,"""SELECT p.safe+coalesce(v.amount,0)-coalesce(l.principal,0) FROM b11_user p
         LEFT JOIN vault_save v ON v.c=p.c AND v.u=p.u LEFT JOIN vault_loan l ON l.c=p.c AND l.u=p.u AND l.active=1
         WHERE p.c=? AND p.u=?""",c,u)
 def wealth_tax(capital):
@@ -173,10 +177,10 @@ def wealth(db,c):
        SELECT p.u,p.n,p.safe+coalesce(v.amount,0)-coalesce(l.principal,0)+coalesce(net.value,0) AS capital
        FROM b11_user p LEFT JOIN vault_save v ON v.c=p.c AND v.u=p.u LEFT JOIN vault_loan l ON l.c=p.c AND l.u=p.u AND l.active=1 LEFT JOIN net ON net.u=p.u
        WHERE p.c=? ORDER BY capital DESC,p.u"""
-    rows=[dict(id=u,n=n,value=value+ingame(db,c,u)['total']) for u,n,value in db.execute(sql,(c,c,c))]
+    rows=[dict(id=u,n=n,value=value+ingame(db,c,u)['total']-business(db,c,u)[1]) for u,n,value in db.execute(sql,(c,c,c))]
     return sorted(rows,key=lambda x:(-x['value'],x['id']))
 def ingame(db,c,u):
-    """Rubles on a table, a football coupon, a forecast or the exchange account right now."""
+    """Rubles on a table, a football coupon, a forecast, the exchange account or business shares right now."""
     sport=first(db,"""SELECT coalesce(sum(f.own-f.returned),0) FROM fund12 f JOIN sp_slip b ON b.id=f.id
         WHERE b.c=? AND b.u=? AND b.pay IS NULL AND f.legacy=0""",c,u)
     try:forecasts=first(db,"SELECT coalesce(sum(stake),0) FROM pm_bet WHERE c=? AND u=? AND pay IS NULL",c,u)
@@ -189,7 +193,8 @@ def ingame(db,c,u):
         if s.get('phase')=='game' and u in s.get('ps',[]):
             tables+=s.get('_fees11',{}).get(u,s.get('stake',0)*s.get('series10',1))
     invest=portfolio(db,c,u)
-    return dict(sport=sport,forecasts=forecasts,tables=tables,invest=invest,total=sport+forecasts+tables+invest)
+    biz=business(db,c,u)[0]
+    return dict(sport=sport,forecasts=forecasts,tables=tables,invest=invest,business=biz,total=sport+forecasts+tables+invest+biz)
 def journal(db,c,u,before=0):
     return [dict(id=i,t=t,kind=k,n=n,delta=z,label=l) for i,t,k,n,z,l in db.execute('SELECT id,t,kind,n,delta,label FROM b11_tx WHERE c=? AND u=? AND id<? ORDER BY id DESC LIMIT 40',(c,u,before or 2**62))]
 def state(db,c,u,t):
@@ -198,9 +203,10 @@ def state(db,c,u,t):
     p=peers(db,c,u,t)
     v=vault(db,c,u,t)
     play=ingame(db,c,u)
-    debt=contract(db,c,u)[1]
+    pawn=business(db,c,u)[1]
+    debt=contract(db,c,u)[1]+pawn
     net=sum((1 if q['out'] else -1)*min(q['n'],q['owed']) for q in p['deals'] if q['status']=='live')
-    capital=max(0,safe+net+v['savings']+play['total']-(v['loan'] or {}).get('principal',0))
+    capital=max(0,safe+net+v['savings']+play['total']-(v['loan'] or {}).get('principal',0)-pawn)
     tier=sum(capital>=cut for cut,_ in TIERS)-1
     d=day(t)
     games=first(db,"SELECT count(distinct g) FROM b11_games WHERE c=? AND u=? AND d=? AND rivals<>''",c,u,d)
@@ -519,7 +525,7 @@ def rights(db,c,u):
 
 def provenance(db,c,u,kind,d):
     """Every ruble in the wallet is the same. One rule: borrowed money is not put on deposit or lent on."""
-    if kind in ('save','lend'):need(not contract(db,c,u)[1],'Пока есть кредит или заём, вклад и выдача займов недоступны')
+    if kind in ('save','lend'):need(not contract(db,c,u)[1] and not business(db,c,u)[1],'Пока есть кредит или заём, вклад и выдача займов недоступны')
 
 def weekly(db,c,u,w):
     n=first(db,"""SELECT coalesce(sum(coalesce(b.pay,0)-b.stake+coalesce(f.own-f.returned,0)),0)

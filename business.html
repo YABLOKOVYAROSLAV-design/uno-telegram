@@ -1,0 +1,114 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>P28 Бизнес</title><script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#0d0b08;--card:#1a1610;--card2:#231d14;--line:#33291b;--text:#f6efe3;--mute:#a99b85;--gold:#f2c35b;--up:#45d695;--down:#ff6b7f}
+*{box-sizing:border-box}html{background:var(--bg)}body{margin:0 auto;max-width:640px;color:var(--text);font:15px/1.38 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-variant-numeric:tabular-nums;padding:0 14px calc(40px + env(safe-area-inset-bottom))}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;border:0;background:var(--card2);border-radius:14px;padding:11px 14px;font-weight:650;min-height:44px}button:disabled{opacity:.45}
+input,select{width:100%;background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:16px;outline:none}input:focus{border-color:var(--gold)}
+small,.mute{color:var(--mute)}small{font-size:12.5px}.up{color:var(--up)}.down{color:var(--down)}.gold{color:var(--gold)}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:12px 0 10px;background:linear-gradient(var(--bg) 80%,#0d0b0800)}
+header .back{background:none;padding:8px 4px;color:var(--mute);min-height:36px}header .logo{flex:1;font-weight:800}header .logo i{font-style:normal;color:var(--gold)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:16px;margin:12px 0}
+.hero{background:radial-gradient(120% 90% at 100% 0%,#5a3d12 0%,transparent 60%),linear-gradient(160deg,#241c12,#15110b);border-color:#4a3a20}
+.hero h1{font-size:32px;margin:4px 0 2px;letter-spacing:-.03em}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sec{display:flex;justify-content:space-between;align-items:baseline;margin:22px 2px 4px}.sec h2{font-size:19px;margin:0}
+.biz{display:grid;grid-template-columns:62px 1fr;gap:12px;align-items:start}
+.art{width:62px;height:62px;border-radius:18px;display:grid;place-items:center;font-size:32px;box-shadow:inset 0 0 0 1px #ffffff1a}
+.art.coffee{background:linear-gradient(140deg,#7a4a24,#3a2010)}.art.book{background:linear-gradient(140deg,#1d5a3a,#0b2a1b)}.art.slots{background:linear-gradient(140deg,#7a1d4a,#33091f)}.art.pawn{background:linear-gradient(140deg,#6a5a1d,#2c240a)}
+.biz h3{margin:0;font-size:17px}.price{font-size:20px;font-weight:750;margin-top:6px}
+.tag{display:inline-block;font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:8px;background:var(--card2);color:var(--mute);margin:6px 4px 0 0}
+.tag.on{background:#3a2c10;color:var(--gold)}
+.acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.acts button{flex:1;min-width:30%;font-size:13.5px;padding-left:6px;padding-right:6px}.main{background:var(--gold);color:#1d1404}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}.grid3 div{background:#0f0c08aa;border-radius:14px;padding:9px 10px}.grid3 b{display:block;font-size:15px;margin-top:2px;white-space:nowrap}
+.bar{height:7px;border-radius:4px;background:var(--card2);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--gold)}
+.chart{display:flex;align-items:center;gap:2px;height:58px;margin-top:12px}.chart i{flex:1;border-radius:2px;min-height:1px}
+.log{margin-top:10px;font-size:13px;max-height:180px;overflow:auto}.log div{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}.log div:last-child{border:0}
+.people{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+details summary{cursor:pointer;color:var(--mute);padding:8px 0;font-size:14px}
+dialog{border:0;padding:0;background:var(--card);color:var(--text);width:100%;max-width:640px;max-height:94dvh;margin:auto auto 0;border-radius:24px 24px 0 0;overflow:auto}
+dialog::backdrop{background:#000a}dialog .in{padding:18px 16px calc(18px + env(safe-area-inset-bottom))}dialog .x{float:right;background:var(--card2);min-height:34px;padding:6px 11px}
+.go{width:100%;font-size:16px;min-height:52px;margin-top:12px}.err{color:var(--down);min-height:20px;font-size:13.5px;margin-top:6px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.chips button{min-height:36px;padding:7px 12px;font-size:13.5px}.chips button.on{background:var(--text);color:var(--bg)}
+.sum{background:var(--card2);border-radius:14px;padding:10px 12px;margin:10px 0;font-size:14px}.sum .row{padding:3px 0}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;background:#f6efe3;color:#0d0b08;padding:11px 16px;border-radius:14px;font-weight:600;font-size:14px;max-width:92%;box-shadow:0 8px 30px #0008;display:none}
+.empty{color:var(--mute);text-align:center;padding:18px 6px}.note{font-size:12.5px;color:var(--mute);margin:8px 2px}
+</style></head><body>
+<header><button class="back" id="back">‹ Клуб</button><div class="logo">P28 <i>Бизнес</i></div><small id="wallet"></small></header>
+<main id="main"><div class="empty">Загружаем…</div></main>
+<dialog id="dlg"><div class="in" id="dlgIn"></div></dialog><div id="toast" role="status"></div>
+<script>
+const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();try{tg?.setHeaderColor('#0d0b08');tg?.setBackgroundColor('#0d0b08')}catch(e){}
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const rub=n=>Number(n).toLocaleString('ru-RU')+'\u00a0₽',sign=n=>(n>0?'+':n<0?'−':'')+rub(Math.abs(n)),cls=n=>n>0?'up':n<0?'down':'mute'
+const ART={coffee:'☕',book:'⚽',slots:'🎰',pawn:'💍'}
+const dt=t=>new Date(t*1000).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
+let S=null,busy=false
+function toast(m){if(!m)return;const e=$('toast');e.textContent=m;e.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>e.style.display='none',3400)}
+async function api(body){const r=await fetch('/business-api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:tg?.initData||'',...body}),signal:AbortSignal.timeout(15000)})
+ const d=await r.json().catch(()=>({error:'Сервер не ответил'}));if(!r.ok||d.error)throw new Error(d.error||'Ошибка');return d}
+async function load(){try{S=await api({op:'view'});render()}catch(e){$('main').innerHTML=`<div class="empty">${esc(e.message)}<br><br><button onclick="load()">Повторить</button></div>`}}
+async function act(body,keep){if(busy)return;busy=true;try{S=await api(body);if(!keep)closeSheet();render();toast(S.note);return true}catch(e){if(keep)throw e;toast(e.message)}finally{busy=false}}
+function sheet(html){$('dlgIn').innerHTML='<button class="x" onclick="closeSheet()">✕</button>'+html;if(!$('dlg').open)$('dlg').showModal()}
+function closeSheet(){if($('dlg').open)$('dlg').close()}
+function render(){
+ $('wallet').textContent='Кошелёк '+rub(S.wallet)
+ const inc=S.offers.filter(o=>!o.out)
+ $('main').innerHTML=`<section class="card hero"><small>Мои бизнесы</small><h1>${rub(S.assets)}</h1><small>${S.pledged?`доли ${rub(S.assets-S.pledged)} · взносы в складчинах ${rub(S.pledged)}`:`стоимость долей в капитале · при продаже клубу ${S.rules.resale}% вложенного`}${S.debt?` · <span class="down">долг ломбарду ${rub(S.debt)}</span>`:''}</small></section>
+ ${inc.length?`<div class="sec"><h2>Вам предлагают</h2></div>${inc.map(o=>`<div class="card"><b>${esc(o.seller)}</b> продаёт ${o.pct}% · ${esc(name(o.kind))} за <b>${rub(o.price)}</b><div class="acts"><button class="main" onclick="act({op:'accept',offer:${o.id}})">Купить долю</button><button onclick="act({op:'decline',offer:${o.id}})">Отказаться</button></div></div>`).join('')}`:''}
+ ${S.mine.length?`<div class="sec"><h2>Мои</h2></div>${S.mine.map(mineCard).join('')}`:''}
+ <div class="sec"><h2>Купить</h2><small>цена уходит в фонд клуба</small></div>${S.catalog.map(shop).join('')}
+ ${pawnBlock()}
+ ${S.club.length?`<div class="sec"><h2>Бизнесы клуба</h2></div><div class="card">${S.club.map(b=>`<div class="row" style="padding:7px 0"><span>${ART[b.kind]} <b>${esc(b.name)}</b>${b.kind==='coffee'?` · ${b.level} ур.`:''}<br><small>${b.owners.map(o=>esc(o.name)+' '+o.pct+'%').join(', ')}</small></span><small>${rub(b.week_in)} за неделю</small></div>`).join('')}</div>`:''}
+ <details class="card"><summary>Как это работает</summary><div class="note">
+ <p><b>Кофейня.</b> Выручка ${rub(2000)}–${rub(3600)} в день, в выходные на 20% больше, расходы ${rub(1300)} в день. Иногда приходит блогер (×2) или ломается кофемашина (день без выручки). Деньги копятся в кассе: соберите их хотя бы раз в ${S.rules.kassa_days} дня, иначе кофейня закроется до вашего прихода. Управляющий собирает кассу сам за ${S.rules.manager}% выручки. Улучшения: 2 уровень за ${rub(30000)} (выручка ×1,4), 3 уровень за ${rub(60000)} (×1,8).</p>
+ <p><b>Контора и автоматы</b> получают процент с оборота остальных игроков, ставки владельцев не считаются. В зачёт идут купоны с коэффициентом от ${String(S.rules.min_odds).replace('.',',')} и раунды казино, где можно было выиграть хотя бы ×2. Из нескольких одиночных ставок на один матч считается одна, самая крупная. Ставки с фрибета идут в зачёт на ${S.rules.freebet}%, возвраты и отменённые купоны не идут. У дохода есть потолок на неделю. Касса выплачивается владельцам каждый день сама.</p>
+ <p><b>Ломбард.</b> Из ${rub(250000)} лицензия стоит ${rub(50000)}, а ${rub(200000)} становятся кассой ломбарда и остаются вашими. Займ: до ${rub(S.rules.loan_max)}, до ${S.rules.loan_share}% счёта на Бирже и не больше кассы, ${S.rules.loan_rate/100}% в неделю, на 7 или 14 дней. Если не вернуть в срок, долг спишется из кошелька, а нехватка — продажей бумаг на Бирже.</p>
+ <p><b>Складчина.</b> Дорогие бизнесы можно купить вместе. Взнос от ${rub(10000)}, доли и доход делятся по взносам. Если за ${S.rules.pool_hours/24} дня не собрали всю сумму, взносы вернутся. Решения (улучшить, продать клубу) принимает тот, у кого больше всего долей. Долю можно продать другому игроку по своей цене.</p></div></details>`}
+function name(k){return S.catalog.find(c=>c.kind===k)?.name||k}
+function mineCard(b){const wk=b.cap?Math.min(100,b.week_in/b.cap*100):0,mx=Math.max(1,...b.chart.map(x=>Math.abs(x[1])))
+ return `<div class="card"><div class="biz"><div class="art ${b.kind}">${ART[b.kind]}</div><div><h3>${esc(b.name)}${b.kind==='coffee'?` · ${b.level} уровень`:''}</h3>
+ <small>${b.owners.map(o=>esc(o.name)+' '+o.pct+'%').join(' · ')}</small>
+ ${b.kind==='coffee'?`<div><span class="tag ${b.manager?'on':''}">${b.manager?'Управляющий нанят':'Без управляющего'}</span>${!b.manager&&b.idle>=2?`<span class="tag" style="color:var(--down)">${b.idle>=S.rules.kassa_days?'Касса не собрана '+b.idle+' дн. · выручка стоит':'Соберите кассу: через '+(S.rules.kassa_days-b.idle)+' дн. выручка встанет'}</span>`:''}</div>`:''}</div></div>
+ <div class="grid3"><div><small>${b.kind==='pawn'?'Касса ломбарда':'В кассе'}</small><b class="${b.kassa<0?'down':''}">${rub(b.kassa)}</b></div><div><small>Доход недели</small><b>${rub(b.week_in)}</b></div><div><small>Ваша доля</small><b>${rub(Math.floor(b.worth*b.mine/100))}</b></div></div>
+ ${b.cap?`<div style="margin-top:10px"><div class="row"><small>Потолок недели</small><small>${rub(b.week_in)} из ${rub(b.cap)}</small></div><div class="bar"><i style="width:${wk}%"></i></div></div>`:''}
+ ${b.kind==='coffee'?`<small style="display:block;margin-top:8px">Выручка ${rub(b.revenue[0])}–${rub(b.revenue[1])} в день, расходы ${rub(b.cost)}</small>`:''}
+ <div class="chart" title="Итог по дням за 30 дней">${b.chart.map(([d,n])=>`<i style="height:${Math.max(2,Math.abs(n)/mx*100)}%;background:${n>0?'var(--up)':n<0?'var(--down)':'var(--card2)'}" title="${d}: ${n}"></i>`).join('')}</div>
+ ${b.kind==='pawn'&&b.loans.length?`<div class="log">${b.loans.map(l=>`<div><span>${esc(l.name)} · ${rub(l.n)}<br><small>вернуть ${rub(l.owed-l.paid)} до ${dt(l.due)}</small></span><b class="${l.status==='overdue'?'down':''}">${l.status==='overdue'?'просрочен':'в займе'}</b></div>`).join('')}</div>`:''}
+ <div class="acts">${b.kind!=='pawn'||b.kassa>0?`<button class="main" onclick="act({op:'collect',id:${b.id}})">${b.kind==='pawn'?'Забрать кассу':'Собрать'}</button>`:''}
+ ${b.kind==='coffee'&&b.major&&b.next?`<button onclick="if(confirm('Улучшить за ${rub(b.next[0])}?'))act({op:'upgrade',id:${b.id}})">Улучшить · ${rub(b.next[0])}</button>`:''}
+ ${b.kind==='coffee'&&b.major?`<button onclick="act({op:'manager',id:${b.id}})">${b.manager?'Уволить менеджера':'Менеджер · 15 %'}</button>`:''}
+ <button onclick="offerSheet(${b.id})">Продать долю</button>
+ ${b.major?`<button onclick="if(confirm('Продать клубу за ${rub(Math.floor(b.invested*S.rules.resale/100)+Math.max(0,b.kassa))}?'))act({op:'sell',id:${b.id}})">Продать клубу</button>`:''}</div>
+ <details><summary>Журнал</summary><div class="log">${b.log.map(x=>`<div><span>${esc(x.label)}<br><small>${dt(x.t)}</small></span><b class="${cls(x.n)}">${x.n?sign(x.n):''}</b></div>`).join('')}</div></details></div>`}
+function shop(c){
+ const pool=c.pool,got=pool?pool.people.reduce((s,p)=>s+p.n,0):0,mine=pool?.people.find(p=>p.id===S.me)
+ let foot=''
+ if(c.taken)foot=`<span class="tag">Уже есть в клубе · можно купить долю у владельцев</span>`
+ else if(c.kind==='coffee')foot=S.mine.some(b=>b.kind==='coffee')?`<span class="tag on">У вас уже есть кофейня</span>`:`<div class="acts"><button class="main" ${S.wallet<c.price?'disabled':''} onclick="if(confirm('Купить кофейню за ${rub(c.price)}?'))act({op:'buy',kind:'coffee'})">Купить</button></div>${S.wallet<c.price?`<small>Не хватает ${rub(c.price-S.wallet)}</small>`:''}`
+ else if(pool)foot=`<div style="margin-top:10px"><div class="row"><small>Складчина · ${pool.people.map(p=>esc(p.name)+' '+rub(p.n)).join(', ')}</small><small>${rub(got)} из ${rub(c.price)}</small></div><div class="bar"><i style="width:${got/c.price*100}%"></i></div>
+  <div class="acts"><button class="main" onclick="pledgeSheet('${c.kind}',${pool.id},${c.price-got})">${mine?'Добавить взнос':'Вложиться'}</button>${mine?`<button onclick="act({op:'unpledge',pool:${pool.id}})">Забрать взнос</button>`:''}</div></div>`
+ else foot=`<div class="acts"><button class="main" ${S.wallet<c.price?'disabled':''} onclick="if(confirm('Купить за ${rub(c.price)}?'))act({op:'buy',kind:'${c.kind}'})">Купить целиком</button><button onclick="pledgeSheet('${c.kind}',0,${c.price})">Складчина</button></div>`
+ return `<div class="card"><div class="biz"><div class="art ${c.kind}">${ART[c.kind]}</div><div><h3>${esc(c.name)}</h3><small>${esc(c.about)}</small><div class="price">${rub(c.price)}</div>
+ ${c.cap?`<span class="tag">потолок ${rub(c.cap)} в неделю</span>`:''}${c.kind==='coffee'&&c.count?`<span class="tag">в клубе: ${c.count}</span>`:''}</div></div>${foot}</div>`}
+function pledgeSheet(kind,pool,left){sheet(`<b style="font-size:19px">${pool?'Взнос в складчину':'Открыть складчину'}</b><p class="mute" style="font-size:13.5px">${esc(name(kind))} · осталось собрать ${rub(left)} · в кошельке ${rub(S.wallet)}</p>
+ <input id="amt" inputmode="numeric" placeholder="Сумма взноса, ₽"><div class="chips">${[10000,25000,50000,100000,left].filter((x,i,a)=>x<=left&&a.indexOf(x)===i).map(x=>`<button onclick="$('amt').value=${x}">${x===left?'Весь остаток':rub(x)}</button>`).join('')}</div>
+ <p class="note">Доля в бизнесе будет равна вашей части взноса. Если за 3 дня сумма не соберётся, взнос вернётся в кошелёк.</p><div class="err" id="err"></div>
+ <button class="go main" onclick="sendPledge('${kind}',${pool})">Внести</button>`)}
+async function sendPledge(kind,pool){const n=parseInt($('amt').value)||0;try{await act(pool?{op:'pledge',pool,n}:{op:'pool',kind,n},true);closeSheet()}catch(e){$('err').textContent=e.message}}
+function offerSheet(id){const b=S.mine.find(x=>x.id===id);sheet(`<b style="font-size:19px">Продать долю</b><p class="mute" style="font-size:13.5px">${esc(b.name)} · у вас ${b.mine}% · ваша часть оценки ${rub(Math.floor(b.worth*b.mine/100))}</p>
+ <small>Кому</small><select id="to">${S.people.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>
+ <small style="display:block;margin-top:10px">Сколько процентов</small><input id="pct" inputmode="numeric" value="${Math.floor(b.mine)}">
+ <small style="display:block;margin-top:10px">Цена, ₽</small><input id="price" inputmode="numeric" placeholder="Например, ${Math.floor(b.worth*b.mine/100)}">
+ <p class="note">Покупатель получит предложение в разделе «Бизнес» и сможет принять его за 48 часов.</p><div class="err" id="err"></div><button class="go main" onclick="sendOffer(${id})">Предложить</button>`)}
+async function sendOffer(id){try{await act({op:'offer',id,to:$('to').value,pct:parseInt($('pct').value)||0,price:parseInt($('price').value)||0},true);closeSheet()}catch(e){$('err').textContent=e.message}}
+function pawnBlock(){const shop=S.club.find(b=>b.kind==='pawn');if(!shop&&!S.loans.length)return ''
+ const l=S.loans[0]
+ return `<div class="sec"><h2>Занять в ломбарде</h2></div><div class="card">${l?`<div class="row"><span>Заём ${rub(l.n)}<br><small>вернуть до ${dt(l.due)}</small></span><b class="${l.status==='overdue'?'down':''}">${rub(l.owed-l.paid)}</b></div>${l.status==='overdue'?'<small class="down">Просрочен: долг спишется из кошелька и продажей бумаг на Бирже</small>':''}<div class="acts"><button class="main" onclick="act({op:'repay',loan:${l.id}})">Вернуть из кошелька</button></div>`
+ :S.mine.some(b=>b.kind==='pawn')?'<div class="empty">Владельцы не берут займы в своём ломбарде</div>':`<small>Счёт на Бирже ${rub(S.stocks)} · доступно до <b class="gold">${rub(S.limit)}</b></small>${S.limit>=1000?`<input id="loan" inputmode="numeric" placeholder="Сумма, от 1 000 ₽" style="margin-top:10px"><div class="chips"><button class="on" id="d7" onclick="days=7;$('d7').className='on';$('d14').className=''">7 дней · 4%</button><button id="d14" onclick="days=14;$('d14').className='on';$('d7').className=''">14 дней · 8%</button></div><button class="go main" onclick="act({op:'borrow',n:parseInt($('loan').value)||0,days})">Взять заём</button>`:'<p class="note">Заём выдаётся под залог бумаг на Бирже: до половины стоимости счёта.</p>'}`}</div>`}
+let days=7
+$('back').onclick=()=>location.replace('/club'+location.hash)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('dlg').open)load()})
+setInterval(()=>{if(!document.hidden&&!$('dlg').open&&!busy)load()},45000)
+load()
+</script></body></html>
