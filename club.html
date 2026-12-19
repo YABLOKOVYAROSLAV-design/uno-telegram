@@ -667,6 +667,32 @@ body.lite .free17>button{animation:none}
 .reel13.spin13 b{animation:wheel18 .18s linear infinite}
 @keyframes wheel18{from{transform:rotateX(-85deg) translateZ(24px)}to{transform:rotateX(85deg) translateZ(24px)}}
 }
+dialog:has(.arc13){background:linear-gradient(145deg,#172139,#090d19 53%,#121629);border:1px solid #d5bc884d;padding:12px}
+.arc13{gap:12px;--light:#85fce7;font-variant-numeric:tabular-nums}
+.arc13[data-room=tower]{--light:#b79aff}.arc13[data-room=slots]{--light:#ff78b6}.arc13[data-room=flight]{--light:#64cfff}.arc13[data-room=mine]{--light:#66ffaa}.arc13[data-room=plinko]{--light:#ffbd66}
+.arc13 .top13{background:linear-gradient(120deg,#0d1426,#19253c);padding:10px 14px;border:1px solid #fff2;border-radius:17px}
+.arc13 .led13{background:none;border:none;padding:0;box-shadow:none}
+.arc13 .led13 b{color:#fff3cd;letter-spacing:-.03em}
+.arc13 .tabs13 button{display:flex;align-items:center;justify-content:center;min-height:43px;background:#1a2135;color:#bac7e0;font-size:12px}
+.arc13 .tabs13 svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.arc13 .tabs13 button.on{background:var(--light);color:#091628;border-color:#fff8;box-shadow:inset 0 -3px #0002}
+.arc13 .felt13{background:radial-gradient(ellipse at 50% 0,color-mix(in srgb,var(--light) 23%,#101930),transparent 74%),repeating-linear-gradient(45deg,#fff1 0 .4px,transparent .5px 7px),#090f20;box-shadow:inset 0 0 0 4px #060911,inset 0 0 0 5px #fff2,inset 0 0 35px #000b;border-color:var(--light);padding:15px 10px 10px}
+.arc13 .chips13{display:grid;grid-template-columns:repeat(4,1fr);justify-items:center;gap:12px 4px;padding-top:8px}
+.arc13 .chip13{height:45px;width:45px;box-shadow:0 3px var(--c),0 6px 6px #000a,inset 0 1px 5px #fff6}
+.arc13 .chip13 span{width:32px;height:32px;font-size:11px;background:linear-gradient(#fff2,#0003)}
+.arc13 .chip13.on{outline:2px solid #ffe3a3;outline-offset:3px;transform:translateY(-3px)}
+.c2500{--c:#087697}.c5000{--c:#ad497e}.c10000{--c:#995119}.c25000{--c:#462879}
+.arc13 .bet13,.arc13 .cash13{background:linear-gradient(#fff4,transparent),var(--light);color:#071525;box-shadow:0 4px #0006,inset 0 -3px #0002;letter-spacing:0}
+.arc13 .tile13:not(.boom):not(.gem){background:linear-gradient(140deg,#436079,#1a2e47);border:1px solid #b7ebff40}
+.arc13 button.tile13:empty:after{content:'◇';font-size:20px;color:#b5edff77;text-shadow:0 -1px #000}
+.arc13 .tower18 b:not(.lost18,.won18){background:linear-gradient(#51476f,#272447);border-top:1px solid #ddd0ff77}
+.arc13 .sky13,.arc13 .plinko13{background:radial-gradient(circle,#ffffff69 1px,transparent 1.3px) 2px 6px/37px 43px,linear-gradient(160deg,#102b53,#1a183c 60%,#4a2d59)}
+.arc13 .slot13{background:linear-gradient(130deg,#61214e,#241738);border:2px solid #ffbd7d;border-radius:18px;padding:8px;box-shadow:0 5px #6f443b,0 12px 18px #0008}
+.arc13 .reel13{background:linear-gradient(#9b829a,#fff6e3 37%,#fffdfa 55%,#afa0b3)}
+.arc13 .dice18{background:radial-gradient(ellipse at center,#16444d 0%,#102839 56%,#86e8de55 57%,transparent 58%)}
+.arc13 .strip13{scrollbar-width:none}
+.recap19{font-size:12px;color:#b3c3dd;display:flex;justify-content:space-between}
+@media(prefers-reduced-motion:no-preference){body:not([data-level=eco]) .arc13 button:active{scale:.96}body:not([data-level=eco]) .arc13 .gem{animation:gem19 .28s ease-out}@keyframes gem19{from{transform:rotateY(85deg) translateZ(8px)}}}
 </style></head>
 <body><header id="head"></header><main id="root"></main><div role="status" id="notice"></div><dialog id="dialog"></dialog>
 <script>
@@ -1044,7 +1070,7 @@ const rules13={
 const $13=id=>dialog.querySelector('#'+id)
 const calm13=()=>document.body.dataset.level==='eco'||matchMedia('(prefers-reduced-motion: reduce)').matches
 const x13=n=>'×'+(Math.round(n*100)/100).toLocaleString('ru-RU')
-const chip13=v=>`<button class="chip13 c${v} ${C13.stake===v?'on':''}" data-a="arc:amount:${v}"><span>${v}</span></button>`
+const chip13=v=>`<button class="chip13 c${v} ${C13.stake===v?'on':''}" aria-label="${v} ₽" aria-pressed="${v===C13.stake}" data-a="arc:amount:${v}"><span>${v>=1000?String(v/1000).replace(".",",")+"к":v}</span></button>`
 const mineX13=k=>{let a=1;for(let i=0;i<k;i++)a*=(16-i)/(13-i);return .96*a}
 
 function bal13(target){
@@ -1067,17 +1093,27 @@ function mount13(){
  <nav class="tabs13" id="tabs13"></nav>
  <div class="felt13"><div id="stage13" class="stage13"></div><div id="msg13" class="msg13"></div></div>
  <div id="ctl13" class="ctl13"></div>
- <div class="strip13" id="hist13"></div>
+ <div class="recap19"><span>Последние раунды</span><b id="net19"></b></div><div class="strip13" id="hist13"></div>
  <details class="rules13"><summary>Правила</summary><p id="rule13"></p></details>
  <small class="foot13">Ставки идут из кошелька клуба, выигрыши возвращаются туда же. Возврат игроку около 96%. Только игровые ₽, без вывода.</small></div>`)
 }
+const paths19={
+ dice:'M7 2h10q5 0 5 5v10q0 5-5 5H7q-5 0-5-5V7q0-5 5-5M7 7h1m8 10h1m-5-5h.5M7 17h1m8-10h1',
+ tower:'M4 20h16M6 15h12M8 10h8M12 6V1m-3 3 3-3 3 3',
+ flight:'M2 14l8-5 1-6q1-3 2 0l1 6 8 5v2l-8-2-1 5 3 2v1l-4-1-4 1v-1l3-2-1-5-8 2z',
+ mine:'M3 9l4-5h10l4 5-9 12zM3 9h18M9 9l3 12 3-12-3-5z',
+ slots:'M2 5h20v14H2zM5 10h3l-2 5m5-5h3l-2 5m5-5h3l-2 5',
+ plinko:'M12 2a2 2 0 1 0 .01 0M8 10h.5m7 0h.5M4 15h.5m7 0h.5m7 0h.5M3 19v3h18v-3'}
 function tabs13(){
  const r=C13.s?.round,el=$13('tabs13');if(!el)return
- el.innerHTML=Object.entries(games13).map(([k,[t,i]])=>`<button class="${C13.mode===k?'on':''}" data-a="arc:mode:${k}" ${r&&r.mode!==k?'disabled':''}><i>${i}</i>${t}</button>`).join('')
+ el.closest('.arc13').dataset.room=C13.mode
+ el.innerHTML=Object.entries(games13).map(([k,[t,i]])=>`<button class="${C13.mode===k?'on':''}" data-a="arc:mode:${k}" ${r&&r.mode!==k?'disabled':''}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths19[k]}"/></svg>${t}</button>`).join('')
  $13('rule13').textContent=rules13[C13.mode]
 }
 function hist13(){
  const el=$13('hist13');if(!el)return
+ const net=(C13.s.history||[]).reduce((a,g)=>a+g.pay-g.stake,0)
+ $13('net19').textContent=(net>0?'+':'')+fmt(net)+' ₽'
  el.innerHTML=(C13.s.history||[]).map(g=>{const m=g.pay/g.stake;return `<span class="${m>1?'hot':m?'':'cold'}" title="${games13[g.mode][0]} · ${fmt(g.stake)} → ${fmt(g.pay)}">${games13[g.mode][1]} ${x13(m)}</span>`}).join('')||'<small>Здесь появятся последние 10 раундов</small>'
 }
 function stage13(force){

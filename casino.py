@@ -9,7 +9,7 @@ import bank
 from bank import day, need
 
 ROUTES = ((80, 120), (60, 160), (40, 240))
-STAKES = (100, 250, 500, 1000)
+STAKES = (100, 250, 500, 1000, 2500, 5000, 10000, 25000)
 # Plinko: 12 rows of pegs, 13 pockets. Multipliers are tenths and mirror around the centre.
 # Return to player is about 96% for every risk level (binomial pocket odds).
 PLINKO_ROWS = 12

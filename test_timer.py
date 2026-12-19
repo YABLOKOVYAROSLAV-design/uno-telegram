@@ -46,19 +46,19 @@ class Timer(TestCase):
         return self.act(k, '1', 'start', rev=self.rev)
 
     def test_high_stake(self):
-        """Durak takes stakes up to 10 000, poker up to 25 000; the fee leaves the wallet at start."""
-        self.assertEqual(club.stakes('durak')[-1], 10000)
-        self.assertEqual(club.stakes('poker')[-1], 25000)
+        """Durak takes stakes up to 50 000, poker up to 100 000; the fee leaves the wallet at start."""
+        self.assertEqual(club.stakes('durak')[-1], 50000)
+        self.assertEqual(club.stakes('poker')[-1], 100000)
         self.rev = self.act('durak', '1')['rev']
         self.act('durak', '1', 'join', rev=self.rev)
-        v = self.act('durak', '1', 'stake', rev=self.rev, n=10000)
-        self.assertEqual(v['stake'], 10000)
+        v = self.act('durak', '1', 'stake', rev=self.rev, n=50000)
+        self.assertEqual(v['stake'], 50000)
         self.act('durak', '2', 'join', rev=self.rev)
         for p in ('1', '2'):
             self.act('durak', p, 'ready', rev=self.rev)
         self.act('durak', '1', 'start', rev=self.rev)
         with closing(self.connect()) as db:
-            self.assertEqual(db.execute("SELECT safe FROM b11_user WHERE c=-1 AND u='1'").fetchone()[0], 40000)
+            self.assertEqual(db.execute("SELECT safe FROM b11_user WHERE c=-1 AND u='1'").fetchone()[0], 0)
 
     def test_poker_checks_or_folds(self):
         v = self.start('poker')

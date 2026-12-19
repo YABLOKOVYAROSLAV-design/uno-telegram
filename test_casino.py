@@ -60,3 +60,16 @@ class Arcade18(TestCase):
             if steps<6:
                 casino.step(state,'take',None)
             self.assertEqual(state['balance'],96*3**steps//2**steps)
+
+class StakeLimits(TestCase):
+    def test_virtual_limits(self):
+        import club
+        for key,cap in [('21',50000),('durak',50000),('poker',100000)]:
+            self.assertEqual(max(club.stakes(key)),cap)
+        self.assertEqual(max(casino.STAKES),25000)
+        s=dict(balance=25000,round=None,history=[])
+        for bad in (50000,25001,True):
+            with self.assertRaises(ValueError):
+                casino.step(s,'mine',bad,None)
+        casino.step(s,'mine',25000,None)
+        self.assertEqual(s['balance'],0)
