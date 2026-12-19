@@ -746,6 +746,7 @@ function openTable(k){
  if(k==='sport'||k==='sportlive'){location.replace('/sport'+launchHash);return}
  if(k==='stocks'){location.replace('/stocks'+launchHash);return}
  if(k==='markets'){location.replace('/markets'+launchHash);return}
+ if(k==='business'){location.replace('/business'+launchHash);return}
  if(k==='admin'){location.replace('/admin'+launchHash);return}
  if(k==='uno'){location.replace('/arena'+launchHash);return}
  silence();drop();tabSeq++;room=k;gen++;serial++;watch?.abort();watch=null;busy=false;s=null;pick=null;dialog.close();root.innerHTML='<div class="sheet">Открываем стол…</div>';
@@ -865,13 +866,14 @@ function ledger11(list){
  return list.map(x=>`<div class="line11"><span>${esc(x.label)}<small>№${x.id} · ${new Date(x.t*1000).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})} МСК</small></span><b class="${x.delta>0?'mint':x.delta?'gold':'muted'}">${x.delta?(x.delta>0?'+':'')+cash11(x.delta):'✓'}</b></div>`).join('')||'<p>Здесь появятся все движения кошелька.</p>'
 }
 let hist11='all'
-const histNames11={all:'Все',games:'Игры',sport:'Футбол',markets:'Прогнозы',casino:'Казино',invest:'Биржа',bank:'Банк',awards:'Бонусы'}
+const histNames11={all:'Все',games:'Игры',sport:'Футбол',markets:'Прогнозы',casino:'Казино',invest:'Биржа',biz:'Бизнес',bank:'Банк',awards:'Бонусы'}
 function kind11(k){
  if(['table','game'].includes(k))return 'games'
  if(['stake','return','earn','sport'].includes(k))return 'sport'
  if(k.startsWith('pm_'))return 'markets'
  if(k==='casino')return 'casino'
  if(k==='invest'||k==='stocks')return 'invest'
+ if(k==='biz')return 'biz'
  if(['award','merge','reserve'].includes(k))return 'awards'
  return 'bank'
 }
@@ -1270,6 +1272,7 @@ function home(){
  <div class="h17" id="tiles9"><b>Столы клуба</b><small>7 игр</small></div>
  <div class="grid">${list.map(k=>`<button data-a="go:${k}" class="tile${k==='mafia'?' wide17':''}" style="--tone:${info[k][2]}">${art17(k)}<span class="cap">${info[k][3]}</span><b>${info[k][0]}</b>${status(k,s.tables[k])}</button>`).join('')}</div>
  <button class="oracle16" style="background:linear-gradient(115deg,#11233a,#09564d)" data-a="go:stocks"><span>↗</span><strong>Биржа</strong><small>Акции РФ и США · облигации · фонды · валюта · крипто</small></button>
+ <button class="oracle16" style="background:linear-gradient(115deg,#2a1d10,#5a3a12)" data-a="go:business"><span>🏢</span><strong>Бизнес</strong><small>Кофейня · букмекерская контора · автоматы · ломбард</small></button>
  <button class="lounge13" data-a="arc:view"><span>♠ ♦</span><strong>P28 Casino</strong><small>Полёт · Кирка · Слоты · Плинко</small><i class="bulbs17">${'<em></em>'.repeat(24)}</i></button>
  <div class="pair17"><button class="ball17" data-a="go:sport"><b>Футбол</b><small>Фрибет недели · ставки</small></button><button class="orb17" data-a="go:markets"><b>Прогнозы</b><small>Polymarket по-русски</small><span>🔮</span></button></div>
  ${s.admin?'<button class="oracle16 admin17" data-a="go:admin"><span>🛠</span><strong>Админка</strong><small>Видна только админам</small></button>':''}
@@ -1905,7 +1908,7 @@ function showBook(){
 }
 function notify7(b){
  const off=b.quiet||[]
- return '<div class="stack"><h3>Итоги в чат группы</h3><small>Бот публикует результаты завершённых партий в группе. Настройка общая для всей группы.</small>'+['uno','durak','poker','21','nard','city','mafia','sport','markets'].map(k=>{const t=k==='sport'?'Футбол':k==='markets'?'Прогнозы':info[k][0];const on=!off.includes(k);return `<button type="button" class="toggle" role="switch" aria-checked="${on}" data-a="quiet7:${k}"><span><b>${esc(t)}</b><small>${k==='sport'?'Выигравшие купоны и итоги недели':'Итоги после каждой партии'}</small></span><i>${on?'Вкл':'Выкл'}</i></button>`}).join('')+'</div>'
+ return '<div class="stack"><h3>Итоги в чат группы</h3><small>Бот публикует результаты завершённых партий в группе. Настройка общая для всей группы.</small>'+['uno','durak','poker','21','nard','city','mafia','sport','markets','business'].map(k=>{const t=k==='sport'?'Футбол':k==='markets'?'Прогнозы':k==='business'?'Бизнес':info[k][0];const on=!off.includes(k);return `<button type="button" class="toggle" role="switch" aria-checked="${on}" data-a="quiet7:${k}"><span><b>${esc(t)}</b><small>${k==='sport'?'Выигравшие купоны и итоги недели':k==='business'?'Покупки, складчины и итоги недели':'Итоги после каждой партии'}</small></span><i>${on?'Вкл':'Выкл'}</i></button>`}).join('')+'</div>'
 }
 async function confirmBook(op,data){
  const b=dialog.querySelector('[data-a^="confirm7:"]');if(!b||b.disabled)return;b.disabled=true;

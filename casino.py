@@ -112,6 +112,9 @@ def transact(connect,auth,a):
                 g=s['round'] or s['history'][0]
                 what='ставка' if s['round'] else 'итог '+format(delta,'+d')
                 bank.log(db,chat,uid,t,'casino',abs(delta),delta,'Казино · '+LABELS.get(g['mode'],'')+' · '+what)
+            if s['round'] is None and s['history']:
+                import business
+                business.casino_round(db,chat,uid,s['history'][0],t)
             db.execute('INSERT OR REPLACE INTO arcade13 VALUES(?,?,?,?,?,?)',(chat,uid,today,0,rev,json.dumps(s)))
         s['balance']=bank.first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',chat,uid)
         return dict(s,rev=rev,plinko=PLINKO,stakes=STAKES)

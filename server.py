@@ -1,5 +1,5 @@
 from datetime import date, timedelta
-import club,sport,bank,admin,markets,panel,stocks
+import club,sport,bank,admin,markets,panel,stocks,business
 import hashlib
 import gzip
 from functools import lru_cache
@@ -193,6 +193,7 @@ def setup():
         club.schema(db)
         sport.schema(db)
         markets.schema(db)
+        business.schema(db)
         stocks.schema(db)
         bank.schema(db)
         casino.schema(db)
@@ -244,7 +245,7 @@ def auth(raw):
     photo = user.get("photo_url", "")
     if not isinstance(photo, str) or not photo.startswith("https://") or len(photo) > 4000:
         photo = ""
-    return re.sub(r"(?:_film_[0-9]+|_p28_(?:home|city|durak|poker|nard|mafia|21|casino|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements|uno|sport|sportlive|markets|stocks|admin))$","",pairs["start_param"]), str(user["id"]), user["first_name"], photo
+    return re.sub(r"(?:_film_[0-9]+|_p28_(?:home|city|durak|poker|nard|mafia|21|casino|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements|uno|sport|sportlive|markets|stocks|business|admin))$","",pairs["start_param"]), str(user["id"]), user["first_name"], photo
 
 
 def metrics(s,p,a,penalty,before,victim):
@@ -977,6 +978,7 @@ async def index(request):
 SPORT=Path(__file__).with_name("sport.html").read_bytes()
 STOCKS=Path(__file__).with_name("stocks.html").read_bytes()
 MARKETS=Path(__file__).with_name("markets.html").read_bytes()
+BUSINESS=Path(__file__).with_name("business.html").read_bytes()
 PANEL=Path(__file__).with_name("admin.html").read_bytes()
 async def portal(request):
     if request.path=="/admin" or (request.path=="/" and request.query.get("tgWebAppStartParam","").endswith("_p28_admin")):
@@ -985,11 +987,13 @@ async def portal(request):
         return send_page(request,SPORT)
     if request.path=="/stocks" or (request.path=="/" and request.query.get("tgWebAppStartParam","").endswith("_p28_stocks")):
         return send_page(request,STOCKS)
+    if request.path=="/business" or (request.path=="/" and request.query.get("tgWebAppStartParam","").endswith("_p28_business")):
+        return send_page(request,BUSINESS)
     if request.path=="/markets" or (request.path=="/" and request.query.get("tgWebAppStartParam","").endswith("_p28_markets")):
         return send_page(request,MARKETS)
     # Direct group and replay links can skip loading the club UI.
     query=request.query.get("tgWebAppStartParam","")
-    direct=request.path=="/" and re.fullmatch(r"[a-zA-Z0-9_-]+",query) and not re.search(r"_p28_(home|city|durak|poker|nard|mafia|21|casino|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements|markets|stocks|admin)$",query)
+    direct=request.path=="/" and re.fullmatch(r"[a-zA-Z0-9_-]+",query) and not re.search(r"_p28_(home|city|durak|poker|nard|mafia|21|casino|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements|markets|stocks|business|admin)$",query)
     return send_page(request,HTML if direct else CLUB)
 
 notices={}
@@ -1032,7 +1036,7 @@ def panel_wake(chat,game):
     except Exception:pass
 
 def club_link(username,key,k,text):
-    return {'text':text,'reply_markup':{'inline_keyboard':[[{'text':'Открыть админку' if k=='admin' else 'Открыть клуб' if k=='home' else 'Открыть футбол' if k.startswith('sport') else 'Открыть биржу' if k=='stocks' else 'Открыть прогнозы' if k=='markets' else 'За стол','url':f'https://t.me/{username}?startapp={key}_p28_{k}'}]]}}
+    return {'text':text,'reply_markup':{'inline_keyboard':[[{'text':'Открыть админку' if k=='admin' else 'Открыть клуб' if k=='home' else 'Открыть футбол' if k.startswith('sport') else 'Открыть биржу' if k=='stocks' else 'Открыть прогнозы' if k=='markets' else 'Открыть бизнес' if k=='business' else 'За стол','url':f'https://t.me/{username}?startapp={key}_p28_{k}'}]]}}
 
 def report10(db,username,chat,key,k,text):
     m=re.match(r"^\[P28:(\d+)\]",text) if k=='sport' else None
@@ -1353,8 +1357,10 @@ def app():
     service.router.add_get("/markets",portal)
     service.router.add_get("/admin",portal)
     service.router.add_get("/stocks",portal)
+    service.router.add_get("/business",portal)
     stocks.install(service,connect,auth)
     markets.install(service,connect,auth)
+    business.install(service,connect,auth)
     panel.install(service,connect,auth,DB,
         backup=lambda u:threading.Thread(target=admin_backup,args=(u,),daemon=True).start(),
         wake=panel_wake)
@@ -1453,7 +1459,7 @@ COMMANDS11={
 'score':'Таблица Уно','today':'Уно сегодня','yesterday':'Уно вчера','ranks':'Звания в Уно','me':'Рекорды Уно','versus':'Ответь на сообщение соперника',
 'sport':'Футбол','live':'Матчи в эфире','matches':'Расписание','balance':'Счета спорта','bets':'Мои купоны рейтинга','sportme':'Мой спортивный профиль',
 'sporttop':'Прибыль за неделю','sportall':'Прибыль за всё время','sporthistory':'Архив рейтинга','sportstatus':'Состояние SStats',
-'stocks':'Биржа · симулятор','markets':'Прогнозы · Polymarket и свои рынки','start':'Меню группы','monopoly':'Кварталы','nardy':'Нарды'}
+'stocks':'Биржа · симулятор','markets':'Прогнозы · Polymarket и свои рынки','business':'Бизнес · кофейня, контора, автоматы, ломбард','start':'Меню группы','monopoly':'Кварталы','nardy':'Нарды'}
 def register11():
     try:telegram('setMyCommands',dict(commands=[dict(command=k,description=v) for k,v in COMMANDS11.items()],scope=dict(type='all_group_chats')))
     except Exception:print('P28: group menu not updated',flush=True)
@@ -1552,6 +1558,8 @@ def poll():
                                 msg.update(extra11(db,chat,key,cmd,username))
                             elif cmd=="stocks":
                                 msg.update(club_link(username,key,"stocks","P28 Инвестиции · акции РФ и США, облигации, фонды, валюта, крипта"))
+                            elif cmd=="business":
+                                msg.update(club_link(username,key,"business",business.command(db,chat)))
                             elif cmd=="markets":
                                 msg.update(club_link(username,key,"markets",markets.command(db,chat)))
                             elif cmd in sport.COMMANDS:
@@ -1600,5 +1608,6 @@ if __name__=="__main__":
     threading.Thread(target=backups,daemon=True).start()
     if DB!=":memory:":threading.Thread(target=weekly_backups,daemon=True).start()
     threading.Thread(target=markets.worker,args=(connect,),daemon=True).start()
+    threading.Thread(target=business.worker,args=(connect,),daemon=True).start()
     threading.Thread(target=poll,daemon=True).start()
     web.run_app(app(),host="0.0.0.0",port=int(os.environ.get("PORT","8080")),access_log=None)
