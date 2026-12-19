@@ -69,5 +69,45 @@ class Stability(unittest.TestCase):
         with self.assertRaises(ValueError):
             auth("x"*16385)
 
+    def test_wallet_overdraft_and_concurrent_debits(self):
+        import tempfile
+        from concurrent.futures import ThreadPoolExecutor
+        from contextlib import closing
+        def need(ok, message):
+            if not ok:
+                raise ValueError(message)
+        log=extract("bank.py","log",dict(need=need,provenance=lambda *a:None,week=lambda t:1))
+        with tempfile.TemporaryDirectory() as directory:
+            path=pathlib.Path(directory)/"wallet.sqlite"
+            with closing(sqlite3.connect(path)) as db,db:
+                db.executescript("CREATE TABLE b11_user(c,u,safe); CREATE TABLE b11_tx(c,u,t,w,kind,n,delta,label,nonce); INSERT INTO b11_user VALUES(1,'u',10000);")
+            def debit(i):
+                try:
+                    with closing(sqlite3.connect(path,timeout=10)) as db,db:
+                        db.execute("BEGIN IMMEDIATE")
+                        log(db,1,'u',1,'purchase',8000,-8000,'test',str(i))
+                    return True
+                except ValueError:
+                    return False
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                self.assertEqual(sum(pool.map(debit,range(2))),1)
+            with closing(sqlite3.connect(path)) as db:
+                self.assertEqual(db.execute("SELECT safe FROM b11_user").fetchone()[0],2000)
+                self.assertEqual(db.execute("SELECT count(*) FROM b11_tx").fetchone()[0],1)
+
+    def test_coupon_refund_once(self):
+        db=sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.executescript("CREATE TABLE sp_slip(id,c,u,w,k,stake,legs,pay,done); CREATE TABLE sp_sent(c,w);")
+        leg=dict(id=1,t=1000,mid=8250,price=2)
+        db.execute("INSERT INTO sp_slip VALUES(1,1,1,1,1,100,?,NULL,NULL)",(json.dumps([leg]),))
+        refunds=[]
+        env=dict(json=json,feed=SimpleNamespace(events={1:dict(t=1000,s="Cancelled")},regular={}),racing_ft=lambda *a:False,verified_leg=lambda *a:False,week=lambda t:1,bank=SimpleNamespace(refund=lambda db,id,pay,t:refunds.append((id,pay))),payout=extract("sport.py","payout",dict(itertools=itertools,math=math,Decimal=Decimal,ROUND_HALF_UP=ROUND_HALF_UP)))
+        settle=extract("sport.py","settle",env)
+        settle(db,1100)
+        settle(db,1101)
+        self.assertEqual(refunds,[(1,100)])
+        self.assertEqual(db.execute("SELECT pay FROM sp_slip").fetchone()[0],100)
+
 if __name__ == "__main__":
     unittest.main()
