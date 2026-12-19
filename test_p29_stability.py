@@ -39,5 +39,35 @@ class Stability(unittest.TestCase):
         self.assertEqual(settle(db,1100), {1:1000})
         self.assertIsNone(db.execute("SELECT pay FROM sp_slip").fetchone()[0])
 
+    def test_backup_restore(self):
+        import tempfile
+        import time
+        from contextlib import closing
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "game.sqlite"
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute("CREATE TABLE rooms(key TEXT, state TEXT)")
+                db.execute("INSERT INTO rooms VALUES('room', 'active')")
+            env = dict(DB=str(path), Path=pathlib.Path, today=lambda:"2026-12-19",
+                       time=time, closing=closing, sqlite3=sqlite3,
+                       connect=lambda:sqlite3.connect(path))
+            backup = extract("server.py","backup",env)
+            backup()
+            saved=path.parent/"p28-backups"/"2026-12-19.sqlite"
+            with closing(sqlite3.connect(saved)) as db:
+                self.assertEqual(db.execute("SELECT state FROM rooms").fetchone()[0],"active")
+                self.assertEqual(db.execute("PRAGMA quick_check").fetchone()[0],"ok")
+
+    def test_duplicate_auth_fields(self):
+        from urllib.parse import parse_qsl
+        def require(ok, message):
+            if not ok:
+                raise ValueError(message)
+        auth=extract("server.py","auth",dict(TOKEN="test-token",require=require,parse_qsl=parse_qsl))
+        with self.assertRaises(ValueError):
+            auth("hash=a&hash=b")
+        with self.assertRaises(ValueError):
+            auth("x"*16385)
+
 if __name__ == "__main__":
     unittest.main()
