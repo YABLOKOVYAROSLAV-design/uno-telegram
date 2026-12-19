@@ -159,3 +159,19 @@ html[data-p30-page] :is(.between,.teams,.biz) :is(b,strong,small) { overflow-wra
 }
 html[data-p30-page] .lens22 button { min-width: 44px; min-height: 44px; }
 html[data-p30-page] :is(.tabs,.tabs13,.seg13) button:not(.card,.pc) { min-height: 44px; }
+
+/* Portfolio balance tiles must shrink with the viewport, never truncate money. */
+html[data-p30-page=stocks] .grid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+html[data-p30-page=stocks] .grid3 > div { min-width: 0; }
+html[data-p30-page=stocks] .grid3 b { white-space: normal; overflow-wrap: anywhere; overflow: visible; text-overflow: clip; }
+html[data-p30-page=stocks] .cap :is(span,b) { white-space: normal; overflow-wrap: anywhere; }
+html[data-p30-page=stocks] .acts { flex-wrap: wrap; }
+html[data-p30-page=stocks] .acts button { flex: 1 1 90px; overflow-wrap: anywhere; }
+html[data-p30-page=stocks] header .logo { min-width: 0; overflow-wrap: anywhere; }
+html[data-p30-page=stocks] header #live { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 360px) {
+  html[data-p30-page=stocks] .grid3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html[data-p30-page=stocks] .grid3 > div:first-child { grid-column: 1 / -1; }
+  html[data-p30-page=stocks] .hero { padding: 14px; }
+  html[data-p30-page=stocks] header { gap: 6px; }
+}

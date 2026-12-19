@@ -99,7 +99,8 @@ class Responsive(unittest.TestCase):
                     page, errors = self.open(name, width)
                     try:
                         self.assertEqual(page.locator("html").get_attribute("data-p30-page"), name)
-                        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width + 1)
+                        overflow = page.evaluate("""() => ({width: document.documentElement.scrollWidth, offenders: [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1 && e.getBoundingClientRect().width > 0).slice(0, 12).map(e => e.tagName + '.' + String(e.className))})""")
+                        self.assertLessEqual(overflow["width"], width + 1, str(overflow["offenders"]))
                         actions = page.locator(ACTIONS[name])
                         for control in actions.all():
                             if control.is_visible():
