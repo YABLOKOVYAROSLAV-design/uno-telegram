@@ -25,12 +25,18 @@ from game import TITLES, act, deal, lobby, require, today, paired, balance, pend
 TOKEN = os.environ.get("BOT_TOKEN", "")
 DB = os.environ.get("DB_PATH", "uno.sqlite")
 DEPTH = Path(__file__).with_name("depth.html").read_bytes()
+P30_CSS = Path(__file__).with_name("design-system.css").read_bytes()
+P30_UI = Path(__file__).with_name("ui.js").read_bytes()
 
 
-def game_page(filename):
+def game_page(filename, *, depth=True):
     page = Path(__file__).with_name(filename).read_bytes()
+    marker = b'<html lang="ru" data-p30-page="' + filename.removesuffix(".html").encode() + b'">'
+    page = page.replace(b'<html lang="ru">', marker, 1)
     end = b"</body>" if b"</body>" in page else b"</html>"
-    return page.replace(end, DEPTH + end, 1)
+    design = b'<style id="p30-design-system">' + P30_CSS + b"</style>"
+    ui = b'<script id="p30-ui">' + P30_UI + b"</script>"
+    return page.replace(end, (DEPTH if depth else b"") + design + ui + end, 1)
 
 
 HTML = game_page("index.html")
@@ -997,7 +1003,7 @@ SPORT=game_page("sport.html")
 STOCKS=game_page("stocks.html")
 MARKETS=game_page("markets.html")
 BUSINESS=game_page("business.html")
-PANEL=Path(__file__).with_name("admin.html").read_bytes()
+PANEL=game_page("admin.html", depth=False)
 async def portal(request):
     if request.path=="/admin" or (request.path=="/" and request.query.get("tgWebAppStartParam","").endswith("_p28_admin")):
         return send_page(request,PANEL)
@@ -1629,3 +1635,4 @@ if __name__=="__main__":
     threading.Thread(target=business.worker,args=(connect,),daemon=True).start()
     threading.Thread(target=poll,daemon=True).start()
     web.run_app(app(),host="0.0.0.0",port=int(os.environ.get("PORT","8080")),access_log=None)
+

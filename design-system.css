@@ -1,0 +1,177 @@
+:root{
+ --p30-space-1:4px;--p30-space-2:8px;--p30-space-3:12px;--p30-space-4:16px;
+ --p30-radius:20px;--p30-control:13px;--p30-gold:#ffda91;
+ --p30-edge:#ffffff26;--p30-highlight:#ffffff14;
+ --p30-depth:inset 0 1px #ffffff18,0 4px 0 #0003,0 10px 24px #0003;
+ --p30-focus:#ffe5a8;
+}
+body{font-variant-numeric:tabular-nums}
+body :is(h1,h2,h3){text-wrap:balance;letter-spacing:-.025em}
+body :is(button,input,select,textarea):focus-visible{outline:2px solid var(--p30-focus);outline-offset:3px}
+body button{touch-action:manipulation}
+body button:disabled{cursor:not-allowed}
+body :is(.hero,.district22,.arena22 button){border-radius:var(--p30-radius);box-shadow:var(--p30-depth)}
+body :is(.hero,.district22){border-top-color:#ffffff38}
+body :is(article[data-slip],.calc22,.risk22>span){border-radius:var(--p30-control);box-shadow:inset 0 1px #ffffff12,0 3px 8px #0002}
+body article[data-slip] .leg10{border:1px solid var(--p30-edge)}
+body :is(.odds,.outs,.ranges,.tabs,.tabs13,.seg13,.actions11) button:not(.card,.pc,.icon){border-radius:var(--p30-control);box-shadow:inset 0 1px #ffffff20,0 2px 0 #0003}
+body :is(.odds,.outs,.ranges,.tabs,.tabs13,.seg13) button.on{outline:1px solid currentColor;outline-offset:-3px}
+body :is(.home17 .tile,.arena22 button){border-top-color:#ffffff50}
+body .home17 .tile b{font-weight:800}
+body .home17 .tile .cap{font-variant-numeric:tabular-nums}
+body :is(.biz,.allocation22,.teams,.odds)>*{min-width:0}
+body .biz .art{box-shadow:inset 0 1px #ffffff38,0 4px 0 #0005,0 8px 12px #0003}
+body .heat22 button{border:1px solid #ffffff20}
+body .heat22 button b{font-variant-numeric:tabular-nums}
+body #table{box-shadow:inset 0 0 0 1px #ffffff20,inset 0 0 24px #0003,0 5px 0 #0003,0 12px 24px #0003}
+body #hand .card{box-shadow:0 3px 0 #0005,0 7px 10px #0004}
+body #hand .card.sel{outline-offset:2px}
+@media(max-width:360px){
+ body .home17 .grid{gap:8px}
+ body .allocation22{gap:8px}
+ body .odds button{padding-inline:5px}
+}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ body:not(.low22):not([data-level=eco]) :is(.home17 .tile,.arena22 button,.odds button):enabled:hover{filter:brightness(1.09)}
+}
+@media(prefers-reduced-motion:reduce){
+ body :is(.home17 .tile,.home17 .tile .art17,.arena22 button,.odds button,.outs button,.ranges button,.tabs button,#hand .card){transition:none!important;animation:none!important}
+}
+
+
+
+
+/* Preserve all handlers, card dimensions and existing game-specific layouts. */
+body :is(.odds,.outs,.tabs,.tabs13,.seg13) button:focus-visible{outline-offset:1px}
+body :is(.odds,.outs) button{min-height:44px}
+body .compact22 .odds button{min-height:44px}
+body :is(.biz,.teams,.allocation22) :is(b,strong,small){overflow-wrap:anywhere}
+body :is(input,textarea,select){scroll-margin-block:72px}
+body :is(input,textarea):not([type=range]):not([type=checkbox]){font-size:16px}
+body .home17 .tile:focus-visible{outline:2px solid var(--p30-focus);outline-offset:2px}
+@media(max-width:360px){
+ body .teams{gap:4px}
+ body .teams b{font-size:17px}
+ body .odds button{font-size:12px}
+ body .odds label{font-size:11px}
+ body .biz{grid-template-columns:48px minmax(0,1fr)}
+ body .biz .art{width:48px;height:48px;font-size:26px}
+}
+@media(prefers-reduced-motion:reduce){
+ body .road22 i{animation:none!important}
+ body :is(.block22,.ring22,.pitch){transition:none!important}
+}
+
+
+
+
+body :is(.card.hero,.hero):has(h1){border-top-color:#ffffff45}
+body :is(.hero,.card.hero) h1{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+body .biz{border-radius:16px}
+body .biz .price{font-variant-numeric:tabular-nums}
+body .allocation22 .ring22{outline:1px solid #ffffff20;outline-offset:3px}
+body .heat22 button:focus-visible{outline-offset:1px}
+body #canvas22 #chart{border-radius:12px}
+body article[data-slip] .leg10{background:linear-gradient(145deg,#ffffff08,#00000010)}
+body .risk22>span{padding:9px}
+body .district22 .lens22 button{min-height:44px}
+@media(max-width:360px){body .risk22{grid-template-columns:1fr}}
+
+/* P30 shared shell. Keep each game's semantic colours and card dimensions. */
+:root {
+  --p30-bg: #0c101b;
+  --p30-panel: #1b2535;
+  --p30-text: #f5f3ed;
+  --p30-muted: #aab6c8;
+  --p30-success: #45d695;
+  --p30-error: #ff6b7f;
+  --p30-safe-top: max(env(safe-area-inset-top, 0px), var(--tg-content-safe-area-inset-top, 0px));
+  --p30-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-content-safe-area-inset-bottom, 0px));
+  --p30-safe-left: max(env(safe-area-inset-left, 0px), var(--tg-content-safe-area-inset-left, 0px));
+  --p30-safe-right: max(env(safe-area-inset-right, 0px), var(--tg-content-safe-area-inset-right, 0px));
+  color-scheme: dark;
+}
+html[data-p30-page] { background-color: var(--p30-bg); scroll-padding-block: calc(60px + var(--p30-safe-top)) calc(110px + var(--p30-safe-bottom)); }
+html[data-p30-page]:is([data-p30-page=stocks],[data-p30-page=business]) {
+  --bg: var(--p30-bg); --card: var(--p30-panel); --card2: #263345;
+  --line: #ffffff20; --text: var(--p30-text); --mute: var(--p30-muted);
+  --gold: var(--p30-gold); --up: var(--p30-success); --down: var(--p30-error);
+}
+html[data-p30-page]:is([data-p30-page=sport],[data-p30-page=markets],[data-p30-page=admin],[data-p30-page=stocks],[data-p30-page=business]) body {
+  padding-top: max(12px, var(--p30-safe-top));
+  padding-left: max(14px, var(--p30-safe-left));
+  padding-right: max(14px, var(--p30-safe-right));
+  color: var(--p30-text);
+  background: radial-gradient(ellipse at 75% -5%, #25364e 0%, transparent 36%), var(--p30-bg);
+}
+html[data-p30-page=stocks] header, html[data-p30-page=business] header {
+  top: var(--p30-safe-top);
+  background: linear-gradient(var(--p30-bg) 80%, #0c101b00);
+}
+html[data-p30-page=index] main, html[data-p30-page=club] :is(main,header) {
+  padding-left: max(10px, var(--p30-safe-left));
+  padding-right: max(10px, var(--p30-safe-right));
+}
+html[data-p30-page=index] main { padding-top: max(6px, var(--p30-safe-top)) !important; }
+html[data-p30-page=club] header { margin-top: var(--p30-safe-top); }
+html[data-p30-page] :is(.primary, .go, .wide, .home17 .tile, .rail9 button, #nav button, nav.tabs button, .back, #menuBtn, #brand) {
+  min-height: 44px;
+}
+html[data-p30-page] :is(.back, #menuBtn, #brand) { min-width: 44px; }
+html[data-p30-page] :is(button,input,select,textarea):focus-visible {
+  outline: 2px solid var(--p30-focus);
+  outline-offset: 2px;
+}
+html[data-p30-page] :is(.blank,.empty) {
+  color: var(--p30-muted);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+html[data-p30-page] :is(.hero,.card.hero) { border-color: #ffffff38; }
+html[data-p30-page=admin] :is(article,button.card) { background: var(--p30-panel) !important; border: 1px solid #ffffff20; border-radius: 16px; }
+html[data-p30-page=admin] .hero { background: radial-gradient(ellipse at 95% 0%, #7b5a274d,transparent 70%), linear-gradient(128deg,#253348,#141d2e); }
+html[data-p30-page] :is(nav#nav,nav.tabs,nav.rail9) {
+  padding-bottom: calc(9px + var(--p30-safe-bottom));
+  border-top: 1px solid #ffffff24;
+  background-color: #101927f5;
+}
+html[data-p30-page] :is(nav#nav,nav.tabs,nav.rail9) button { min-width: 0; overflow-wrap: anywhere; }
+html[data-p30-page] dialog[open] {
+  max-width: min(96vw, 640px);
+  max-height: min(88dvh, calc(var(--p30-visual-height, 100dvh) - 24px - var(--p30-safe-top)));
+  overscroll-behavior: contain;
+  scroll-padding-block: 12px;
+}
+html[data-p30-page] dialog :is(input,textarea,select) { max-width: 100%; }
+html[data-p30-page] :is(.between,.row,.teams,.acts) > * { min-width: 0; }
+html[data-p30-page] :is(.between,.teams,.biz) :is(b,strong,small) { overflow-wrap: anywhere; }
+@media (max-width: 360px) {
+  html[data-p30-page] :is(nav#nav, nav.tabs, nav.rail9) { gap: 2px; padding-inline: 5px; }
+  html[data-p30-page] :is(nav#nav,nav.tabs,nav.rail9) button { padding-inline: 2px; font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-p30-page] { scroll-behavior: auto !important; }
+  html[data-p30-page] *, html[data-p30-page] *::before, html[data-p30-page] *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
+html[data-p30-page] .lens22 button { min-width: 44px; min-height: 44px; }
+html[data-p30-page] :is(.tabs,.tabs13,.seg13) button:not(.card,.pc) { min-height: 44px; }
+
+/* Portfolio balance tiles must shrink with the viewport, never truncate money. */
+html[data-p30-page=stocks] .grid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+html[data-p30-page=stocks] .grid3 > div { min-width: 0; }
+html[data-p30-page=stocks] .grid3 b { white-space: normal; overflow-wrap: anywhere; overflow: visible; text-overflow: clip; }
+html[data-p30-page=stocks] .cap :is(span,b) { white-space: normal; overflow-wrap: anywhere; }
+html[data-p30-page=stocks] .acts { flex-wrap: wrap; }
+html[data-p30-page=stocks] .acts button { flex: 1 1 90px; overflow-wrap: anywhere; }
+html[data-p30-page=stocks] header .logo { min-width: 0; overflow-wrap: anywhere; }
+html[data-p30-page=stocks] header #live { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 360px) {
+  html[data-p30-page=stocks] .grid3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html[data-p30-page=stocks] .grid3 > div:first-child { grid-column: 1 / -1; }
+  html[data-p30-page=stocks] .hero { padding: 14px; }
+  html[data-p30-page=stocks] header { gap: 6px; }
+}
