@@ -100,9 +100,9 @@ body .matchday,.tag{letter-spacing:.045em}
 
 .source33{background:linear-gradient(120deg,#1d3043,#131e2c);border:1px solid #ffffff24;border-radius:14px;padding:10px 12px;margin:6px 0 10px}.source33 small,.reason33{display:block;color:#aab6c8;margin-top:3px;white-space:normal;overflow-wrap:anywhere}.source33 .between{flex-wrap:wrap;gap:6px}.progress33{margin:8px 0 10px;padding:7px 10px;background:#0c1323;border-radius:12px}.segments33{display:flex;gap:4px;margin-top:5px;height:7px}.segments33 i{flex:1;background:#737f92;border-radius:8px}.segments33 .win{background:#45d695}.segments33 .loss{background:#ff6b7f}.segments33 .void33{background:#ffda91}.reason33{font-weight:500;line-height:1.32}.leg10:has(.reason33){height:auto}.split10>div{min-width:0}.split10 strong{overflow-wrap:anywhere}
 </style></head><body>
-<header><button data-a="back">‹ Клуб</button><b>P28 <em>SPORT</em></b><button data-a="rules">?</button></header>
-<div id="pool11"></div><section class="hero"><svg viewBox="0 0 200 160" fill="none" stroke="#96ff9466" stroke-width="1.5"><path d="M24 0V160M110 0V160M24 37H63V123H24M24 61H40V99H24"/><circle cx="110" cy="80" r="29"/><path stroke="#dbff78" stroke-dasharray="5 5" d="M34 79Q61 19 96 62T163 101"/><circle cx="96" cy="62" r="8" fill="#dbff78"/><path d="M62 88l12 12m0-12-12 12M125 32l12 12m0-12-12 12" stroke="#eefeee" stroke-width="3"/></svg>
-<span id="label11" class="tag">На ставки · фрибет + кошелёк</span><h1 id="cash">— ₽</h1><span id="week">Понедельник · 00:00 МСК</span><div id="summary10"></div></section><input type="search" autocapitalize="off" placeholder="Поиск команды или лиги" id="search10" aria-label="Поиск команды или лиги">
+<header><button data-a="back">‹ Клуб</button><b>Футбол</b><button data-a="rules">?</button></header>
+<section class="hero"><span class="art34 a34-sport" aria-hidden="true"></span><svg viewBox="0 0 200 160" fill="none" stroke="#96ff9466" stroke-width="1.5"><path d="M24 0V160M110 0V160M24 37H63V123H24M24 61H40V99H24"/><circle cx="110" cy="80" r="29"/><path stroke="#dbff78" stroke-dasharray="5 5" d="M34 79Q61 19 96 62T163 101"/><circle cx="96" cy="62" r="8" fill="#dbff78"/><path d="M62 88l12 12m0-12-12 12M125 32l12 12m0-12-12 12" stroke="#eefeee" stroke-width="3"/></svg>
+<span id="label11" class="tag">На ставки · фрибет + кошелёк</span><h1 id="cash">— ₽</h1><span id="week">Понедельник · 00:00 МСК</span><details class="funds34"><summary>Баланс и итог недели</summary><div id="summary10"></div><div id="pool11"></div></details></section><input type="search" autocapitalize="off" placeholder="Поиск команды или лиги" id="search10" aria-label="Поиск команды или лиги">
 <div id="screen11"></div><div id="filter"></div><small id="state"></small><main id="main"></main>
 <div id="ticket"></div><nav id="nav"></nav><dialog id="sheet"></dialog><div id="note" popover="manual" hidden></div>
 <script>
@@ -533,7 +533,7 @@ $('search10').oninput=e=>{query10=e.target.value.toLowerCase().trim();render()}
 function render(anchor){
  overlay11()
  $('search10').hidden=tab>=2;
- set('nav',['Матчи','Live','Купоны','Рейтинг','Профиль'].map((n,i)=>btn('tab:'+i,n,i===tab?'on':'')).join(''))
+ set('nav',['Матчи','Live','Купоны','Рейтинг','Профиль'].map((n,i)=>btn('tab:'+i,(window.navIcon34?.(['ball','live','slip','rank','user'][i])||'')+n,i===tab?'on':'')).join(''))
  ticket()
  let filters='',html=''
  if(tab<2){
@@ -553,7 +553,7 @@ function render(anchor){
  }
  }
  if(tab<2&&!multi11){
- filters=btn('compact22',compact22?'Подробно':'Компактно','club9')+filters
+ filters+=btn('compact22',compact22?'Подробно':'Компактно','club9')
  if(!tab)html=banner22()+html
  }
  $('main').classList.toggle('compact22',tab<2&&compact22&&!multi11)

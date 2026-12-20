@@ -863,7 +863,7 @@ const ico11=k=>'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stro
 const banner11=(b,front=true)=>{
  const hue=['#b5cedb','#ffd178','#99fced','#d7c4a4','#d4afff','#fff19e'][b.idx]||'#e3d4bc'
  return `<button data-a="b11:${front?'card':'bank'}" class="vault11" style="--metal:${hue}"><svg aria-hidden="true" viewBox="0 0 330 170" preserveAspectRatio="xMaxYMid slice">${Array.from({length:39},(_,i)=>'<ellipse fill="none" stroke="currentColor" stroke-width=".58" cx="'+(261+i)+'" cy="'+(93-i*.47)+'" rx="'+(62+i*.7)+'" ry="'+(126+i)+'" transform="rotate('+(i*3-36)+' 267 90)"/>').join('')}</svg>
- <span class="between"><b class="brand11">P28  /  BANK</b><span class="cap">${b.level}</span></span>
+ <span class="between"><b class="brand11">P28  /  КЛУБ</b><span class="cap">${b.level}</span></span>
  ${front?'<span><small>В кошельке · игровые ₽</small><strong>'+cash11(b.safe)+'</strong></span>':'<span><small>Клубный номер</small><strong class="serial11">'+b.card.slice(0,5)+' '+b.card.slice(5)+'</strong></span>'}
  <span class="between"><b class="clip">${esc(b.name)}</b><code>••  ${b.card.slice(-4)}</code></span></button>`
 }
@@ -981,7 +981,7 @@ function bankPage11(page='bank',notice=''){
  const nav=page==='bank'?'':act11('bank','‹ Кошелёк','back11')
  if(page==='bank'){
  h=banner11(b)+`<div class="actions11">${['transactions','missions','shop','rich'].map(k=>'<button data-a="b11:'+k+'">'+ico11(k)+'<span>'+({rich:'Топ',transactions:'История',missions:'Задания',shop:'Магазин'})[k]+'</span></button>').join('')}</div>
- <div class="box11"><div class="line11"><span>Кошелёк<small>Все игры, казино, прогнозы и магазин</small></span><b class="gold">${cash11(b.safe)}</b></div>
+ ${capital32(b)}${b.repayment?.length?calendar32(b):''}<div class="box11"><div class="line11"><span>Кошелёк<small>Все игры, казино, прогнозы и магазин</small></span><b class="gold">${cash11(b.safe)}</b></div>
  <div class="line11"><span>В игре<small>${['Столы '+cash11(b.ingame.tables),'Футбол '+cash11(b.ingame.sport),'Прогнозы '+cash11(b.ingame.forecasts),'Биржа '+cash11(b.ingame.invest||0)].join(' · ')}</small></span><b>${cash11(b.ingame.total)}</b></div>
  <div class="line11"><span>Вклад</span><b>${cash11(b.vault.savings)}</b></div>
  <div class="line11"><span>Долг<small>${b.debt?'В срок спишется из кошелька, нехватка — из фрибета':'Кредитов и займов нет'}</small></span><b class="${b.debt?'minus':'muted'}">${b.debt?'−'+cash11(b.debt):'0 ₽'}</b></div>
@@ -989,7 +989,7 @@ function bankPage11(page='bank',notice=''){
  <div class="line11"><span>Бонус дня<small>Приходит в кошелёк при первом заходе за день</small></span><b class="mint">+${cash11(b.daily)}</b></div>
  <div class="line11"><span>Налог на богатство<small>${b.tax?'Спишется в понедельник: 1% с капитала выше 100 000 ₽, 2% выше 300 000 ₽':'Не платите: капитал ниже 100 000 ₽. Кредит не считается'}</small></span><b class="${b.tax?'minus':'muted'}">${b.tax?'−'+cash11(b.tax):'0 ₽'}</b></div>
  <div class="line11"><span>Фонд клуба<small>Комиссия столов ${b.rake}% и налог на богатство</small></span><b class="gold">${cash11(b.fund)}</b></div>
- ${act11('peers','Займы между игроками'+(b.peers.incoming?' · новых '+b.peers.incoming:''),'primary wide')}</div>${capital32(b)}${calendar32(b)}${vault12(b.vault)}
+ ${act11('peers','Займы между игроками'+(b.peers.incoming?' · новых '+b.peers.incoming:''),'primary wide')}</div>${vault12(b.vault)}
 
 
 
@@ -1302,16 +1302,18 @@ function route11(){
  if(dst&&Object.hasOwn(menu11,dst))return enter11(dst)
 }
 let shelf20='all';
+const cover34=(key)=>`<span aria-hidden="true" class="art34 a34-${key}"></span>`;
 function featured20(list,live){
  let last;
  try{last=localStorage.getItem('p28.lastTable')}catch{}
  const own=live.find(k=>s.tables[k].mine);
- const key=own||(list.includes(last)?last:'uno');
- const label=own?'Ваш стол':key===last?'Недавно открывали':'Выбор клуба';
+ const key=own||live[0]||(list.includes(last)?last:'uno'),table=s.tables[key];
+ const label=own?'Ваш стол':live.length?'Сейчас в клубе':key===last?'Недавно открывали':'Выбор клуба';
  const filters=[['all','Все'],['cards','Карты'],['board','Настольные'],['party','Компания']];
- return `<button class="focus20" data-a="go:${key}">
- <span><small>${label}</small><strong>${info[key][0]}</strong><b>${own?'Вернуться':'Открыть'} →</b></span>
- <span class="stage20" aria-hidden="true">${art17(key)}</span></button>
+ return `<button class="focus20 spotlight34" data-a="go:${key}">
+ <span class="title34"><small>${label}</small><strong>${info[key][0]}</strong><b>${own?'Вернуться':table?.phase==='game'?'Смотреть':'Играть'} <i aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12 12 4M4 4h8v8"/></svg></i></b></span>
+ <span class="stage20" aria-hidden="true">${cover34(key)}</span></button>
+ <div class="h17" id="tiles9"><b>Игры</b><small>7 игр</small></div>
  <div class="filter20" role="group" aria-label="Игры по категориям">${filters.map(([id,label])=>`<button data-filter20="${id}" aria-pressed="${shelf20===id}">${label}</button>`).join('')}</div>`
 }
 function applyShelf20(){
@@ -1324,21 +1326,18 @@ function applyShelf20(){
  root.querySelector('#tiles9 small').textContent=n+(n===1?' игра':n<=4?' игры':' игр');
 }
 function home(){
- $('head').innerHTML=`<div class="row"><span class="logo">P28</span><span class="cap">CLUB</span></div><button class="purse17" data-a="b11:open:bank"><span class="coin17"></span><b>${cash11(s.safe||0)}</b><i>›</i></button>`;
+ $('head').innerHTML=`<div class="brand34"><i aria-hidden="true"></i>P28 <span>Club</span></div><button class="purse17" data-a="b11:open:bank"><span class="coin17"></span><b>${cash11(s.safe||0)}</b><i>›</i></button>`;
  const list=['uno','durak','poker','21','nard','city','mafia'];
  const live=list.filter(k=>s.tables[k]?.n&&['lobby','game'].includes(s.tables[k].phase)).sort((a,b)=>(s.tables[b].mine-s.tables[a].mine)||(s.tables[b].phase==='game')-(s.tables[a].phase==='game'))
  const status=(k,t)=>t?.n&&t.phase==='game'?'<small class="on17">● идёт игра</small>':t?.n&&t.phase==='lobby'?'<small class="on17">● '+t.n+' '+(t.n===1?'ждёт':'ждут')+'</small>':'<small>'+info[k][1]+(k==='nard'?' игрока':' игроков')+'</small>'
  const row=k=>{const t=s.tables[k],game=t.phase==='game',names=(t.guests||[]).map(g=>g[0]).filter(Boolean)
-  return `<button class="now17 ${game?'game':''}" data-a="go:${k}"><span class="mini17">${art17(k,true)}</span><span class="clip"><b>${info[k][0]}</b><small>${game?(t.mine?'Вы за столом · ':'')+'идёт игра · '+t.n+' за столом':'<i class="dot17"></i>'+esc(names.slice(0,3).join(', ')||t.n+' за столом')+' '+(t.n===1?'ждёт':'ждут')}</small></span><span class="go17 ${game&&!t.mine?'dark':''}">${game?(t.mine?'Продолжить':'Смотреть'):t.mine?'К столу':'Подсесть'}</span></button>`}
+  return `<button class="now17 ${game?'game':''}" data-a="go:${k}"><span class="mini17">${cover34(k)}</span><span class="clip"><b>${info[k][0]}</b><small>${game?(t.mine?'Вы за столом · ':'')+'идёт игра · '+t.n+' за столом':'<i class="dot17"></i>'+esc(names.slice(0,3).join(', ')||t.n+' за столом')+' '+(t.n===1?'ждёт':'ждут')}</small></span><span class="go17 ${game&&!t.mine?'dark':''}">${game?(t.mine?'Продолжить':'Смотреть'):t.mine?'К столу':'Подсесть'}</span></button>`}
  root.innerHTML=`<div class="stack home17">
- ${live.length?`<div class="h17"><b>Сейчас играют</b><small>${live.length} ${live.length===1?'стол':'стола'}</small></div>${live.map(row).join('')}`:''}
- ${featured20(list,live)}<div class="h17" id="tiles9"><b>Столы клуба</b><small>7 игр</small></div>
- <div class="grid">${list.map(k=>`<button data-a="go:${k}" class="tile${k==='mafia'?' wide17':''}" style="--tone:${info[k][2]}"><span class="tile-label17"><b>${info[k][0]}</b>${status(k,s.tables[k])}</span><span class="tile-visual17" aria-hidden="true">${art17(k,true)}</span></button>`).join('')}</div>
- <button class="oracle16" style="background:linear-gradient(115deg,#11233a,#09564d)" data-a="go:stocks"><span>↗</span><strong>Биржа</strong><small>Акции РФ и США · облигации · фонды · валюта · крипто</small></button>
- <button class="oracle16" style="background:linear-gradient(115deg,#2a1d10,#5a3a12)" data-a="go:business"><span>🏢</span><strong>Бизнес</strong><small>Кофейня · букмекерская контора · автоматы · ломбард</small></button>
- <button class="lounge13" data-a="arc:view"><span>♠ ♦</span><strong>P28 Casino</strong><small>Полёт · Кирка · Слоты · Плинко</small><i class="bulbs17">${'<em></em>'.repeat(24)}</i></button>
- <div class="pair17"><button class="ball17" data-a="go:sport"><b>Футбол</b><small>Фрибет недели · ставки</small></button><button class="orb17" data-a="go:markets"><b>Прогнозы</b><small>Polymarket по-русски</small><span>🔮</span></button></div>
- ${s.admin?'<button class="oracle16 admin17" data-a="go:admin"><span>🛠</span><strong>Админка</strong><small>Видна только админам</small></button>':''}
+ ${featured20(list,live)}
+ ${live.length?`<div class="live34">${live.map(row).join('')}</div>`:''}
+ <div class="grid">${list.map(k=>`<button data-a="go:${k}" class="tile${k==='mafia'?' wide17':''}" style="--tone:${info[k][2]}"><span class="tile-label17"><b>${info[k][0]}</b>${status(k,s.tables[k])}</span><span class="tile-visual17" aria-hidden="true">${cover34(k)}</span></button>`).join('')}</div>
+ <div class="h17"><b>В клубе</b></div>
+ <div class="services34">${[['go:stocks','Биржа','market'],['go:business','Бизнес','city'],['go:sport','Футбол','sport'],['go:markets','Прогнозы','forecast'],['arc:view','Казино','poker'],...(s.admin?[['go:admin','Админка','admin']]:[])].map(([a,label,icon])=>`<button data-a="${a}">${cover34(icon)}<b>${label}</b><span aria-hidden="true">›</span></button>`).join('')}</div>
  </div>${rail9()}`
  applyShelf20();
  for(const b of root.querySelectorAll('[data-filter20]'))b.onclick=()=>{shelf20=b.dataset.filter20;applyShelf20()};
@@ -1446,7 +1445,7 @@ function lobby(){
  const main=s.ops.start?op('start','primary'):!ready&&s.ops.ready?op('ready','primary'):s.ops.join?op('join','primary'):''
  const rest=[!main.includes('!ready')&&s.ops.ready?op('ready','tag'):'',op('leave','tag'),op('clear','tag warn')].join('')
  const kicks=s.ps.filter(q=>s.ops['kick:'+q])
- return `<div class="stack lobby17"><div class="hero hero17" style="--tone:${b};${room==='city'?cityScene():''}">${room==='city'?'':art(room)}<span class="cap gold">${n}${room==='nard'?' игрока':' игроков'}</span><h1>${room==='city'?esc(s.edition.name):title}</h1><p>${subtitle}</p></div>
+ return `<div class="stack lobby17"><div class="hero hero17" style="--tone:${b};${room==='city'?cityScene():''}">${cover34(room)}<span class="cap gold">${n}${room==='nard'?' игрока':' игроков'}</span><h1>${room==='city'?esc(s.edition.name):title}</h1><p>${subtitle}</p></div>
  ${buy}
  ${table17()}
  ${room==='city'?atlasLobby():''}
@@ -1875,7 +1874,7 @@ function badges9(b,me){
  const last=+pref(key,'0')
  savePref(key,String(unlocked))
  const top=Object.entries(b.rivals).sort((a,b)=>b[1][2]-a[1][2])[0],rival=b.people.find(p=>p.id===top?.[0])
- return `<section class="passport9"><div class="cap">CLUB 11　/　УРОВЕНЬ ${1+Math.floor(xp/300)}</div><h1>${esc(me?.name||s.name)}</h1><p>${me?.title?esc(me.title)+' · ':''}${unlocked} из 100 наград</p><progress value="${xp%300}" max="300"></progress><small>${300-xp%300} XP до нового уровня</small></section>
+ return `<section class="passport9"><div class="cap">P28 CLUB　/　УРОВЕНЬ ${1+Math.floor(xp/300)}</div><h1>${esc(me?.name||s.name)}</h1><p>${me?.title?esc(me.title)+' · ':''}${unlocked} из 100 наград</p><progress value="${xp%300}" max="300"></progress><small>${300-xp%300} XP до нового уровня</small></section>
  ${unlocked>last?'<div class="gold">✦ Новых наград · '+(unlocked-last)+'</div>':''}
  ${top?.[1][2]&&rival?'<small>Чаще всех побеждает тебя · '+esc(rival.name)+' ('+top[1][2]+')</small>':''}
  <details><summary>Коллекция · ${unlocked} / 100</summary>${list.sort((a,b)=>Number(b[1]>=b[2])-Number(a[1]>=a[2])).map(([t,v,n])=>`<p class="${v>=n?'gold':'muted'}">${v>=n?'✦':'○'} ${esc(t)} ${v<n?'('+v+'/'+n+')':''}</p>`).join('')}</details>`
@@ -1883,7 +1882,7 @@ function badges9(b,me){
 function leaderboard9(b){
  const scores=Object.entries(b[view9]||{}).sort((a,b)=>b[1][1]-a[1][1]||a[1][0]-b[1][0])
  return `<div class="sheet"><div class="act">${Object.entries({daily:'День',week:'Неделя',month:'Месяц'}).map(([v,n])=>btn('period9:'+v,n,v===view9?'picked':'soft')).join('')}</div>
- ${scores.map(([id,[g,w]],i)=>`<p class="between"><b>${i+1} · ${esc(b.people.find(x=>x.id===id)?.name||'Игрок')}</b><span>${w} / ${g}</span></p>`).join('')||'<p>Пока нет партий</p>'}</div>`
+ ${scores.map(([id,[g,w]],i)=>`<div class="rank34${id===s.me?' mine34':''}"><b>${i+1}</b><div><strong>${esc(b.people.find(x=>x.id===id)?.name||'Игрок')}</strong><progress aria-label="Доля побед" value="${w}" max="${Math.max(1,g)}"></progress></div><span>${w} / ${g}<small>${g?Math.round(w*100/g)+'%':'—'}</small></span></div>`).join('')||'<p>Пока нет партий</p>'}</div>`
 }
 function rail9(){
  return '<nav class="rail9">'+[['go:home','M3 11 12 3 21 11V21H15V14H9V21H3Z','Играть'],['bets17','M12 2A10 10 0 1 1 11.99 2M12 7 17 11 15 16H9L7 11Z','Ставки'],['b11:open:bank','M3 6H21V19H3ZM3 10H21M16 14H18','Кошелёк'],['book:group','M3 21V12H8V21ZM10 21V4H15V21ZM17 21V9H22V21Z','Рейтинг'],['book:me','M8 7A4 4 0 1 0 16 7A4 4 0 1 0 8 7M4 21Q4 14 12 14T20 21','Профиль']].map(([a,d,t],i)=>`<button data-a="${a}" class="${i===0&&room==='home'?'on17':''}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7"><path d="${d}"/></svg>${t}</button>`).join('')+'</nav>'
@@ -1968,7 +1967,7 @@ function showBook(){
  const summary=arr=>arr[1]+' / '+arr[0];
  let html='';
  if(bookTab==='me'){
-  html=badges9(b,me)+`<div class="sheet stack"><h2>${esc(me?.name||s.name)}</h2><b class="gold">${me?.wins||0} побед · ${me?.games||0} партий</b><small>Победы / партии</small>
+  html=badges9(b,me)+`<div class="sheet stack"><div class="stats34"><span><b>${me?.wins||0}</b>Победы</span><span><b>${me?.games||0}</b>Партии</span><span><b>${me?.games?Math.round(100*(me.wins||0)/me.games)+'%':'—'}</b>Доля побед</span></div><small>Победы / партии</small>
   ${Object.entries(b.stats).map(([k,a])=>`<div class="between"><b>${humanGame(k)}</b><span>${summary(a)}　${Math.round(100*a[1]/Math.max(a[0],1))}%</span></div>`).join('')}</div>
   <b>Паспорт городов</b><div class="atlas">${Object.entries(cities7).map(([k,t])=>`<div style="${cityScene(k)}"><span>${summary(b.maps[k]||[0,0])}</span>${t}</div>`).join('')}</div>
   <div class="row wrap">${b.awards.map(a=>'<span class="tag gold">★ '+esc(a)+'</span>').join('')||'<small>Здесь появятся городские награды.</small>'}</div>${btn('copyStats','Скопировать мои результаты')}<div class="pair11">${act11('open:missions','Задания')}${act11('open:shop','Магазин')}${act11('open:rich','P28 Forbes')}</div>${btn('news11','Что нового · 13.0','soft')}`

@@ -33,7 +33,7 @@ dialog::backdrop{background:#050403c4}dialog h2{margin:0 0 6px}input,textarea{wi
 #note{position:fixed;left:0;right:0;margin:auto;bottom:110px;max-width:90%;width:max-content;background:#fff;color:#241a06;border-radius:15px;font-weight:700;padding:12px 15px;z-index:9;pointer-events:none}
 #note[hidden]{display:none}.stack>*+*{margin-top:8px}
 </style></head><body>
-<header><button data-a="back">‹ Клуб</button><b>P28 <em>Админка</em></b><button data-a="reload" aria-label="Обновить">↻</button></header>
+<header><button data-a="back">‹ Клуб</button><b>Управление</b><button data-a="reload" aria-label="Обновить">↻</button></header>
 <main id="main"><p class="blank">Загружаем…</p></main>
 <nav id="nav"></nav><dialog id="sheet"></dialog><div id="note" hidden></div>
 <script>
@@ -61,14 +61,14 @@ async function load(){
  catch{if(!d)$('main').innerHTML='<p class="blank">Нет связи. Повторяем…</p>'}
 }
 function render(){
- $('nav').innerHTML=TABS.map(([k,t])=>`<button data-a="tab:${k}" class="${k===tab?'on':''}">${t}</button>`).join('')
+ $('nav').innerHTML=TABS.map(([k,t])=>`<button data-a="tab:${k}" class="${k===tab?'on':''}">${window.navIcon34?.(k)||''}${t}</button>`).join('')
  const keep=$('ann')?.value
  $('main').innerHTML={players,tables,economy,service}[tab]()
  if(keep&&$('ann'))$('ann').value=keep
 }
 function players(){
  const p=d.players,e=d.economy
- return `<section class="hero"><span class="tag">Игроки группы · ${p.length}</span><h1>${rub(e.wallets)}</h1><small>во всех кошельках · ещё ${rub(e.ingame)} в игре</small></section>`+
+ return `<section class="hero"><span class="art34 a34-admin" aria-hidden="true"></span><span class="tag">Игроки группы · ${p.length}</span><h1>${rub(e.wallets)}</h1><small>во всех кошельках · ещё ${rub(e.ingame)} в игре</small></section>`+
  (p.length?p.map(x=>`<button class="card" data-a="player:${esc(x.id)}" style="border:1px solid var(--edge);background:linear-gradient(150deg,#1d1b16,#13120f);border-radius:18px;margin:9px 0">
   <div class="between"><b>${esc(x.n)}</b><span class="row"><span class="pill gold">${esc(x.level)}</span>${x.late?'<span class="pill bad">Просрочка</span>':''}</span></div>
   <div class="between" style="margin-top:6px"><span class="big">${rub(x.safe)}</span><small>${x.seen?'был '+when(x.seen):'ещё не играл'}</small></div>
@@ -157,3 +157,4 @@ document.addEventListener('click',async e=>{
 tg?.BackButton?.onClick?.(()=>sheet.open?sheet.close():location.replace('/club'+launchHash));tg?.BackButton?.show?.()
 load();setInterval(()=>{if(!document.hidden&&!sheet.open&&!busy)load()},30000)
 </script></body></html>
+

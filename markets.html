@@ -35,8 +35,8 @@ dialog::backdrop{background:#04030cc4}dialog h2{margin:0 0 6px}input{width:100%;
 #note{position:fixed;left:0;right:0;margin:auto;bottom:110px;max-width:90%;width:max-content;background:#fff;color:#16102c;border-radius:15px;font-weight:700;padding:12px 15px;z-index:9;pointer-events:none}
 #note[hidden]{display:none}.big{font-size:22px;font-weight:800}.stack>*+*{margin-top:8px}
 </style></head><body>
-<header><button data-a="back">‹ Клуб</button><b>P28 <em>Прогнозы</em></b><button data-a="rules">?</button></header>
-<section class="hero"><svg viewBox="0 0 120 120" fill="none" stroke="#d8ccff" stroke-width="1.4"><circle cx="70" cy="56" r="34"/><path d="M40 98h60M52 90h36l-6 8H58Z"/><path d="M56 44q10-12 24 0" stroke-dasharray="3 4"/><circle cx="62" cy="56" r="3" fill="#d8ccff"/><circle cx="80" cy="50" r="2" fill="#d8ccff"/></svg>
+<header><button data-a="back">‹ Клуб</button><b>Прогнозы</b><button data-a="rules">?</button></header>
+<section class="hero"><span class="art34 a34-forecast" aria-hidden="true"></span><svg viewBox="0 0 120 120" fill="none" stroke="#d8ccff" stroke-width="1.4"><circle cx="70" cy="56" r="34"/><path d="M40 98h60M52 90h36l-6 8H58Z"/><path d="M56 44q10-12 24 0" stroke-dasharray="3 4"/><circle cx="62" cy="56" r="3" fill="#d8ccff"/><circle cx="80" cy="50" r="2" fill="#d8ccff"/></svg>
 <span class="tag">Кошелёк · игровые ₽</span><h1 id="safe">—</h1><small id="held"></small></section>
 <div class="tabs" id="tabs"></div><main id="main"><p class="blank">Загружаем рынки…</p></main>
 <dialog id="sheet"></dialog><div id="note" hidden></div>
@@ -103,8 +103,8 @@ function render(){
   if(sort==='soon')list=list.filter(m=>m.ends>now).sort((a,b)=>a.ends-b.ends)
   const count=k=>d.top.filter(m=>k==='all'||m.cat===k).length
   h+='<h2>Polymarket · '+d.top.length+' рынков</h2><div class="chips">'+[['all','Все'],...Object.entries(d.cats)].filter(([k])=>count(k)).map(([k,n])=>`<button class="${cat===k?'on':''}" data-a="cat:${k}">${n} · ${count(k)}</button>`).join('')+'</div>'
-  h+='<div class="chips" style="margin:8px 0 4px">'+[['vol','Популярные'],['move','Движение за сутки'],['soon','Скоро итог']].map(([k,n])=>`<button class="${sort===k?'on':''}" data-a="sort:${k}">${n}</button>`).join('')+'</div>'
-  h+=d.top.length?list.slice(0,shown).map(poly).join('')+(list.length>shown?`<button data-a="more" style="width:100%">Показать ещё · ${list.length-shown}</button>`:''):'<p class="blank">Рынки загружаются. Загляни через пару минут.</p>'
+  h+='<div class="chips" style="margin:8px 0 4px">'+[['vol','Популярные'],['move','За сутки'],['soon','Скоро итог']].map(([k,n])=>`<button class="${sort===k?'on':''}" data-a="sort:${k}">${n}</button>`).join('')+'</div>'
+  h+=d.top.length?list.slice(0,shown).map(poly).join('')+(list.length>shown?`<button data-a="more" style="width:100%">Показать ещё · ${list.length-shown}</button>`:''):'<p class="blank">Ждём данные Polymarket</p>'
   h+='<small>Коэффициент = 1 / вероятность Polymarket за вычетом 5%. Ставка фиксируется по коэффициенту на момент подтверждения, расчёт — когда Polymarket объявит итог.</small>'
  }else if(tab===1){
   h='<button class="primary" data-a="new">＋ Новый рынок</button>'+(d.own.length?d.own.map(own).join(''):'<p class="blank">Рынков пока нет. Задай вопрос группе — например, «Гоша опоздает в пятницу?»</p>')
@@ -184,3 +184,4 @@ document.addEventListener('click',e=>{
 })
 load();timer=setInterval(()=>{if(!document.hidden&&!sheet.open)load()},30000)
 </script></body></html>
+

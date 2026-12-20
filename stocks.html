@@ -55,7 +55,7 @@ dialog::backdrop{background:#000a}dialog .in{padding:18px 16px calc(18px + env(s
 .note{font-size:12.5px;color:var(--mute);margin:8px 2px 0}
 .valuation32{display:grid;gap:4px;padding:9px 10px;margin:9px 0;border:1px solid #d5ad6766;background:#8b6a2233;border-radius:12px}.valuation32 b{color:var(--gold);font-size:13px}.valuation32 small{overflow-wrap:anywhere}
 </style></head><body>
-<header><button class="back" id="back">‹ Клуб</button><div class="logo">P28 <i>Инвестиции</i></div><small id="live"><span class="dot"></span>…</small></header>
+<header><button class="back" id="back">‹ Клуб</button><div class="logo">Биржа</div><small id="live"><span class="dot"></span>…</small></header>
 <main id="main"><div class="empty">Загружаем счёт…</div></main>
 <nav class="tabs"><div id="tabs"></div></nav>
 <dialog id="dlg"><div class="in" id="dlgIn"></div></dialog>
@@ -120,7 +120,7 @@ function home(){
  const all=Object.keys(CAT).map(I).filter(i=>i.px&&i.prev&&i.cat!=='bond'&&i.turn>(i.cur==='USD'?0:5e6))
  const moved=all.map(i=>[i,pct(i.px,i.prev)]).sort((a,b)=>b[1]-a[1])
  const pop=Object.entries(S.popular).filter(([k])=>CAT[k]).slice(0,6)
- return `<section class="card hero">
+ return `<section class="card hero"><span class="art34 a34-market" aria-hidden="true"></span>
   <small>Брокерский счёт · игровые ₽</small><h1>${S.valuation?.complete===false?'≈ ':''}${minor(T.value)}</h1>
   ${!S.fx?'<small>Оценка долларовых активов временно недоступна: нет курса ЦБ.</small>':S.fx_fresh===false?'<small>Курс ЦБ устарел · оценка приблизительная; долларовые заявки ожидают обновления.</small>':''}
   ${valuationNote32()}${performance32(T)}
@@ -128,12 +128,12 @@ function home(){
   <div class="grid3"><div><small>Рубли · доступно</small><b>${minor(S.rub-S.rub_hold)}</b></div><div><small>Доллары · доступно</small><b>${minor(S.usd-S.usd_hold,'USD')}</b></div><div><small>В бумагах</small><b>${minor(T.rubPos+toRub(T.usdPos,'USD'))}</b></div></div>
   ${reserves32()}
   <div class="acts"><button class="main" onclick="money('deposit')">Пополнить</button><button onclick="money('withdraw')">Вывести</button><button onclick="fxSheet()">Валюта</button></div>
-  <div class="cap"><div class="row"><span class="mute">Капитал в клубе</span><b class="${capital<0?'down':''}">${rubs(capital)}</b></div>
-   <small>Кошелёк ${rubs(c.wallet)} · Биржа ${rubs(c.invest)}${c.savings?' · Вклад '+rubs(c.savings):''}${c.ingame?' · В играх '+rubs(c.ingame):''}${c.lent?' · Выдано в долг '+rubs(c.lent):''}${c.debt?` · <span class="down">Долги −${rubs(c.debt)}</span>`:''}</small></div>
+  <details class="cap"><summary class="row"><span class="mute">Капитал в клубе</span><b class="${capital<0?'down':''}">${rubs(capital)}</b></summary>
+   <small>Кошелёк ${rubs(c.wallet)} · Биржа ${rubs(c.invest)}${c.savings?' · Вклад '+rubs(c.savings):''}${c.ingame?' · В играх '+rubs(c.ingame):''}${c.lent?' · Выдано в долг '+rubs(c.lent):''}${c.debt?` · <span class="down">Долги −${rubs(c.debt)}</span>`:''}</small></details>
  </section>
- <div class="acts"><button onclick="capital22()">Мой капитал · Forbes</button><button onclick="location.replace('/business?shares=1'+location.hash)">Доли игроков ↗</button></div>
+ <div class="acts"><button onclick="capital22()">Мой капитал</button><button onclick="location.replace('/business?shares=1'+location.hash)">Доли бизнеса ↗</button></div>
  <div class="sec"><h2>Мои активы</h2>${pos.length?`<small><a class="gold" onclick="go('folio')">Все</a></small>`:''}</div>
- <div class="card">${pos.length?pos.slice(0,5).map(([i,p])=>holdingRow(i,p)).join(''):`<div class="empty">Пока пусто. Пополните счёт и купите первую бумагу на вкладке «Рынок».</div>`}</div>
+ <div class="card">${pos.length?pos.slice(0,5).map(([i,p])=>holdingRow(i,p)).join(''):`<button class="empty discover34" onclick="go('market')">Открыть рынок <span>→</span></button>`}</div>
  ${moved.length?`<div class="sec"><h2>Лидеры дня</h2></div><div class="lead"><div class="card"><small>Рост</small>${moved.slice(0,5).map(([i,x])=>mini(i,x)).join('')}</div><div class="card"><small>Падение</small>${moved.slice(-5).reverse().map(([i,x])=>mini(i,x)).join('')}</div></div>`:''}
  ${pop.length?`<div class="sec"><h2>Популярное в клубе</h2></div><div class="card">${pop.map(([k,n])=>quoteRow(I(k),`${n} ${n%10===1&&n%100!==11?'игрок':'игрока'}`)).join('')}</div>`:''}
  ${S.ranking.length?`<div class="sec"><h2>Рейтинг клуба</h2><small>доходность счёта</small></div><div class="card">${S.ranking.map((r,n)=>`<div class="it"><span class="ic" style="background:${n?'var(--card2)':'#7a5a12'}">${n+1}</span><div class="nm"><b>${esc(r.name)}</b></div><div class="pr"><b class="${cls(r.gain)}">${sign(r.gain,x=>minor(x))}</b><small class="${cls(r.pct)}">${sign(r.pct,x=>fmt(x,1)+'%')}</small></div></div>`).join('')}</div>`:''}
@@ -147,9 +147,24 @@ function spark(v){if(v.length<2)return '';const lo=Math.min(...v),hi=Math.max(..
  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="width:100%;height:46px;margin-top:10px"><polyline points="${pts}" fill="none" stroke="${up?'#38d996':'#ff6680'}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`}
 
 // ------------------------------------------------------------ market
+const watchKey34='p28.watch.'+(window.Telegram?.WebApp?.initDataUnsafe?.user?.id||'local')
+let stars34=new Set()
+try{
+ const saved=JSON.parse(localStorage.getItem(watchKey34))
+ if(Array.isArray(saved))stars34=new Set(saved.filter(code=>typeof code==='string'))
+}catch{}
+function star34(btn){
+ if(!dlgCode)return
+ if(stars34.has(dlgCode))stars34.delete(dlgCode)
+ else stars34.add(dlgCode)
+ try{localStorage.setItem(watchKey34,JSON.stringify([...stars34]))}catch{}
+ btn.setAttribute('aria-pressed',String(stars34.has(dlgCode)))
+ btn.textContent=stars34.has(dlgCode)?'★ В избранном':'☆ В избранное'
+ if(tab==='market')refreshList()
+}
 function list(){
  const q=query.trim().toLowerCase()
- let a=Object.keys(CAT).map(I).filter(i=>(cat==='all'||i.cat===cat)&&(!q||i.code.toLowerCase().includes(q)||i.name.toLowerCase().includes(q)))
+ let a=Object.keys(CAT).map(I).filter(i=>(cat==='all'||i.cat===cat||(cat==='stars'&&stars34.has(i.code)))&&(!q||i.code.toLowerCase().includes(q)||i.name.toLowerCase().includes(q)))
  const k={turn:i=>-toRub(i.turn*100,i.cur),up:i=>-(i.px?pct(i.px,i.prev):-1e9),down:i=>i.px?pct(i.px,i.prev):1e9,name:null}[sort]
  a.sort(k?(x,y)=>k(x)-k(y):(x,y)=>x.name.localeCompare(y.name,'ru'))
  if(q)a.sort((x,y)=>(y.code.toLowerCase()===q)-(x.code.toLowerCase()===q))
@@ -157,10 +172,10 @@ function list(){
 function market(){
  const a=list()
  return `<div id="heatWrap22">${heat22()}</div><div style="margin-top:4px"><input id="q" type="search" placeholder="Название или тикер: Сбер, AAPL, ОФЗ, золото" value="${esc(query)}" oninput="query=this.value;shown=60;refreshList()"></div>
- <div class="chips">${Object.entries(CATS).map(([k,n])=>`<button class="${k===cat?'on':''}" onclick="cat='${k}';shown=60;render()">${n}</button>`).join('')}</div>
+ <div class="chips"><button class="${cat==='stars'?'on':''}" onclick="cat='stars';shown=60;render()">★ Избранное</button>${Object.entries(CATS).map(([k,n])=>`<button class="${k===cat?'on':''}" onclick="cat='${k}';shown=60;render()">${n}</button>`).join('')}</div>
  <div class="chips" style="margin-top:-4px">${[['turn','По обороту'],['up','Рост'],['down','Падение'],['name','А–Я']].map(([k,n])=>`<button class="${k===sort?'on':''}" style="min-height:32px;font-size:12.5px" onclick="sort='${k}';render()">${n}</button>`).join('')}</div>
  <div class="card" id="list" style="padding-top:4px;padding-bottom:4px">${listHTML(a)}</div>`}
-function listHTML(a){return a.length?a.slice(0,shown).map(i=>quoteRow(i,i.code.replace('_TOM','')+(i.cat==='bond'?' · облигация':'')+(i.lot>1?' · лот '+i.lot:''))).join('')+(a.length>shown?`<button class="more" onclick="shown+=80;refreshList()">Ещё ${a.length-shown}</button>`:''):`<div class="empty">${Object.keys(CAT).length?'Ничего не нашлось':'Загружаем инструменты…'}</div>`}
+function listHTML(a){return a.length?a.slice(0,shown).map(i=>quoteRow(i,i.code.replace('_TOM','')+(i.cat==='bond'?' · облигация':'')+(i.lot>1?' · лот '+i.lot:''))).join('')+(a.length>shown?`<button class="more" onclick="shown+=80;refreshList()">Ещё ${a.length-shown}</button>`:''):`<div class="empty">${Object.keys(CAT).length?(cat==='stars'&&!query?'Откройте инструмент и нажмите «В избранное»':'Ничего не нашлось'):'Загружаем инструменты…'}</div>`}
 function refreshList(){if($('heatWrap22'))$('heatWrap22').innerHTML=heat22();const e=$('list');if(e){e.innerHTML=listHTML(list());watch()}}
 
 // ------------------------------------------------------------ portfolio, orders, operations
@@ -194,6 +209,7 @@ function open_(code){chart22=[];dlgCode=code;range='1m';paint();loadChart();watc
 function paint(){chart22=[];const i=I(dlgCode);if(!i)return;const p=S.positions[i.code],x=i.px?pct(i.px,i.prev):0,b=S.bonds?.[i.code]||{}
  const v=p?posValue(i,p):0,g=p?v-p.cost:0
  sheet(`<div class="row" style="justify-content:flex-start;gap:12px">${icon(i)}<div><b style="font-size:18px">${esc(i.name)}</b><br><small>${esc(i.code)} · ${CATS[i.cat]||''}${i.lot>1?' · лот '+i.lot:''}</small></div></div>
+ <button class="watch34" onclick="star34(this)" aria-pressed="${stars34.has(i.code)}">${stars34.has(i.code)?'★ В избранном':'☆ В избранное'}</button>
  <div class="big" id="dPx">${px(i.mark,i.cur)}</div>
  <div class="chg"><span class="${cls(x)}">${i.px?sign(x,n=>fmt(n,2)+'%')+' за день':'Сегодня сделок не было'}</span></div><small class="quote-meta" id="dQuote">${esc(quoteDetail(i))}</small>
  <div class="ranges">${[['1d','День'],['1w','Неделя'],['1m','Месяц'],['1y','Год'],['5y','5 лет']].map(([k,n])=>`<button class="${k===range?'on':''}" onclick="range='${k}';paint();loadChart()">${n}</button>`).join('')}</div>

@@ -36,7 +36,7 @@ dialog::backdrop{background:#000a}dialog .in{padding:18px 16px calc(18px + env(s
 
 .owners32,.performance32{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--card2)}.owners32 .row,.performance32 .row{flex-wrap:wrap}.share32{display:flex;overflow:hidden;border-radius:8px;height:9px;margin:9px 0}.share32 i{min-width:0;display:block}.owners-list32{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px}.owners-list32 span{display:inline-flex;gap:4px;align-items:center;overflow-wrap:anywhere;max-width:100%}.owners-list32 i{width:7px;height:7px;border-radius:50%;flex:none}.cashflow32{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}.cashflow32>div{background:var(--card);border-radius:10px;padding:8px;min-width:0}.cashflow32 b,.cashflow32 small{display:block;overflow-wrap:anywhere}.chart32{height:60px;position:relative;display:flex;gap:2px;align-items:stretch;margin-top:6px}.chart32:before{content:'';position:absolute;inset:50% 0 auto;height:1px;background:var(--line)}.chart32 span{flex:1;position:relative;min-width:1px}.chart32 i{position:absolute;width:100%;border-radius:2px}.chart32 .positive32{bottom:50%;background:var(--up)}.chart32 .negative32{top:50%;background:var(--down)}
 </style></head><body>
-<header><button class="back" id="back">‹ Клуб</button><div class="logo">P28 <i>Бизнес</i></div><small id="wallet"></small></header>
+<header><button class="back" id="back">‹ Клуб</button><div class="logo">Бизнес</div><small id="wallet"></small></header>
 <main id="main"><div class="empty">Загружаем…</div></main>
 <dialog id="dlg"><div class="in" id="dlgIn"></div></dialog><div id="toast" role="status"></div>
 <script>
@@ -69,7 +69,7 @@ function city22(){
  <span class="block22"><i class="front22"></i><i class="side22"></i><i class="roof22">${ART[c.kind]}</i></span>
  <b>${esc(c.name)}</b><small>${b?esc(b.owners[0]?.name||'Клуб')+' · '+b.level+' ур.':'Доступно'}</small></button>`).join('')}</div></div>
  <div class="row"><small>Доля в результате недели</small><b class="${net<0?'down':'up'}">${rub(net)}</b></div>
- <div class="acts"><button onclick="jump22('mine22')">Мои · ${S.mine.length}</button><button onclick="jump22('shop22')">Купить</button><button onclick="jump22('board22')">Доли · ${S.listings.length}</button></div></section>`
+ </section>`
 }
 function jump22(id){const e=$(id)||$('shop22');e?.scrollIntoView({block:'start'})}
 function scale22(v){zoom22=Math.min(1.6,Math.max(.7,zoom22+v));$('world22').style.zoom=zoom22}
@@ -111,7 +111,8 @@ function render(){
 
  $('wallet').textContent='Кошелёк '+rub(S.wallet)
  const inc=S.offers.filter(o=>!o.out)
- $('main').innerHTML=`<section class="card hero"><small>Мои бизнесы</small><h1>${rub(S.assets)}</h1><small>${S.pledged?`доли ${rub(S.assets-S.pledged)} · взносы в складчинах ${rub(S.pledged)}`:`стоимость долей в капитале · при продаже клубу ${S.rules.resale}% вложенного`}${S.debt?` · <span class="down">долг ломбарду ${rub(S.debt)}</span>`:''}</small></section>
+ $('main').innerHTML=`<section class="card hero"><span class="art34 a34-city" aria-hidden="true"></span><small>Мои доли</small><h1>${rub(S.assets)}</h1><small>${S.pledged?`доли ${rub(S.assets-S.pledged)} · взносы в складчинах ${rub(S.pledged)}`:`При продаже клубу вернётся ${S.rules.resale}% вложенного`}${S.debt?` · <span class="down">долг ломбарду ${rub(S.debt)}</span>`:''}</small></section>
+ <div class="short34"><button onclick="jump22('mine22')" ${S.mine.length?'':'disabled'}>Мои · ${S.mine.length}</button><button onclick="jump22('shop22')">Купить</button><button onclick="jump22('board22')">Доли · ${S.listings.length}</button></div>
  ${city22()}
  ${inc.length?`<div class="sec"><h2>Вам предлагают</h2></div>${inc.map(o=>`<div class="card"><b>${esc(o.seller)}</b> продаёт ${o.pct}% · ${esc(name(o.kind))} за <b>${rub(o.price)}</b><div class="acts"><button class="main" onclick="act({op:'accept',offer:${o.id},price:${o.price}})">Купить долю</button><button onclick="act({op:'decline',offer:${o.id},price:${o.price}})">Отказаться</button></div></div>`).join('')}`:''}
  ${S.mine.length?`<div class="sec" id="mine22"><h2>Мои</h2></div>${S.mine.map(mineCard).join('')}`:''}

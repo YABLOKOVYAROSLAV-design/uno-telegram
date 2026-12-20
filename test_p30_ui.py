@@ -80,7 +80,10 @@ class Responsive(unittest.TestCase):
 
         def route(r):
             url = r.request.url
-            if "telegram.org/js/" in url:
+            if url.startswith("https://p30.test/visual34/"):
+                asset = ROOT / "visual34" / url.rsplit("/", 1)[-1]
+                r.fulfill(path=asset)
+            elif "telegram.org/js/" in url:
                 r.fulfill(content_type="application/javascript", body=STUB)
             elif r.request.method == "POST":
                 r.fulfill(json=FIXTURES[name])
@@ -93,6 +96,7 @@ class Responsive(unittest.TestCase):
         page.route_web_socket("**/*", lambda ws: ws.close())
         page.goto("https://p30.test/" + name)
         page.locator(EXPECTED[name]).first.wait_for(timeout=8000)
+        page.evaluate("document.fonts.ready")
         return page, errors
 
     def test_mobile_widths_and_touch(self):
@@ -146,10 +150,27 @@ class Responsive(unittest.TestCase):
             self.assertIn("Мосбиржа ISS", page.locator("#dQuote").inner_text())
             self.assertIn("Нет свежих данных", page.locator("#dQuote").inner_text())
             self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 321)
+            page.locator(".watch34").click()
+            self.assertEqual(page.locator(".watch34").get_attribute("aria-pressed"), "true")
             page.evaluate("closeSheet()")
             page.get_by_role("button", name="Новая котировка", exact=False).first.click()
             self.assertIn("Kraken", page.locator("#dQuote").inner_text())
             self.assertIn("Свежая котировка", page.locator("#dQuote").inner_text())
+            self.assertFalse(errors)
+
+            page.evaluate("closeSheet()")
+            page.get_by_role("button", name="★ Избранное").click()
+            self.assertEqual(page.locator("#list .it").count(), 1)
+            self.assertIn("Старая котировка", page.locator("#list").inner_text())
+            self.assertFalse(errors)
+
+    def test_active_table_priority(self):
+        tables = {"poker": dict(n=3, phase="game", mine=False), "city": dict(n=2, phase="lobby", mine=True)}
+        with patch.dict(FIXTURES["club"], tables=tables):
+            page, errors = self.open("club", 320)
+            self.assertEqual(page.locator(".spotlight34").get_attribute("data-a"), "go:city")
+            self.assertIn("Вернуться", page.locator(".spotlight34").inner_text())
+            self.assertEqual(page.locator(".live34 button").count(), 2)
             self.assertFalse(errors)
 
     def test_p32_calendar_capital_and_ownership(self):
@@ -209,15 +230,15 @@ class Responsive(unittest.TestCase):
                     label = tile.locator(".tile-label17")
                     art = tile.locator(".tile-visual17")
                     self.assertEqual(art.get_attribute("aria-hidden"), "true")
-                    self.assertEqual(art.locator(".art17, :scope>svg").count(), 1)
+                    self.assertEqual(art.locator(".art34").count(), 1)
                     bounds = tile.evaluate("""el => {
                       const label=el.querySelector('.tile-label17'), art=el.querySelector('.tile-visual17');
                       const lb=label.getBoundingClientRect(), ab=art.getBoundingClientRect(), tb=el.getBoundingClientRect();
                       const fits=[...label.children].every(c => {
                         const range=document.createRange(); range.selectNodeContents(c);
-                        return [...range.getClientRects()].every(r=>r.left>=tb.left-1&&r.right<=ab.left+1&&r.bottom<=tb.bottom+1);
+                        return [...range.getClientRects()].every(r=>r.left>=tb.left-1&&r.right<=tb.right+1&&r.top>=tb.top-1&&r.bottom<=tb.bottom+1);
                       });
-                      return {nonoverlap: lb.right<=ab.left+1, fits, artWidth:ab.width, clip:getComputedStyle(art).overflow};
+                      return {nonoverlap: lb.right<=ab.left+1 || ab.bottom<=lb.top+1, fits, artWidth:ab.width, clip:getComputedStyle(art).overflow};
                     }""")
                     self.assertTrue(bounds["nonoverlap"], bounds)
                     self.assertTrue(bounds["fits"], bounds)
@@ -225,6 +246,30 @@ class Responsive(unittest.TestCase):
                     self.assertEqual(bounds["clip"], "hidden")
                 self.assertFalse(errors)
                 page.close()
+
+    def test_lobby_covers_and_long_city_name(self):
+        for width in (320, 390):
+            page, errors = self.open("club", width, "reduce")
+            for key in ("durak", "poker", "21", "nard", "city", "mafia"):
+                with self.subTest(width=width, key=key):
+                    bounds = page.evaluate("""async key=>{
+                        room=key
+                        s={...s,phase:'lobby',ps:['1','2'],ready:['2'],names:{1:'Игрок',2:'Алиса'},
+                           ops:{ready:'Я готов',leave:'Выйти',config10:1},edition:{name:'Владивосток',rule:'Игра',desc:'Правила'},
+                           atlas:{},stake:key==='poker'?1000:0,balance:123456,log:[]}
+                        render(null)
+                        await document.fonts.ready
+                        const hero=document.querySelector('.hero17'),art=hero.querySelector('.art34')
+                        const range=document.createRange()
+                        range.selectNodeContents(hero.querySelector('h1'))
+                        return [document.documentElement.scrollWidth,range.getBoundingClientRect().right,
+                                art.getBoundingClientRect().left,art.classList.contains('a34-'+key)]
+                    }""",key)
+                    self.assertLessEqual(bounds[0], width+1)
+                    self.assertLessEqual(bounds[1], bounds[2]+1)
+                    self.assertTrue(bounds[3])
+                    self.assertFalse(errors)
+            page.close()
 
     def test_existing_home_filter_and_markets_dialog(self):
         page, errors = self.open("club", 320)
