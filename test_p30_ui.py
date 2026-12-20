@@ -152,6 +152,35 @@ class Responsive(unittest.TestCase):
             self.assertIn("Свежая котировка", page.locator("#dQuote").inner_text())
             self.assertFalse(errors)
 
+    def test_home_game_cards_no_numbers_or_art_overlap(self):
+        expected = ["Уно", "Дурак", "Покер", "21 очко", "Нарды", "Кварталы", "Мафия"]
+        for width in WIDTHS:
+            with self.subTest(width=width):
+                page, errors = self.open("club", width, "reduce")
+                tiles = page.locator(".home17 .tile")
+                self.assertEqual(tiles.locator(".tile-label17>b").all_text_contents(), expected)
+                self.assertEqual(tiles.locator(".cap").count(), 0)
+                for tile in tiles.all():
+                    label = tile.locator(".tile-label17")
+                    art = tile.locator(".tile-visual17")
+                    self.assertEqual(art.get_attribute("aria-hidden"), "true")
+                    self.assertEqual(art.locator(".art17, :scope>svg").count(), 1)
+                    bounds = tile.evaluate("""el => {
+                      const label=el.querySelector('.tile-label17'), art=el.querySelector('.tile-visual17');
+                      const lb=label.getBoundingClientRect(), ab=art.getBoundingClientRect(), tb=el.getBoundingClientRect();
+                      const fits=[...label.children].every(c => {
+                        const range=document.createRange(); range.selectNodeContents(c);
+                        return [...range.getClientRects()].every(r=>r.left>=tb.left-1&&r.right<=ab.left+1&&r.bottom<=tb.bottom+1);
+                      });
+                      return {nonoverlap: lb.right<=ab.left+1, fits, artWidth:ab.width, clip:getComputedStyle(art).overflow};
+                    }""")
+                    self.assertTrue(bounds["nonoverlap"], bounds)
+                    self.assertTrue(bounds["fits"], bounds)
+                    self.assertGreaterEqual(bounds["artWidth"], 39)
+                    self.assertEqual(bounds["clip"], "hidden")
+                self.assertFalse(errors)
+                page.close()
+
     def test_existing_home_filter_and_markets_dialog(self):
         page, errors = self.open("club", 320)
         page.locator('[data-filter20="cards"]').click()
