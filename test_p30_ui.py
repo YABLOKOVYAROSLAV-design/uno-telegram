@@ -152,6 +152,34 @@ class Responsive(unittest.TestCase):
             self.assertIn("Свежая котировка", page.locator("#dQuote").inner_text())
             self.assertFalse(errors)
 
+    def test_p32_calendar_capital_and_ownership(self):
+        page, errors = self.open("club", 320)
+        page.evaluate("""() => document.querySelector('#root').insertAdjacentHTML('beforeend',
+          calendar32({repayment:[{kind:'bank',direction:'out',due:1797800000,bill:1797900000,amount:1100,now:1050}],peers:{people:[]}})
+          +capital32({capital:9000,capital_parts:{wallet:10000,bank_debt:-1000}}))""")
+        self.assertIn("Кредит банка", page.locator(".calendar32").inner_text())
+        page.locator(".capital32 summary").click()
+        self.assertIn("Основной долг банка", page.locator(".capital32").inner_text())
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 321)
+        self.assertFalse(errors)
+        page, errors = self.open("business", 320)
+        page.evaluate("""() => document.querySelector('#main').insertAdjacentHTML('beforeend',
+          ownership32({owners:[{name:'Алиса',pct:75},{name:'Боб',pct:25}],mine:75})
+          +businessChart32({week_in:4000,week_cost:5000,chart:[['2026-12-19',1000],['2026-12-20',-2000]]}))""")
+        self.assertEqual(page.locator(".share32 i").count(), 2)
+        self.assertEqual(page.locator(".negative32").count(), 1)
+        self.assertIn("Расходы", page.locator(".performance32").inner_text())
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 321)
+        self.assertFalse(errors)
+
+    def test_p32_incomplete_valuation(self):
+        with patch.dict(FIXTURES["stocks"], dict(valuation=dict(complete=False,missing=["TEST"],fx_missing=True,fx_stale=True))):
+            page, errors = self.open("stocks", 320)
+            self.assertIn("Оценка неполная", page.locator(".valuation32").inner_text())
+            self.assertIn("Доходность временно недоступна", page.locator("#main").inner_text())
+            self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 321)
+            self.assertFalse(errors)
+
     def test_home_game_cards_no_numbers_or_art_overlap(self):
         expected = ["Уно", "Дурак", "Покер", "21 очко", "Нарды", "Кварталы", "Мафия"]
         for width in WIDTHS:

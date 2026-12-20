@@ -176,13 +176,26 @@ def mark(q):
     return q.get('px') or q.get('prev')
 
 
+def currency32(code):
+    return (INST.get(code) or {}).get('cur') or ('USD' if code in US or code in CRYPTO else 'RUB')
+
+
+def valuation32(pos, usd_cash, now):
+    """Never record a performance snapshot using missing prices or missing/stale FX."""
+    has_usd=bool(usd_cash or any(currency32(k)=='USD' for k in pos))
+    missing=sorted(k for k in pos if not mark(Q.get(k)))
+    fx_missing=has_usd and not fx
+    fx_stale=has_usd and not fx_fresh(now)
+    return dict(complete=not (missing or fx_stale),missing=missing,fx_missing=fx_missing,fx_stale=fx_stale)
+
+
 def holding_value(code, p):
     """Kopecks for a position at the latest known price, cost basis when there is none."""
     i = INST.get(code)
     q = Q.get(code)
     px = mark(q)
     if not i or not px:
-        return p['cost'] if not i or i['cur'] == 'RUB' else rub(p['cost'], 'USD')
+        return rub(p['cost'], currency32(code))
     v = money(p['q'], px + (q.get('nkd') or 0), code, False)
     return rub(v, i['cur'])
 
@@ -900,7 +913,9 @@ def account(db, c, u, n, b, t):
     pos = positions(db, c, u)
     total = value(db, c, u)
     today = datetime.fromtimestamp(t, MSK).date().isoformat()
-    db.execute('INSERT OR REPLACE INTO inv_snap VALUES(?,?,?,?)', (c, u, today, total))
+    valuation=valuation32(pos,a['usd'],t)
+    if valuation['complete']:
+        db.execute('INSERT OR REPLACE INTO inv_snap VALUES(?,?,?,?)', (c, u, today, total))
     snaps = db.execute('SELECT d,value FROM inv_snap WHERE c=? AND u=? ORDER BY d DESC LIMIT 366', (c, u)).fetchall()[::-1]
     before = [v for d, v in snaps if d < today]
     ranking = []
@@ -908,6 +923,8 @@ def account(db, c, u, n, b, t):
         dep = bank.first(db, 'SELECT deposited FROM inv_acct WHERE c=? AND u=?', c, uid)
         if not dep:
             continue
+        usd_cash=bank.first(db,'SELECT usd FROM inv_acct WHERE c=? AND u=?',c,uid)
+        if not valuation32(positions(db,c,uid),usd_cash,t)['complete']:continue
         gain = value(db, c, uid) - dep
         ranking.append(dict(name=name, gain=gain, pct=round(gain * 100 / dep, 1) if dep > 0 else 0))
     popular = dict(db.execute('SELECT code,count(*) FROM inv_pos WHERE c=? GROUP BY code ORDER BY 2 DESC LIMIT 20', (c,)).fetchall())
@@ -927,9 +944,10 @@ def account(db, c, u, n, b, t):
     principal = (club['vault']['loan'] or {}).get('principal',0)
     debt = principal + owe + bank.business(db,c,u)[1]
     wealth = club['safe'] + club['vault']['savings'] + club['ingame']['total'] + lent - debt
-    db.execute('INSERT OR REPLACE INTO club_snap22 VALUES(?,?,?,?)',(c,u,today,wealth))
+    if valuation['complete']:
+        db.execute('INSERT OR REPLACE INTO club_snap22 VALUES(?,?,?,?)',(c,u,today,wealth))
     series = db.execute('SELECT d,value FROM club_snap22 WHERE c=? AND u=? ORDER BY d DESC LIMIT 366',(c,u)).fetchall()[::-1]
-    out = dict(a, benchmark=index_comparison22(db,c,u,t,total),
+    out = dict(a, valuation=valuation, benchmark=index_comparison22(db,c,u,t,total) if valuation['complete'] else None,
                dividends=[x for code in pos for x in div_calendar22.get(code,[]) if x['day']>=today],
                positions=pos, wealth=series, rich=club['rich'], breakdown=club['ingame'], journal=club['history'], value=total, prev=before[-1] if before else None, snaps=snaps, orders=orders, history=history,
                ranking=sorted(ranking, key=lambda r: -r['gain']), popular=popular, note=note, now=t,
