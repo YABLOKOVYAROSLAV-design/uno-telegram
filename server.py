@@ -1370,8 +1370,17 @@ def release_backup():
     temp.replace(name)
 
 
+async def visual34(request):
+    name = request.match_info['name']
+    if name not in {'club-art-34.webp', 'latin.woff2', 'cyrillic.woff2'}:
+        raise web.HTTPNotFound()
+    return web.FileResponse(Path(__file__).with_name("visual34") / name,
+                            headers={"Cache-Control": "public, max-age=604800, immutable"})
+
+
 def app():
     service=web.Application(client_max_size=32768)
+    service.router.add_get("/visual34/{name}", visual34)
     service.router.add_get("/live",stream)
     service.router.add_get("/club-live",table_stream)
     service.router.add_get("/city7/{mid}/{hour}.webp",citypic)
@@ -1637,4 +1646,5 @@ if __name__=="__main__":
     threading.Thread(target=business.worker,args=(connect,),daemon=True).start()
     threading.Thread(target=poll,daemon=True).start()
     web.run_app(app(),host="0.0.0.0",port=int(os.environ.get("PORT","8080")),access_log=None)
+
 

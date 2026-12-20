@@ -486,6 +486,7 @@ function lobbyBanner(){
  const center=el('div',''),pack=clubBack('div');
  center.className='lobbyCenter';pack.id='lobbyPack';pack.setAttribute('aria-hidden','true');
  const n=s.players.length, word=n===1?'игрок':n>1&&n<5?'игрока':'игроков';
+ pack.insertAdjacentHTML('beforeend','<span aria-hidden="true" class="art34 a34-uno"></span>');
  center.append(pack,el('p','За столом '+n+' '+word));return center;
 }
 function seatInfo(id){
@@ -1362,6 +1363,7 @@ function connectLive(){
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)live?.close();else{connectLive();refresh()}});
 const rooms={
+ 'Сверхновая':['#4725a5','#c6abff','#6541c6','aurora'],
  'Иваново':['#653246','#f7c788','#74374a','iva'],
  'Москва':['#0d4866','#8fd9fa','#3a497b','msk'],
  'Владивосток':['#12515c','#a8f4ec','#2189a0','vvo'],
@@ -1373,7 +1375,7 @@ Object.assign(themes,rooms);
 let reduced=false,backKey='',deep=false,downgrade=false,seq=0,latency=0,prevSlide='',recordTimer,drag,swallow=0;
 const calls=new Map(),roomCanvas=el('canvas','');
 roomCanvas.id='room';roomCanvas.setAttribute('aria-hidden','true');document.body.prepend(roomCanvas);
-function roomName(){return Object.hasOwn(rooms,prefs.theme)?prefs.theme:'Полярная ночь'}
+function roomName(){return Object.hasOwn(rooms,prefs.theme)?prefs.theme:'Сверхновая'}
 function atmosphere(){
  const mode=prefs.style||'premium',root=document.body;
  root.classList.toggle('left7',!!prefs.left7);root.dataset.style=mode;root.dataset.art=prefs.art||'polar';root.dataset.buttons=prefs.buttons||'metal';root.dataset.back=prefs.back||'club';
