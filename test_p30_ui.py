@@ -9,6 +9,8 @@ import os
 from pathlib import Path
 import shutil
 import unittest
+import time
+from unittest.mock import patch
 
 from playwright.sync_api import sync_playwright
 
@@ -124,6 +126,32 @@ class Responsive(unittest.TestCase):
                 self.assertEqual(page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--tg-content-safe-area-inset-top').trim()"), "32px")
                 self.assertFalse(errors)
 
+    def test_p32_quote_source_and_stale_status(self):
+        now = int(time.time())
+        fixture = dict(now=now, catalog={
+            "STALE": ["Старая котировка", "ru", "RUB", 1, 100000000, 98000000, now-3600, 0, 1000, "share",
+                      "Мосбиржа ISS", now-600, False],
+            "FRESH": ["Новая котировка", "crypto", "USD", 1, 100000000, 98000000, now-5, 0, 1000, "crypto",
+                      "Kraken", now-2, True],
+        }, bars=[], history=[], fx=["100", "20.12.2026"], rub_hold=100050,
+            orders=[dict(id=1, code="STALE", side="buy", kind="limit", q=10, target=100000000,
+                         cur="RUB", status="open", hold=100050, t=now-20, fill_t=None, note=None)])
+        with patch.dict(FIXTURES["stocks"], fixture):
+            page, errors = self.open("stocks", 320)
+            page.get_by_role("button", name="В резерве", exact=False).click()
+            self.assertIn("Резерв", page.locator(".ord").inner_text())
+            self.assertIn("Активные", page.locator("#main").inner_text())
+            page.evaluate("go('market')")
+            page.get_by_role("button", name="Старая котировка", exact=False).first.click()
+            self.assertIn("Мосбиржа ISS", page.locator("#dQuote").inner_text())
+            self.assertIn("Нет свежих данных", page.locator("#dQuote").inner_text())
+            self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 321)
+            page.evaluate("closeSheet()")
+            page.get_by_role("button", name="Новая котировка", exact=False).first.click()
+            self.assertIn("Kraken", page.locator("#dQuote").inner_text())
+            self.assertIn("Свежая котировка", page.locator("#dQuote").inner_text())
+            self.assertFalse(errors)
+
     def test_existing_home_filter_and_markets_dialog(self):
         page, errors = self.open("club", 320)
         page.locator('[data-filter20="cards"]').click()
@@ -140,3 +168,4 @@ class Responsive(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

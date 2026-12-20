@@ -10,5 +10,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - run: pip install "aiohttp>=3.13,<4"
       - run: python -m compileall -q .
-      - run: python -m unittest -v test_p29_stability test_p31_games
+      - run: python -m unittest -v test_p29_stability test_p31_games test_p32_finance
+

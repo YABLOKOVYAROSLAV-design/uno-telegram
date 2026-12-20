@@ -102,8 +102,14 @@ def rub(amount, cur):
     return int(Decimal(amount) * fx[0]) if fx else 0
 
 
+def fx_fresh(now):
+    return bool(fx and 0 <= now - fx[2] < 3 * 86400)
+
+
 def fresh(q, now):
-    return bool(q and now - q['seen'] < FRESH)
+    return bool(q and q.get('tradable', False) and
+                0 <= now - q.get('seen', 0) < FRESH and
+                0 < q.get('t', 0) <= now)
 
 
 # ---------------------------------------------------------------- schema
@@ -208,23 +214,30 @@ bank.portfolio = portfolio
 def publish(code, px, t, prev=None, turnover=0, **extra):
     """Record the latest trade. t is the time of that trade, never the fetch time."""
     now = now_ts()
-    if not px or px <= 0 or t > now + 120:
+    if not px or px <= 0 or not 0 < t <= now:
         return
     old = Q.get(code)
     if old and old.get('px') and t < old['t']:
         return
     q = dict(old or {})
-    q.update(px=px, t=t, seen=now, prev=prev or q.get('prev'), turnover=turnover or q.get('turnover', 0), **extra)
+    q.update(px=px, t=t, seen=now, tradable=True, prev=prev or q.get('prev'), turnover=turnover or q.get('turnover', 0), **extra)
     Q[code] = q
 
 
 def quiet(code, prev, **extra):
     """An instrument without a trade today: known, valued at the previous close, not filled."""
-    old = Q.get(code, {})
-    if old.get('px'):
-        old.update(seen=now_ts(), **extra)
-        return
-    Q[code] = dict(px=None, t=0, seen=now_ts(), prev=prev, turnover=0, **extra)
+    old = dict(Q.get(code, {}))
+    q = dict(px=None, t=0, turnover=0)
+    q.update(old)
+    q.update(seen=now_ts(), tradable=False, prev=prev or old.get('prev'), **extra)
+    Q[code] = q
+
+
+def unavailable(code):
+    """Keep the last real price and its timestamps, but stop execution on errors."""
+    old = Q.get(code)
+    if old:
+        Q[code] = dict(old, tradable=False)
 
 
 def rows(data, key):
@@ -252,7 +265,7 @@ def trade_time(v):
     """Last trade time on the exchange (TIME) on the date of SYSTIME, in Moscow time."""
     sys = v.get('SYSTIME')
     clock = v.get('TIME')
-    if not sys:
+    if not sys or not clock or len(clock) != 8:
         return 0
     when = datetime.fromisoformat(sys).replace(tzinfo=MSK)
     if clock and len(clock) == 8:
@@ -300,8 +313,9 @@ async def moex_board(session, board):
             extra = dict(nkd=to_px(m.get('ACCRUEDINT') or 0), pct=v.get('LAST') or m.get('PREVPRICE'))
             last = pct(v.get('LAST'))
             INST[k] = info
-            if last:
-                publish(k, last, trade_time(v), prev, v.get('VALTODAY') or 0, **extra)
+            stamp = trade_time(v)
+            if last and stamp:
+                publish(k, last, stamp, prev, v.get('VALTODAY') or 0, **extra)
             else:
                 quiet(k, prev, **extra)
             continue
@@ -311,8 +325,9 @@ async def moex_board(session, board):
             prev = m.get('PREVPRICE')
             extra = {}
         INST[k] = info
-        if v.get('LAST'):
-            publish(k, to_px(v['LAST']), trade_time(v), to_px(prev) if prev else None, v.get('VALTODAY') or v.get('VALTODAY_RUR') or 0, **extra)
+        stamp = trade_time(v)
+        if v.get('LAST') and stamp:
+            publish(k, to_px(v['LAST']), stamp, to_px(prev) if prev else None, v.get('VALTODAY') or v.get('VALTODAY_RUR') or 0, **extra)
         else:
             quiet(k, to_px(prev) if prev else None, **extra)
 
@@ -384,20 +399,54 @@ kraken_pairs = {}
 async def kraken(session):
     if not kraken_pairs:
         async with session.get('https://api.kraken.com/0/public/AssetPairs') as r:
+            r.raise_for_status()
             pairs = (await r.json())['result']
         by_ws = {v.get('wsname'): k for k, v in pairs.items()}
         kraken_pairs.update({by_ws[ws]: code for code, (_, ws) in CRYPTO.items() if ws in by_ws})
     async with session.get('https://api.kraken.com/0/public/Ticker', params=dict(pair=','.join(kraken_pairs))) as r:
+        r.raise_for_status()
         d = await r.json()
-    t = now_ts()
+    check(not d.get('error'), 'Kraken: ticker unavailable')
+    received = set()
     for key, v in (d.get('result') or {}).items():
         code = kraken_pairs.get(key)
         if not code:
             continue
+        received.add(code)
         INST[code] = dict(code=code, name=CRYPTO[code][0], cat='crypto', cur='USD', lot=1, kind='crypto', board='Kraken')
-        last = Decimal(v['c'][0])
-        # Kraken is real time, so the poll time is the trade time.
-        publish(code, to_px(last), t, to_px(v['o']), int(Decimal(v['v'][1]) * last))
+        prev, turnover = to_px(v['o']), int(Decimal(v['v'][1]) * Decimal(v['c'][0]))
+        try:
+            # The ticker response does not timestamp its last trade. Never
+            # substitute the poll time; request a timestamped public trade.
+            async with session.get('https://api.kraken.com/0/public/Trades', params=dict(pair=key, count=1)) as r:
+                r.raise_for_status()
+                data = await r.json()
+            check(not data.get('error'), 'Kraken: trades unavailable')
+            trades = data.get('result', {}).get(key) or []
+            if trades:
+                trade = max(trades, key=lambda x: float(x[2]))
+                publish(code, to_px(trade[0]), int(float(trade[2])), prev, turnover)
+            else:
+                quiet(code, prev)
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, KeyError, TypeError, IndexError):
+            unavailable(code)
+        await asyncio.sleep(1)
+    for code in set(kraken_pairs.values()) - received:
+        unavailable(code)
+
+
+async def kraken_worker(session):
+    """Poll separately so per-pair crypto requests cannot delay MOEX/Yahoo."""
+    while True:
+        try:
+            await kraken(session)
+            status['ok']['Kraken'] = now_ts()
+            status['errors'].pop('Kraken', None)
+        except Exception as e:
+            status['errors']['Kraken'] = str(getattr(e, 'status', '') or type(e).__name__)
+            for code in kraken_pairs.values():
+                unavailable(code)
+        await asyncio.sleep(10)
 
 
 async def name_worker(connect, session):
@@ -424,36 +473,43 @@ async def feeds(connect):
     headers = {'User-Agent': 'Mozilla/5.0 (P28 paper exchange)'}
     async with aiohttp.ClientSession(trust_env=True, timeout=aiohttp.ClientTimeout(total=15), headers=headers) as session:
         names_task = asyncio.create_task(name_worker(connect, session))
+        crypto_task = asyncio.create_task(kraken_worker(session))
         last = dict(moex=0, us=0, fx=0)
         try:
             while True:
                 now = time.time()
 
-                async def run(name, coro):
+                async def run(name, coro, codes=()):
                     try:
                         await coro
                         status['ok'][name] = now_ts()
                         status['errors'].pop(name, None)
                     except Exception as e:
                         status['errors'][name] = str(getattr(e, 'status', '') or type(e).__name__)
-                jobs = [run('Kraken', kraken(session))]
+                        for code in codes:
+                            unavailable(code)
+                jobs = []
                 if now - last['fx'] > 3600 or not fx:
                     jobs.append(run('ЦБ РФ', cbr(session)))
                     last['fx'] = now
                 if now - last['moex'] >= 30:
                     jobs.append(run('IMOEX',fetch_index22(session)))
-                    jobs += [run('MOEX ' + b, moex_board(session, b)) for b in MOEX_BOARDS]
+                    jobs += [run('MOEX ' + b, moex_board(session, b),
+                                 [k for k, i in INST.items() if i.get('board') == b]) for b in MOEX_BOARDS]
                     last['moex'] = now
                 await asyncio.gather(*jobs)
                 if now - last['us'] >= 60:
                     last['us'] = now
                     for i in range(0, len(US), 20):
-                        await run('Yahoo', yahoo(session, US[i:i + 20]))
+                        batch = US[i:i + 20]
+                        await run('Yahoo', yahoo(session, batch), batch)
                         await asyncio.sleep(.3)
                     print('InvestFeed', len(INST), 'quotes', sum(1 for q in Q.values() if q.get('px')), 'fx', bool(fx), status['errors'], flush=True)
                 await asyncio.sleep(10)
         finally:
             names_task.cancel()
+            crypto_task.cancel()
+            await asyncio.gather(names_task, crypto_task, return_exceptions=True)
 
 
 def held_codes():
@@ -477,6 +533,7 @@ def place(db, c, u, a, b, t):
     quote = Q.get(code) or {}
     ref = mark(quote)
     check(ref, 'Нет цены по инструменту')
+    check(i['cur'] != 'USD' or fx_fresh(t), 'Ожидаем свежий курс ЦБ для долларовых заявок')
     target = 0
     if kind != 'market':
         target = b.get('target')
@@ -505,10 +562,14 @@ def place(db, c, u, a, b, t):
 
 
 def close(db, o, status_, note=''):
-    db.execute('UPDATE inv_order SET status=?,note=? WHERE id=?', (status_, note, o['id']))
+    changed = db.execute("UPDATE inv_order SET status=?,note=? WHERE id=? AND status='open'", (status_, note, o['id'])).rowcount
+    if not changed:
+        return False
     if o['hold']:
         leg = 'rub' if o['cur'] == 'RUB' else 'usd'
         db.execute(f'UPDATE inv_acct SET {leg}_hold={leg}_hold-? WHERE c=? AND u=?', (o['hold'], o['c'], o['u']))
+    db.execute('UPDATE inv_acct SET rev=rev+1 WHERE c=? AND u=?', (o['c'], o['u']))
+    return True
 
 
 def ready(o, quote, now):
@@ -524,11 +585,16 @@ def ready(o, quote, now):
 
 
 def fill(db, o, quote, now):
+    if not ready(o, quote, now) or o['code'] not in INST:
+        return False
+    if o['cur'] == 'USD' and not fx_fresh(now):
+        return False
     c, u, code = o['c'], o['u'], o['code']
     i = INST[code]
     px, nkd = quote['px'], quote.get('nkd') or 0
     leg = 'rub' if o['cur'] == 'RUB' else 'usd'
-    close(db, o, 'done')
+    if not close(db, o, 'done'):
+        return False
     a = acct(db, c, u)
     name = i['name']
     if o['side'] == 'buy':
@@ -536,7 +602,7 @@ def fill(db, o, quote, now):
         f = fee(amount)
         if a[leg] - a[leg + '_hold'] < amount + f:
             db.execute("UPDATE inv_order SET status='cancel',note=? WHERE id=?", ('Цена выросла: не хватило средств', o['id']))
-            return
+            return True
         db.execute(f'UPDATE inv_acct SET {leg}={leg}-? WHERE c=? AND u=?', (amount + f, c, u))
         db.execute('''INSERT INTO inv_pos VALUES(?,?,?,?,?,?) ON CONFLICT(c,u,code) DO UPDATE SET q=q+excluded.q,cost=cost+excluded.cost''',
                    (c, u, code, o['q'], amount + f, now))
@@ -545,7 +611,7 @@ def fill(db, o, quote, now):
         p = positions(db, c, u).get(code)
         if not p or p['q'] < o['q']:
             db.execute("UPDATE inv_order SET status='cancel',note=? WHERE id=?", ('Бумаг уже нет', o['id']))
-            return
+            return True
         amount = money(o['q'], px + nkd, code, False)
         f = fee(amount)
         part = p['cost'] * o['q'] // p['q']
@@ -559,6 +625,7 @@ def fill(db, o, quote, now):
         tx(db, c, u, now, 'sell', code, o['q'], px, amount, f, o['cur'], 'Продажа · ' + name)
     db.execute('UPDATE inv_order SET fill_px=?,fill_t=? WHERE id=?', (px, now, o['id']))
     to_pool(db, c, u, now, rub(f, o['cur']), 'Биржа · комиссия брокера')
+    return True
 
 
 def order_rows(db, where, params=()):
@@ -567,19 +634,20 @@ def order_rows(db, where, params=()):
 
 
 def sweep(connect, now=None):
-    now = now or now_ts()
+    initial = now if now is not None else now_ts()
     with closing(connect()) as db, db:
-        todo = [o for o in order_rows(db, "status='open'") if ready(o, Q.get(o['code']), now)]
+        todo = [o for o in order_rows(db, "status='open'") if ready(o, Q.get(o['code']), initial)]
         if not todo:
             return 0
         if not db.in_transaction:
             db.execute('BEGIN IMMEDIATE')
         done = 0
-        for o in todo:
-            if bank.first(db, 'SELECT status FROM inv_order WHERE id=?', o['id']) != 'open':
-                continue
-            fill(db, o, Q[o['code']], now)
-            done += 1
+        # Re-read order and quote after taking the write lock; a cancellation,
+        # corporate event or feed update may have happened while waiting.
+        for o in order_rows(db, "status='open'"):
+            quote = Q.get(o['code'])
+            if fill(db, o, quote, now_ts() if now is None else now):
+                done += 1
         return done
 
 
@@ -764,7 +832,7 @@ def transfer(db, c, u, a, b, t):
 
 def convert(db, c, u, a, b, t):
     """Buy or sell dollars at the CBR rate with a 0.5% spread."""
-    check(fx and time.time() - fx[2] < 3 * 86400, 'Нет свежего курса ЦБ')
+    check(fx_fresh(t), 'Нет свежего курса ЦБ')
     cents = b.get('usd')
     check(type(cents) == int and 0 < cents <= 10**12, 'Проверь сумму')
     rate = fx[0]
@@ -786,8 +854,9 @@ def convert(db, c, u, a, b, t):
 
 def quote_view(code):
     i, q = INST[code], Q.get(code) or {}
+    source = {'US': 'Yahoo Finance', 'Kraken': 'Kraken'}.get(i.get('board'), 'Мосбиржа ISS' if i.get('board') else '')
     return [i['name'], i['cat'], i['cur'], i['lot'], q.get('px'), q.get('prev'), q.get('t', 0), q.get('nkd') or 0,
-            int((q.get('turnover') or 0)), i.get('kind')]
+            int((q.get('turnover') or 0)), i.get('kind'), source, q.get('seen', 0), fresh(q, now_ts())]
 
 
 def catalog():
@@ -825,7 +894,8 @@ def account(db, c, u, n, b, t):
             note = 'Заявка отменена'
         else:
             check(False, 'Неизвестное действие')
-        db.execute('UPDATE inv_acct SET rev=rev+1 WHERE c=? AND u=?', (c, u))
+        if op != 'cancel':  # close() already increments the revision.
+            db.execute('UPDATE inv_acct SET rev=rev+1 WHERE c=? AND u=?', (c, u))
         a = acct(db, c, u)
     pos = positions(db, c, u)
     total = value(db, c, u)
@@ -863,7 +933,7 @@ def account(db, c, u, n, b, t):
                dividends=[x for code in pos for x in div_calendar22.get(code,[]) if x['day']>=today],
                positions=pos, wealth=series, rich=club['rich'], breakdown=club['ingame'], journal=club['history'], value=total, prev=before[-1] if before else None, snaps=snaps, orders=orders, history=history,
                ranking=sorted(ranking, key=lambda r: -r['gain']), popular=popular, note=note, now=t,
-               fx=[str(fx[0]), fx[1]] if fx else None, fee_bp=FEE_BP, fx_bp=FX_BP, ndfl=NDFL,
+               fx=[str(fx[0]), fx[1]] if fx else None, fx_fresh=fx_fresh(t), fee_bp=FEE_BP, fx_bp=FX_BP, ndfl=NDFL,
                wallet=club['safe'], capital=dict(wallet=club['safe'], savings=club['vault']['savings'], invest=total // 100,
                                                 ingame=club['ingame']['total'] - club['ingame'].get('invest', 0), lent=lent, debt=debt),
                bonds={k: bond_info(k) for k in pos if bond_info(k)})
@@ -970,7 +1040,7 @@ def install(app, connect, auth):
                     q = Q.get(k)
                     if not q:
                         continue
-                    mark_ = (q.get('px'), q.get('t'))
+                    mark_ = (q.get('px'), q.get('t'), q.get('seen'), fresh(q, now_ts()))
                     if last.get(k) != mark_:
                         if k in last and (not watch or k in watch):
                             updates[k] = quote_view(k)
@@ -995,3 +1065,4 @@ def install(app, connect, auth):
     app.router.add_get('/stock-stream', stream)
     app.cleanup_ctx.append(feed)
     app.router.add_post('/stocks-api', api)
+
