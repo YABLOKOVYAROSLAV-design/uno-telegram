@@ -208,12 +208,16 @@ body .compact22 article{padding:9px 12px;margin:6px 0}
 body .compact22 .teams{margin:4px 0;font-size:14px}
 .compact22 .teams+.between,.compact22 article .more{display:none}
 body .compact22 .odds button{min-height:34px;padding:4px}
-body article[data-slip] .leg10{display:grid;grid-template-columns:1fr auto;align-items:center;text-align:left;gap:3px 8px;padding:9px;margin:6px 0;border-radius:12px;line-height:1.25}
-body article[data-slip] .leg10>b{grid-area:1/1;font-size:13px;overflow-wrap:anywhere}
-body article[data-slip] .leg10>span:first-child{grid-area:1/2;font-size:14px;justify-content:end}
+/* Only the score shares a row with the title. A refund note can follow any status. */
+body article[data-slip] .leg10{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;text-align:left;gap:6px 8px;padding:12px;margin:7px 0;border-radius:12px;line-height:1.35;white-space:normal}
+body article[data-slip] .leg10>*{grid-column:1/-1;min-width:0}
+body article[data-slip] .leg10>b{grid-area:1/1;font-size:14px;overflow-wrap:anywhere}
+body article[data-slip] .leg10>span:first-child{grid-area:1/2;font-size:14px;justify-content:end;white-space:nowrap}
 body article[data-slip] .leg10>span:first-child small{display:none}
-body article[data-slip] .leg10>span:nth-child(3){justify-content:start;gap:8px;font-size:12px}
-body article[data-slip] .leg10>span:last-child{text-align:right;font-size:12px;max-width:100px}
+body article[data-slip] .leg10>span:nth-child(3){justify-content:space-between;gap:8px;font-size:13px}
+body article[data-slip] .leg10>span:nth-child(3) b{flex:none;white-space:nowrap}
+body article[data-slip] .leg10>span:nth-child(4){font-size:13px;overflow-wrap:anywhere;text-align:left}
+body article[data-slip] .leg10>.reason33{margin:0;padding-top:6px;border-top:1px solid #ffffff1a;line-height:1.4}
 body article[data-slip] .split10 strong{font-size:clamp(16px,5vw,21px)}
 .calc22{border-radius:16px;background:#071528;padding:12px;margin:10px 0;font-size:13px}
 .calc22 summary{font-weight:750;color:#83ebcc;cursor:pointer}
