@@ -403,7 +403,17 @@ html[data-p30-page=club] #head .coin17{background:#ffdf76!important;display:grid
 html[data-p30-page=club] #root .home17 .spotlight34 .stage20{max-width:187px}
 html[data-p30-page=club] #root .home17 .spotlight34 .title34 i{font-family:system-ui;line-height:1;font-size:17px}
 #root .hero17 .art34{position:absolute;right:4%;top:50%;width:30%;max-width:125px;transform:translateY(-50%)}
-#root .lobby17 .hero17{padding-right:36%;min-height:130px}
+#root .lobby17 .hero17{padding-right:36%!important;min-height:130px}
+html[data-p30-page=club] #head .logo{background:none;color:#d4fc78;text-shadow:none;font-weight:800;letter-spacing:-.06em}
+#root .lobby17 .felt17{border:0;box-shadow:none;background:radial-gradient(ellipse at 50% 58%,color-mix(in srgb,var(--room34) 50%,transparent),transparent 72%);border-radius:26px}
+#root .lobby17 .cfg17{border-radius:17px;border-color:#aaa4f028}
+#root .lobby17 .cfg17 summary small{color:#c9baff}
+#root .lobby17 .seat17.free17 span{border-color:var(--rim34);color:var(--rim34);background:#121322}
+#root .lobby17 .cta17 small{color:#d3d5eb}
+#root .lobby17 .links17 .tag{min-height:42px}
+#root .lobby17 .hero17 h1{line-height:1.16}
+#root .home17 .grid+.h17{margin-top:22px}
+#root .home17 .title34 i{font-variant-emoji:text}
 #root .lobby17 .hero17 :is(h1,p,.cap){color:white}
 #root .lobby17 .hero17 p{font-size:12px}
 #root .lobby17 .hero17 h1{font-size:clamp(23px,6.5vw,36px);overflow-wrap:anywhere}

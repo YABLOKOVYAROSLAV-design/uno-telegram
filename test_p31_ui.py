@@ -64,7 +64,9 @@ class ActiveUno(unittest.TestCase):
 
         def route(r):
             req=r.request
-            if 'telegram.org/js/' in req.url:
+            if req.url.startswith('https://p31.test/visual34/'):
+                r.fulfill(path=ROOT/'visual34'/req.url.rsplit('/',1)[-1])
+            elif 'telegram.org/js/' in req.url:
                 r.fulfill(content_type='application/javascript',body=STUB)
             elif req.method=='POST' and req.url.endswith('/api'):
                 a=req.post_data_json
@@ -178,3 +180,4 @@ class ActiveUno(unittest.TestCase):
         self.assertFalse(errors)
 
 if __name__=='__main__':unittest.main()
+

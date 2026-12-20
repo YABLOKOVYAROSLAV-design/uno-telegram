@@ -247,6 +247,30 @@ class Responsive(unittest.TestCase):
                 self.assertFalse(errors)
                 page.close()
 
+    def test_lobby_covers_and_long_city_name(self):
+        for width in (320, 390):
+            page, errors = self.open("club", width, "reduce")
+            for key in ("durak", "poker", "21", "nard", "city", "mafia"):
+                with self.subTest(width=width, key=key):
+                    bounds = page.evaluate("""async key=>{
+                        room=key
+                        s={...s,phase:'lobby',ps:['1','2'],ready:['2'],names:{1:'Игрок',2:'Алиса'},
+                           ops:{ready:'Я готов',leave:'Выйти',config10:1},edition:{name:'Владивосток',rule:'Игра',desc:'Правила'},
+                           atlas:{},stake:key==='poker'?1000:0,balance:123456,log:[]}
+                        render(null)
+                        await document.fonts.ready
+                        const hero=document.querySelector('.hero17'),art=hero.querySelector('.art34')
+                        const range=document.createRange()
+                        range.selectNodeContents(hero.querySelector('h1'))
+                        return [document.documentElement.scrollWidth,range.getBoundingClientRect().right,
+                                art.getBoundingClientRect().left,art.classList.contains('a34-'+key)]
+                    }""",key)
+                    self.assertLessEqual(bounds[0], width+1)
+                    self.assertLessEqual(bounds[1], bounds[2]+1)
+                    self.assertTrue(bounds[3])
+                    self.assertFalse(errors)
+            page.close()
+
     def test_existing_home_filter_and_markets_dialog(self):
         page, errors = self.open("club", 320)
         page.locator('[data-filter20="cards"]').click()

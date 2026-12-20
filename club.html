@@ -1311,7 +1311,7 @@ function featured20(list,live){
  const label=own?'Ваш стол':live.length?'Сейчас в клубе':key===last?'Недавно открывали':'Выбор клуба';
  const filters=[['all','Все'],['cards','Карты'],['board','Настольные'],['party','Компания']];
  return `<button class="focus20 spotlight34" data-a="go:${key}">
- <span class="title34"><small>${label}</small><strong>${info[key][0]}</strong><b>${own?'Вернуться':table?.phase==='game'?'Смотреть':'Играть'} <i>↗︎</i></b></span>
+ <span class="title34"><small>${label}</small><strong>${info[key][0]}</strong><b>${own?'Вернуться':table?.phase==='game'?'Смотреть':'Играть'} <i aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12 12 4M4 4h8v8"/></svg></i></b></span>
  <span class="stage20" aria-hidden="true">${cover34(key)}</span></button>
  <div class="h17" id="tiles9"><b>Игры</b><small>7 игр</small></div>
  <div class="filter20" role="group" aria-label="Игры по категориям">${filters.map(([id,label])=>`<button data-filter20="${id}" aria-pressed="${shelf20===id}">${label}</button>`).join('')}</div>`
