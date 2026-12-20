@@ -55,23 +55,22 @@ function sheet(html){$('dlgIn').innerHTML='<button class="x" onclick="closeSheet
 function closeSheet(){if($('dlg').open)$('dlg').close()}
 let zoom22=1,night22=new Date().getHours()<7||new Date().getHours()>=19
 const colors22=['#ec9553','#6f99ef','#a383e4','#4bc4a7','#fa7f97','#e9c85d','#8fb8cc','#91c967']
+let mapFold35=false
 function city22(){
  const lots=S.catalog.flatMap((c,j)=>{
   const owned=S.club.filter(b=>b.kind===c.kind)
   return (owned.length?owned:[null]).map(b=>({c,b,j}))
  })
- const net=S.mine.reduce((n,b)=>n+Math.floor((b.week_in-b.week_cost)*b.mine/100),0)
- return `<section class="district22"><div class="row"><b>Город клуба</b><div class="lens22">
+ return `<section class="district22"><div class="row"><b>Город клуба</b><div class="lens22"><button aria-label="Свернуть или раскрыть карту" onclick="mapFold35=!mapFold35;$('town22').hidden=mapFold35;this.textContent=mapFold35?'Показать':'Скрыть'">${mapFold35?'Показать':'Скрыть'}</button>
  <button aria-label="Уменьшить" onclick="scale22(-.15)">−</button><button onclick="night22=!night22;$('town22').classList.toggle('night22')">${'☀ / ☾'}</button><button aria-label="Увеличить" onclick="scale22(.15)">+</button></div></div>
- <div id="town22" class="${night22?'night22':''}"><div id="world22" style="zoom:${zoom22};width:${Math.ceil(lots.length/2)*126+32}px">
+ <div id="town22" ${mapFold35?'hidden':''} class="${night22?'night22':''}"><div id="world22" style="zoom:${zoom22};width:${Math.ceil(lots.length/2)*126+32}px">
  <div class="road22"><i></i><i></i></div>
  ${lots.map(({c,b,j},idx)=>`<button class="lot22 ${b?'owned22':''}" style="--wall:${colors22[j%8]};--high:${26+(b?b.level*9+j%3*8:0)}px;left:${12+Math.floor(idx/2)*126}px;top:${idx%2?174:13}px" onclick="building22('${c.kind}',${b?.id||0})">
  <span class="block22"><i class="front22"></i><i class="side22"></i><i class="roof22">${ART[c.kind]}</i></span>
  <b>${esc(c.name)}</b><small>${b?esc(b.owners[0]?.name||'Клуб')+' · '+b.level+' ур.':'Доступно'}</small></button>`).join('')}</div></div>
- <div class="row"><small>Доля в результате недели</small><b class="${net<0?'down':'up'}">${rub(net)}</b></div>
  </section>`
 }
-function jump22(id){const e=$(id)||$('shop22');e?.scrollIntoView({block:'start'})}
+function jump22(id){if(id.startsWith('shop22_')&&shopMode35!=='all'){shopMode35='all';$('catalog35').innerHTML=catalog35()}const e=$(id)||$('shop22');e?.scrollIntoView({block:'start'})}
 function scale22(v){zoom22=Math.min(1.6,Math.max(.7,zoom22+v));$('world22').style.zoom=zoom22}
 function building22(kind,id){
  const b=S.club.find(x=>x.id===id),c=S.catalog.find(x=>x.kind===kind)
@@ -105,19 +104,30 @@ function board22(){
  <small>${o.mode==='ipo'?'IPO · деньги в кассу':o.mode==='auction'?'Аукцион · −5% каждые 8 ч':'Продажа'} · ${o.pct*100} акций из 10 000<br>${esc(o.seller)} · до ${dt(o.expires)}<br>Оценка доли ${rub(o.value)} · результат предприятия за неделю ${rub(o.net)}</small>
  <button class="go main" onclick="if(confirm('${o.mine?'Снять предложение':'Купить '+o.pct+'% за '+rub(o.price)+' с участием в расходах и доходах'}?'))act({op:'${o.mine?'decline':'accept'}',offer:${o.id},price:${o.price}})">${o.mine?'Снять с продажи':'Купить долю'}</button></div>`).join('')||'<div class="card"><small>Нет открытых предложений. Владельцы могут выставить долю в карточке предприятия.</small></div>')
 }
+let shopMode35='all'
+function catalog35(){
+ const rows=S.catalog.filter(c=>shopMode35==='all'||(shopMode35==='pool'?!!c.pool:!c.taken&&!c.pool&&c.price<=S.wallet&&!(c.kind==='coffee'&&S.mine.some(b=>b.kind==='coffee'))))
+ return '<div class="filters35">'+[['all','Все'],['budget','По бюджету'],['pool','Складчины']].map(([key,title])=>
+ `<button aria-pressed="${key===shopMode35}" onclick="shopMode35='${key}';$('catalog35').innerHTML=catalog35()">${title}</button>`).join('')+'</div>'+
+ (rows.map(shop).join('')||'<p class="empty">Нет подходящих предприятий</p>')
+}
+function skyline35(){
+ return '<span class="sky35" aria-hidden="true">'+[32,45,28,52,48,70,43,91,67,48,88,120,71,104,86,52,77].map((h,i)=>`<i style="height:${h}px;opacity:${.2+i*.045}"></i>`).join('')+'</span>'
+}
 function render(){
  const oldTown=$('town22'),sx=oldTown?.scrollLeft||0,sy=oldTown?.scrollTop||0
  const opened=[...document.querySelectorAll('details[open]')].map(e=>e.closest('[id^=biz22_]')?.id).filter(Boolean)
 
  $('wallet').textContent='Кошелёк '+rub(S.wallet)
  const inc=S.offers.filter(o=>!o.out)
- $('main').innerHTML=`<section class="card hero"><span class="art34 a34-city" aria-hidden="true"></span><small>Мои доли</small><h1>${rub(S.assets)}</h1><small>${S.pledged?`доли ${rub(S.assets-S.pledged)} · взносы в складчинах ${rub(S.pledged)}`:`При продаже клубу вернётся ${S.rules.resale}% вложенного`}${S.debt?` · <span class="down">долг ломбарду ${rub(S.debt)}</span>`:''}</small></section>
+ $('main').innerHTML=`<section class="card hero">${skyline35()}<small>Мои доли</small><h1>${rub(S.assets)}</h1><small>${S.pledged?`доли ${rub(S.assets-S.pledged)} · взносы в складчинах ${rub(S.pledged)}`:`При продаже клубу вернётся ${S.rules.resale}% вложенного`}${S.debt?` · <span class="down">долг ломбарду ${rub(S.debt)}</span>`:''}</small></section>
+ <div class="bizbar35"><span>Мой итог недели</span><strong>${rub(S.mine.reduce((n,b)=>n+Math.floor((b.week_in-b.week_cost)*b.mine/100),0))}</strong></div>
  <div class="short34"><button onclick="jump22('mine22')" ${S.mine.length?'':'disabled'}>Мои · ${S.mine.length}</button><button onclick="jump22('shop22')">Купить</button><button onclick="jump22('board22')">Доли · ${S.listings.length}</button></div>
  ${city22()}
  ${inc.length?`<div class="sec"><h2>Вам предлагают</h2></div>${inc.map(o=>`<div class="card"><b>${esc(o.seller)}</b> продаёт ${o.pct}% · ${esc(name(o.kind))} за <b>${rub(o.price)}</b><div class="acts"><button class="main" onclick="act({op:'accept',offer:${o.id},price:${o.price}})">Купить долю</button><button onclick="act({op:'decline',offer:${o.id},price:${o.price}})">Отказаться</button></div></div>`).join('')}`:''}
  ${S.mine.length?`<div class="sec" id="mine22"><h2>Мои</h2></div>${S.mine.map(mineCard).join('')}`:''}
  ${board22()}
- <div class="sec" id="shop22"><h2>Купить</h2><small>цена уходит в фонд клуба</small></div>${S.catalog.map(shop).join('')}
+ <div class="sec" id="shop22"><h2>Купить</h2><small>цена уходит в фонд клуба</small></div><div id="catalog35">${catalog35()}</div>
  ${pawnBlock()}
  ${S.club.length?`<div class="sec"><h2>Бизнесы клуба</h2></div><div class="card">${S.club.map(b=>`<div class="row" style="padding:7px 0"><span>${ART[b.kind]} <b>${esc(b.name)}</b>${b.kind==='coffee'?` · ${b.level} ур.`:''}<br><small>${b.owners.map(o=>esc(o.name)+' '+o.pct+'%').join(', ')}</small></span><small>${rub(b.week_in)} за неделю</small></div>`).join('')}</div>`:''}
  <details class="card"><summary>Как это работает</summary><div class="note">

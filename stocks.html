@@ -132,6 +132,7 @@ function home(){
    <small>Кошелёк ${rubs(c.wallet)} · Биржа ${rubs(c.invest)}${c.savings?' · Вклад '+rubs(c.savings):''}${c.ingame?' · В играх '+rubs(c.ingame):''}${c.lent?' · Выдано в долг '+rubs(c.lent):''}${c.debt?` · <span class="down">Долги −${rubs(c.debt)}</span>`:''}</small></details>
  </section>
  <div class="acts"><button onclick="capital22()">Мой капитал</button><button onclick="location.replace('/business?shares=1'+location.hash)">Доли бизнеса ↗</button></div>
+ ${moved.length?`<div class="market35">${[...moved].sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).slice(0,8).map(([i,x])=>`<button data-code="${esc(i.code)}" onclick="open_(this.dataset.code)"><b>${esc(i.code)}</b><span class="${cls(x)}">${sign(x,n=>fmt(n,2))}%</span><small>${esc(quoteState(i))}</small></button>`).join('')}</div>`:''}
  <div class="sec"><h2>Мои активы</h2>${pos.length?`<small><a class="gold" onclick="go('folio')">Все</a></small>`:''}</div>
  <div class="card">${pos.length?pos.slice(0,5).map(([i,p])=>holdingRow(i,p)).join(''):`<button class="empty discover34" onclick="go('market')">Открыть рынок <span>→</span></button>`}</div>
  ${moved.length?`<div class="sec"><h2>Лидеры дня</h2></div><div class="lead"><div class="card"><small>Рост</small>${moved.slice(0,5).map(([i,x])=>mini(i,x)).join('')}</div><div class="card"><small>Падение</small>${moved.slice(-5).reverse().map(([i,x])=>mini(i,x)).join('')}</div></div>`:''}
@@ -266,9 +267,32 @@ function capital22(){
  <h2>P28 Forbes</h2>${S.rich.map((x,j)=>`<div class="row cut22"><span>${j+1}. ${esc(x.n)}</span><b>${rubs(x.value)}</b></div>`).join('')}
  <h2>Движение в кошельке</h2>${S.journal.map(x=>`<div class="row cut22"><span>${esc(x.label)}<br><small>${dt(x.t)}</small></span><b class="${cls(x.delta)}">${sign(x.delta,rubs)}</b></div>`).join('')}`)
 }
+let inspectedDay35=null
+function equity35(rows){
+ if(rows.length<2)return '<small>График появится после двух оценок счёта</small>'
+ const values=rows.map(r=>r[1]),lo=Math.min(...values),hi=Math.max(...values)
+ const points=values.map((v,i)=>[6+288*i/(rows.length-1),hi===lo?48:86-76*(v-lo)/(hi-lo)])
+ const coords=points.map(p=>p.join(',')).join(' ')
+ const selected=rows.findIndex(r=>r[0]===inspectedDay35),index=selected<0?rows.length-1:selected
+ return `<div class="equity35"><output aria-live="polite">${esc(rows[index][0])} · ${minor(values[index])}</output>
+ <svg viewBox="0 0 300 96" preserveAspectRatio="none" aria-hidden="true">
+ <defs><linearGradient id="wash35" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".42"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
+ <path d="M6 10H294 M6 48H294 M6 86H294" stroke="#ffffff26" stroke-dasharray="3 4"/>
+ <polygon points="6,96 ${coords} 294,96" fill="url(#wash35)"/>
+ <polyline points="${coords}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/>
+ <circle cx="${points[index][0]}" cy="${points[index][1]}" r="4" fill="white" stroke="currentColor" stroke-width="2"/></svg>
+ <input type="range" min="0" max="${rows.length-1}" value="${index}" aria-label="Стоимость счёта по дням" oninput="inspect35(this)"></div>`
+}
+function inspect35(input){
+ const box=input.parentElement,p=box.querySelector('polyline').points.getItem(+input.value)
+ const dot=box.querySelector('circle'),row=S.snaps[S.snaps.length-1-input.max+Number(input.value)]
+ inspectedDay35=+input.value===+input.max?null:row[0]
+ dot.setAttribute('cx',p.x);dot.setAttribute('cy',p.y)
+ box.querySelector('output').textContent=row[0]+' · '+minor(row[1])
+}
 function curve22(){
  const rows=S.snaps.filter(([d])=>!period22||Date.parse(S.snaps.at(-1)[0])-Date.parse(d)<period22*86400000)
- return `<div class="curve22">${rows.length>1?spark(rows.map(r=>r[1])):'<small>Пока одна точка за период</small>'}
+ return `<div class="curve22">${equity35(rows)}
  <div class="ranges">${[[7,'7Д'],[30,'1М'],[90,'3М'],[365,'1Г'],[0,'Все']].map(([d,n])=>`<button class="${d===period22?'on':''}" onclick="period22=${d};render()">${n}</button>`).join('')}</div>
  <small>Стоимость счёта с учётом пополнений · ${rows.length} дн.</small>
  ${S.benchmark?`<div class="row cut22"><span>С ${esc(S.benchmark.day)}<br>Без пополнений и выводов</span><b>Счёт ${sign(S.benchmark.account,x=>fmt(x,2))}%<br>IMOEX ${sign(S.benchmark.index,x=>fmt(x,2))}%</b></div>`:''}</div>`
