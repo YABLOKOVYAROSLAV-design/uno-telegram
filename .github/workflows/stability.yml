@@ -11,4 +11,4 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m compileall -q .
-      - run: python -m unittest -v test_p29_stability
+      - run: python -m unittest -v test_p29_stability test_p31_games

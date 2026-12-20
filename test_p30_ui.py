@@ -51,7 +51,8 @@ def render_template(name):
     env = {"Path": Path, "__file__": str(ROOT / "server.py"),
            "DEPTH": (ROOT / "depth.html").read_bytes(),
            "P30_CSS": (ROOT / "design-system.css").read_bytes(),
-           "P30_UI": (ROOT / "ui.js").read_bytes()}
+           "P30_UI": (ROOT / "ui.js").read_bytes(),
+           "P31_RENDERER": (ROOT / "uno-renderer.js").read_bytes()}
     exec(compile(ast.Module(body=[fn], type_ignores=[]), "<render>", "exec"), env)
     return env["game_page"](name + ".html", depth=name != "admin").decode().replace("__LOTS__", "[]")
 

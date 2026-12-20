@@ -13,4 +13,4 @@ jobs:
           python-version: '3.12'
       - run: pip install playwright
       - run: python -m playwright install --with-deps chromium
-      - run: python -m unittest -v test_p30_static test_p30_ui
+      - run: python -m unittest -v test_p30_static test_p30_ui test_p31_ui

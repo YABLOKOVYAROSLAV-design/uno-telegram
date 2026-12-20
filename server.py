@@ -27,6 +27,7 @@ DB = os.environ.get("DB_PATH", "uno.sqlite")
 DEPTH = Path(__file__).with_name("depth.html").read_bytes()
 P30_CSS = Path(__file__).with_name("design-system.css").read_bytes()
 P30_UI = Path(__file__).with_name("ui.js").read_bytes()
+P31_RENDERER = Path(__file__).with_name("uno-renderer.js").read_bytes()
 
 
 def game_page(filename, *, depth=True):
@@ -36,7 +37,8 @@ def game_page(filename, *, depth=True):
     end = b"</body>" if b"</body>" in page else b"</html>"
     design = b'<style id="p30-design-system">' + P30_CSS + b"</style>"
     ui = b'<script id="p30-ui">' + P30_UI + b"</script>"
-    return page.replace(end, (DEPTH if depth else b"") + design + ui + end, 1)
+    renderer = b'<script id="p31-uno-renderer">' + P31_RENDERER + b"</script>" if filename == "index.html" else b""
+    return page.replace(end, (DEPTH if depth else b"") + design + renderer + ui + end, 1)
 
 
 HTML = game_page("index.html")
