@@ -693,6 +693,9 @@ dialog:has(.arc13){background:linear-gradient(145deg,#172139,#090d19 53%,#121629
 .arc13 .strip13{scrollbar-width:none}
 .recap19{font-size:12px;color:#b3c3dd;display:flex;justify-content:space-between}
 @media(prefers-reduced-motion:no-preference){body:not([data-level=eco]) .arc13 button:active{scale:.96}body:not([data-level=eco]) .arc13 .gem{animation:gem19 .28s ease-out}@keyframes gem19{from{transform:rotateY(85deg) translateZ(8px)}}}
+
+/* P32 bank: keep comparison and repayment dates in the wallet. */
+.calendar32,.capital32{padding:12px;gap:8px}.calendar32 .due32{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px;align-items:start;padding:9px 0;border-top:1px solid #ffffff15}.due32>div{min-width:0}.due32 small{display:block;margin-top:3px;overflow-wrap:anywhere}.due32>b{white-space:nowrap;font-size:13px}.capital32 summary{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;min-height:44px}.capital32 summary strong{font-size:17px;overflow-wrap:anywhere}.capital32[open] summary{border-bottom:1px solid #ffffff15}
 </style></head>
 <body><header id="head"></header><main id="root"></main><div role="status" id="notice"></div><dialog id="dialog"></dialog>
 <script>
@@ -880,6 +883,16 @@ function kind11(k){
  return 'bank'
 }
 const pct12=x=>fmt(x/100)+'%', date12=x=>new Date(x*1000).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})+' МСК'
+function calendar32(b){
+ const items=b.repayment||[], names=Object.fromEntries((b.peers?.people||[]).map(p=>[p.id,p.name]));
+ const title=q=>q.kind==='bank'?'Кредит банка':q.kind==='pawn'?'Ломбард':('Заём · '+(names[q.other]||'Игрок'));
+ const row=q=>`<div class="due32"><div><b>${esc(title(q))}</b><small>${q.direction==='in'?'К получению':'Вернуть до'} · ${date12(q.due)}${q.overdue?' · срок истёк':''}</small>${q.bill?`<small>Авторасчёт · ${date12(q.bill)}</small>`:''}${q.now!==q.amount?`<small>Досрочно сейчас · ${cash11(q.now)}</small>`:''}</div><b class="${q.direction==='in'?'mint':'gold'}">${q.direction==='in'?'+':'−'}${cash11(q.amount)}</b></div>`;
+ return `<section class="box11 calendar32"><div class="between"><b>Календарь погашения</b><small>МСК</small></div>${items.length?items.map(row).join(''):'<small>Нет действующих долгов и выданных займов.</small>'}<small>Суммы рассчитаны по текущим договорам. При досрочном погашении график изменится.</small></section>`;
+}
+function capital32(b){
+ const names={wallet:'Кошелёк',savings:'Вклад',tables:'За игровыми столами',sport:'Футбол · свои средства',forecasts:'Прогнозы',invest:'Биржа',business:'Доли бизнеса',peers:'Займы · чистая сумма',bank_debt:'Основной долг банка',pawn_debt:'Долг ломбарду'};
+ const p=b.capital_parts||{};return `<details class="box11 capital32"><summary><span>Капитал клуба</span><strong class="gold">${cash11(b.capital)}</strong></summary>${Object.entries(names).filter(([k])=>p[k]).map(([k,n])=>`<div class="line11"><span>${n}</span><b class="${p[k]<0?'minus':''}">${cash11(p[k])}</b></div>`).join('')||'<small>Пока нет активов</small>'}<small>Расчёт рейтинга: активы и чистые займы минус основной долг. Не означает доступный остаток.</small></details>`;
+}
 function vault12(v){
  if(!v)return ''
  const q=v.loan,rate=v.bp===null?'—':pct12(v.bp), dep=Math.max(0,v.bp-150)
@@ -976,7 +989,7 @@ function bankPage11(page='bank',notice=''){
  <div class="line11"><span>Бонус дня<small>Приходит в кошелёк при первом заходе за день</small></span><b class="mint">+${cash11(b.daily)}</b></div>
  <div class="line11"><span>Налог на богатство<small>${b.tax?'Спишется в понедельник: 1% с капитала выше 100 000 ₽, 2% выше 300 000 ₽':'Не платите: капитал ниже 100 000 ₽. Кредит не считается'}</small></span><b class="${b.tax?'minus':'muted'}">${b.tax?'−'+cash11(b.tax):'0 ₽'}</b></div>
  <div class="line11"><span>Фонд клуба<small>Комиссия столов ${b.rake}% и налог на богатство</small></span><b class="gold">${cash11(b.fund)}</b></div>
- ${act11('peers','Займы между игроками'+(b.peers.incoming?' · новых '+b.peers.incoming:''),'primary wide')}</div>${vault12(b.vault)}
+ ${act11('peers','Займы между игроками'+(b.peers.incoming?' · новых '+b.peers.incoming:''),'primary wide')}</div>${capital32(b)}${calendar32(b)}${vault12(b.vault)}
 
 
 

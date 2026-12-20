@@ -53,6 +53,7 @@ dialog::backdrop{background:#000a}dialog .in{padding:18px 16px calc(18px + env(s
 .tag{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 7px;border-radius:7px;background:var(--card2);color:var(--mute);margin-left:4px;vertical-align:1px}
 .ord .st{font-size:12px;font-weight:700}.cancel{min-height:34px;padding:6px 12px;font-size:13px}
 .note{font-size:12.5px;color:var(--mute);margin:8px 2px 0}
+.valuation32{display:grid;gap:4px;padding:9px 10px;margin:9px 0;border:1px solid #d5ad6766;background:#8b6a2233;border-radius:12px}.valuation32 b{color:var(--gold);font-size:13px}.valuation32 small{overflow-wrap:anywhere}
 </style></head><body>
 <header><button class="back" id="back">‹ Клуб</button><div class="logo">P28 <i>Инвестиции</i></div><small id="live"><span class="dot"></span>…</small></header>
 <main id="main"><div class="empty">Загружаем счёт…</div></main>
@@ -107,6 +108,12 @@ function totals(){
   if(i&&i.px&&i.prev)day+=toRub(Math.floor(p.q*(i.px-i.prev)*100/(unit(i)*1e6)),i.cur)}
  const value=S.rub+toRub(S.usd+usdPos,'USD')+rubPos
  return{value,rubPos,usdPos,day,gain:value-S.deposited}}
+function valuationNote32(){
+ const v=S.valuation;if(!v||v.complete)return '';
+ const notes=[v.fx_missing?'Нет курса ЦБ: доллары не входят в рублёвую оценку':v.fx_stale?'Курс ЦБ устарел':null,v.missing?.length?`Нет цены у ${v.missing.length} инструментов: используем себестоимость`:null].filter(Boolean);
+ return `<div class="valuation32"><b>Оценка неполная</b><small>${notes.map(esc).join(' · ')}. Прибыль и график не обновляются до получения данных.</small></div>`;
+}
+function performance32(T){return S.valuation?.complete===false?'<small>Доходность временно недоступна</small>':`<div class="chg"><span class="${cls(T.day)}">${sign(T.day,n=>minor(n))} за день</span> · <span class="${cls(T.gain)}">${sign(T.gain,n=>minor(n))} за всё время</span></div>`}
 function home(){
  const T=totals(),c=S.capital,capital=c.wallet+c.savings+c.invest+c.ingame+c.lent-c.debt
  const pos=Object.entries(S.positions).map(([k,p])=>[I(k)||{code:k,name:k,cur:'RUB'},p]).sort((a,b)=>toRub(posValue(b[0],b[1]),b[0].cur)-toRub(posValue(a[0],a[1]),a[0].cur))
@@ -114,9 +121,9 @@ function home(){
  const moved=all.map(i=>[i,pct(i.px,i.prev)]).sort((a,b)=>b[1]-a[1])
  const pop=Object.entries(S.popular).filter(([k])=>CAT[k]).slice(0,6)
  return `<section class="card hero">
-  <small>Брокерский счёт · игровые ₽</small><h1>${minor(T.value)}</h1>
+  <small>Брокерский счёт · игровые ₽</small><h1>${S.valuation?.complete===false?'≈ ':''}${minor(T.value)}</h1>
   ${!S.fx?'<small>Оценка долларовых активов временно недоступна: нет курса ЦБ.</small>':S.fx_fresh===false?'<small>Курс ЦБ устарел · оценка приблизительная; долларовые заявки ожидают обновления.</small>':''}
-  <div class="chg"><span class="${cls(T.day)}">${sign(T.day,n=>minor(n))} за день</span> · <span class="${cls(T.gain)}">${sign(T.gain,n=>minor(n))} за всё время</span></div>
+  ${valuationNote32()}${performance32(T)}
   ${curve22()}
   <div class="grid3"><div><small>Рубли · доступно</small><b>${minor(S.rub-S.rub_hold)}</b></div><div><small>Доллары · доступно</small><b>${minor(S.usd-S.usd_hold,'USD')}</b></div><div><small>В бумагах</small><b>${minor(T.rubPos+toRub(T.usdPos,'USD'))}</b></div></div>
   ${reserves32()}
@@ -162,8 +169,8 @@ function folio(){
  const groups={};for(const [i,p] of pos)(groups[i.cat]=groups[i.cat]||[]).push([i,p])
  const total=T.rubPos+toRub(T.usdPos,'USD')+S.rub+toRub(S.usd,'USD')||1
  const share=Object.entries(groups).map(([g,l])=>[g,l.reduce((s,[i,p])=>s+toRub(posValue(i,p),i.cur),0)]).concat([['cash',S.rub+toRub(S.usd,'USD')]]).filter(x=>x[1]>0)
- return `<section class="card hero"><small>Портфель</small><h1>${minor(T.value)}</h1><div class="chg"><span class="${cls(T.day)}">${sign(T.day,n=>minor(n))} за день</span></div>
-  ${allocation22(share,total)}${reserves32()}${calendar22()}
+ return `<section class="card hero"><small>Портфель</small><h1>${S.valuation?.complete===false?'≈ ':''}${minor(T.value)}</h1>${valuationNote32()}${performance32(T)}
+  ${S.valuation?.complete===false?'<small>Доли рассчитаны только по доступной оценке.</small>':allocation22(share,total)}${reserves32()}${calendar22()}
   ${share.map(([g,v])=>`<div style="margin-top:9px"><div class="row"><small>${g==='cash'?'Деньги на счёте':CATS[g]}</small><small>${fmt(v/total*100,1)}% · ${minor(v)}</small></div><div class="bar"><i style="width:${v/total*100}%"></i></div></div>`).join('')}
   <div class="cap"><div class="row"><span class="mute">Внесено на счёт</span><b>${minor(S.deposited)}</b></div><div class="row"><span class="mute">Зафиксированная прибыль</span><b class="${cls(S.realized)}">${sign(S.realized,n=>minor(n))}</b></div>${S.ndfl?`<div class="row"><span class="mute">Прибыль под НДФЛ при выводе</span><b>${minor(Math.max(0,S.tax_base))}</b></div>`:''}</div></section>
  ${pos.length?Object.entries(groups).map(([g,l])=>`<div class="sec"><h2>${CATS[g]||g}</h2></div><div class="card">${l.map(([i,p])=>holdingRow(i,p)).join('')}</div>`).join(''):`<div class="card empty">Бумаг пока нет</div>`}`}

@@ -206,6 +206,56 @@ class Finance(unittest.TestCase):
         after = bank.first(self.db, 'SELECT safe FROM b11_user WHERE c=? AND u=?', CLUB, 'bob')
         self.assertEqual(after - before, 100_000 * (rate - 150) * bank.DAY // bank.DEN)
 
+    def test_repayment_calendar_keeps_due_and_auto_collection_distinct(self):
+        v = bank.vault(self.db, CLUB, USER, NOW)
+        with self.db:
+            bank.change(self.db, CLUB, USER, NOW, 'borrow', 10_000,
+                        dict(bp=v['bp'],weekBill=v['weekBill']))
+            self.db.execute("INSERT INTO peer12(c,lender,borrower,amount,bp,owed,status,expires,due,bill) VALUES(?,?,?,?,?,?,'live',?,?,?)",
+                            (CLUB, USER,'bob',2000,500,2100,NOW,NOW+3600,NOW+7200))
+        state=bank.state(self.db,CLUB,USER,NOW)
+        self.assertEqual(state['capital'],max(0,sum(state['capital_parts'].values())))
+        cal=state['repayment']
+        self.assertEqual([x['direction'] for x in cal],['in','out'])
+        self.assertEqual(cal[0]['amount'],2100)
+        self.assertEqual(cal[1]['now'],10000)
+        self.assertGreater(cal[1]['amount'],cal[1]['now'])
+        self.assertEqual(cal[1]['bill'],v['weekBill'])
+        self.assertGreater(cal[1]['bill'],cal[1]['due'])
+        self.assertEqual(bank.repayment_schedule({},dict(deals=[]),NOW),[])
+
+    def test_fx_missing_does_not_replace_good_snapshot_or_benchmark(self):
+        stocks.INST[CODE]['cur']='USD'
+        self.db.execute('INSERT INTO inv_pos VALUES(?,?,?,?,?,?)',(CLUB,USER,CODE,2,19000,NOW))
+        today=bank.day(NOW)
+        self.db.execute('INSERT INTO inv_snap VALUES(?,?,?,?)',(CLUB,USER,today,1234567))
+        self.db.commit()
+        with patch.object(stocks,'fx',None), self.db:
+            state=stocks.account(self.db,CLUB,USER,USER,{'op':'view'},NOW)
+            self.assertFalse(state['valuation']['complete'])
+            self.assertTrue(state['valuation']['fx_missing'])
+            self.assertEqual(state['snaps'][-1][1],1234567)
+            self.assertEqual(state['ranking'],[])
+            self.assertIsNone(state['benchmark'])
+            self.assertEqual(self.account()['usd'],100000)
+        with patch.object(stocks,'fx',(Decimal('100'),'fixture',NOW-10)), self.db:
+            state=stocks.account(self.db,CLUB,USER,USER,{'op':'view'},NOW)
+            self.assertTrue(state['valuation']['complete'])
+            self.assertEqual(state['snaps'][-1][1],1_000_000+100_000*100+2*10000*100)
+
+    def test_missing_quote_uses_cost_without_claiming_reliable_performance(self):
+        pos={CODE:dict(q=1,cost=12000)}
+        stocks.Q.clear()
+        self.assertEqual(stocks.holding_value(CODE,pos[CODE]),12000)
+        self.assertEqual(stocks.valuation32(pos,0,NOW)['missing'],[CODE])
+        self.assertFalse(stocks.valuation32(pos,0,NOW)['complete'])
+        self.assertFalse(stocks.valuation32({},100,NOW+4*86400)['complete'])
+
+    def test_fund_league_not_restored(self):
+        root=Path(__file__).parent
+        for name in ('club.html','stocks.html','business.html','stocks.py','business.py'):
+            self.assertNotIn('лига фондов',(root/name).read_text().lower())
+
     def test_valid_business_share_transfer_and_replay(self):
         with self.db:
             bid = business.found(self.db, CLUB, 'coffee', {USER: 10000}, NOW)

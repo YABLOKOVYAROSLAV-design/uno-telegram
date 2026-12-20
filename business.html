@@ -33,6 +33,8 @@ dialog::backdrop{background:#000a}dialog .in{padding:18px 16px calc(18px + env(s
 .sum{background:var(--card2);border-radius:14px;padding:10px 12px;margin:10px 0;font-size:14px}.sum .row{padding:3px 0}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;background:#f6efe3;color:#0d0b08;padding:11px 16px;border-radius:14px;font-weight:600;font-size:14px;max-width:92%;box-shadow:0 8px 30px #0008;display:none}
 .empty{color:var(--mute);text-align:center;padding:18px 6px}.note{font-size:12.5px;color:var(--mute);margin:8px 2px}
+
+.owners32,.performance32{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--card2)}.owners32 .row,.performance32 .row{flex-wrap:wrap}.share32{display:flex;overflow:hidden;border-radius:8px;height:9px;margin:9px 0}.share32 i{min-width:0;display:block}.owners-list32{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px}.owners-list32 span{display:inline-flex;gap:4px;align-items:center;overflow-wrap:anywhere;max-width:100%}.owners-list32 i{width:7px;height:7px;border-radius:50%;flex:none}.cashflow32{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}.cashflow32>div{background:var(--card);border-radius:10px;padding:8px;min-width:0}.cashflow32 b,.cashflow32 small{display:block;overflow-wrap:anywhere}.chart32{height:60px;position:relative;display:flex;gap:2px;align-items:stretch;margin-top:6px}.chart32:before{content:'';position:absolute;inset:50% 0 auto;height:1px;background:var(--line)}.chart32 span{flex:1;position:relative;min-width:1px}.chart32 i{position:absolute;width:100%;border-radius:2px}.chart32 .positive32{bottom:50%;background:var(--up)}.chart32 .negative32{top:50%;background:var(--down)}
 </style></head><body>
 <header><button class="back" id="back">‹ Клуб</button><div class="logo">P28 <i>Бизнес</i></div><small id="wallet"></small></header>
 <main id="main"><div class="empty">Загружаем…</div></main>
@@ -127,15 +129,23 @@ function render(){
  if(!oldTown&&location.search.includes('shares'))jump22('board22')
 }
 function name(k){return S.catalog.find(c=>c.kind===k)?.name||k}
+function ownership32(b){
+ const owners=b.owners||[],total=owners.reduce((n,o)=>n+Math.round(o.pct*100),0);
+ const colors=['#ffda91','#56d6c1','#81a7fa','#ab90ef','#e8908e','#8fc28a'];
+ return `<div class="owners32"><div class="row"><b>Собственность</b><small>Ваша доля ${b.mine}%</small></div>${total===10000?`<div class="share32" aria-hidden="true">${owners.map((o,i)=>`<i style="width:${o.pct}%;background:${colors[i%colors.length]}"></i>`).join('')}</div>`:'<small class="down">Распределение требует проверки</small>'}<div class="owners-list32">${owners.map((o,i)=>`<span><i style="background:${colors[i%colors.length]}"></i>${esc(o.name)} <b>${o.pct}%</b></span>`).join('')}</div></div>`;
+}
+function businessChart32(b){
+ const chart=b.chart||[],max=Math.max(1,...chart.map(x=>Math.abs(x[1]))),net=b.week_in-b.week_cost;
+ return `<div class="performance32"><div class="row"><b>Результат недели</b><strong class="${cls(net)}">${sign(net)}</strong></div><div class="cashflow32"><div><small>Выручка</small><b class="up">${rub(b.week_in)}</b></div><div><small>Расходы</small><b class="down">${rub(b.week_cost)}</b></div></div><small>Динамика за ${chart.length} дн.</small><div class="chart32" role="img" aria-label="Доходы и расходы по дням">${chart.map(([d,n])=>`<span title="${esc(d)}: ${rub(n)}"><i class="${n<0?'negative32':'positive32'}" style="height:${Math.max(1,Math.abs(n)/max*46)}%"></i></span>`).join('')}</div></div>`;
+}
 function mineCard(b){const wk=b.cap?Math.min(100,b.week_in/b.cap*100):0,mx=Math.max(1,...b.chart.map(x=>Math.abs(x[1])))
  return `<div class="card" id="biz22_${b.id}"><div class="biz"><div class="art ${b.kind}">${ART[b.kind]}</div><div><h3>${esc(b.name)}${b.revenue?` · ${b.level} уровень`:''}</h3>
- <small>${b.owners.map(o=>esc(o.name)+' '+o.pct+'%').join(' · ')}</small>
+ <small>Управление предприятием</small>
  ${b.revenue?`<div><span class="tag ${b.manager?'on':''}">${b.manager?'Управляющий нанят':'Без управляющего'}</span>${!b.manager&&b.idle>=2?`<span class="tag" style="color:var(--down)">${b.idle>=S.rules.kassa_days?'Касса не собрана '+b.idle+' дн. · выручка стоит':'Соберите кассу: через '+(S.rules.kassa_days-b.idle)+' дн. выручка встанет'}</span>`:''}</div>`:''}</div></div>
  <div class="grid3"><div><small>${b.kind==='pawn'?'Касса ломбарда':'В кассе'}</small><b class="${b.kassa<0?'down':''}">${rub(b.kassa)}</b></div><div><small>Доход недели</small><b>${rub(b.week_in)}</b></div><div><small>Ваша доля</small><b>${rub(Math.floor(b.worth*b.mine/100))}</b></div></div>
  ${b.cap?`<div style="margin-top:10px"><div class="row"><small>Потолок недели</small><small>${rub(b.week_in)} из ${rub(b.cap)}</small></div><div class="bar"><i style="width:${wk}%"></i></div></div>`:''}
  ${b.revenue?`<small style="display:block;margin-top:8px">Выручка ${rub(b.revenue[0])}–${rub(b.revenue[1])} в день, расходы ${rub(b.cost)}</small>`:''}
- <div class="row"><small>Расходы недели ${rub(b.week_cost)}</small><b class="${b.week_in>=b.week_cost?'up':'down'}">${rub(b.week_in-b.week_cost)}</b></div>${plans22(b)}
- <div class="chart" title="Итог по дням за 30 дней">${b.chart.map(([d,n])=>`<i style="height:${Math.max(2,Math.abs(n)/mx*100)}%;background:${n>0?'var(--up)':n<0?'var(--down)':'var(--card2)'}" title="${d}: ${n}"></i>`).join('')}</div>
+ ${ownership32(b)}${businessChart32(b)}${plans22(b)}
  ${b.kind==='pawn'&&b.loans.length?`<div class="log">${b.loans.map(l=>`<div><span>${esc(l.name)} · ${rub(l.n)}<br><small>вернуть ${rub(l.owed-l.paid)} до ${dt(l.due)}</small></span><b class="${l.status==='overdue'?'down':''}">${l.status==='overdue'?'просрочен':'в займе'}</b></div>`).join('')}</div>`:''}
  <div class="acts">${b.kind!=='pawn'||b.kassa>0?`<button class="main" onclick="act({op:'collect',id:${b.id}})">${b.kind==='pawn'?'Забрать кассу':'Собрать'}</button>`:''}
  ${b.revenue&&b.major&&b.next?`<button onclick="if(confirm('Улучшить за ${rub(b.next[0])}?'))act({op:'upgrade',id:${b.id}})">Улучшить · ${rub(b.next[0])}</button>`:''}
@@ -178,3 +188,4 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('dlg')
 setInterval(()=>{if(!document.hidden&&!$('dlg').open&&!busy)load()},45000)
 load()
 </script></body></html>
+

@@ -197,6 +197,32 @@ def ingame(db,c,u):
     return dict(sport=sport,forecasts=forecasts,tables=tables,invest=invest,business=biz,total=sport+forecasts+tables+invest+biz)
 def journal(db,c,u,before=0):
     return [dict(id=i,t=t,kind=k,n=n,delta=z,label=l) for i,t,k,n,z,l in db.execute('SELECT id,t,kind,n,delta,label FROM b11_tx WHERE c=? AND u=? AND id<? ORDER BY id DESC LIMIT 40',(c,u,before or 2**62))]
+def repayment_schedule(vault_state, peer_state, now, pawn_loans=()):
+    """Display-only calendar. Amounts come from the same contracts used by collection.
+    No projected event changes balances; incoming and outgoing are distinct.
+    """
+    out=[]
+    q=vault_state.get('loan')
+    if q:
+        out.append(dict(kind='bank',id=q['id'],direction='out',due=q['due'],bill=q['bill'],now=q['owed'],amount=q['charge']))
+    for q in peer_state.get('deals',[]):
+        if q['status']!='live':continue
+        out.append(dict(kind='peer',id=q['id'],direction='in' if q['out'] else 'out',other=q['other'],
+                        due=q['due'],bill=q['bill'],now=q['owed'],amount=q['owed']))
+    for q in pawn_loans:
+        if q['status'] not in ('live','overdue'):continue
+        out.append(dict(kind='pawn',id=q['id'],direction='out',due=q['due'],bill=None,
+                        now=q['owed']-q['paid'],amount=q['owed']-q['paid']))
+    return sorted((dict(q,overdue=now>=q['due']) for q in out),key=lambda q:(q['due'],q['kind'],q['id']))
+
+
+def pawn_schedule(db,c,u):
+    # The bank module is also used in standalone fixtures without a business database.
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pawn_loan'").fetchone():return []
+    return [dict(id=i,owed=owed,paid=paid,due=due,status=status) for i,owed,paid,due,status in db.execute(
+        "SELECT id,owed,paid,due,status FROM pawn_loan WHERE c=? AND u=? AND status IN ('live','overdue')",(c,u))]
+
+
 def state(db,c,u,t):
     w=week(t)
     n,card,safe,lock,equip,owned=db.execute('SELECT n,card,safe,locked,equip,owned FROM b11_user WHERE c=? AND u=?',(c,u)).fetchone()
@@ -206,12 +232,13 @@ def state(db,c,u,t):
     pawn=business(db,c,u)[1]
     debt=contract(db,c,u)[1]+pawn
     net=sum((1 if q['out'] else -1)*min(q['n'],q['owed']) for q in p['deals'] if q['status']=='live')
-    capital=max(0,safe+net+v['savings']+play['total']-(v['loan'] or {}).get('principal',0)-pawn)
+    parts=dict(wallet=safe,savings=v['savings'],tables=play['tables'],sport=play['sport'],forecasts=play['forecasts'],invest=play['invest'],business=play['business'],peers=net,bank_debt=-(v['loan'] or {}).get('principal',0),pawn_debt=-pawn)
+    capital=max(0,sum(parts.values()))
     tier=sum(capital>=cut for cut,_ in TIERS)-1
     d=day(t)
     games=first(db,"SELECT count(distinct g) FROM b11_games WHERE c=? AND u=? AND d=? AND rivals<>''",c,u,d)
     progress=dict(db.execute("SELECT g,count(distinct d) FROM b11_games WHERE c=? AND u=? AND win=1 AND rivals<>'' GROUP BY g",(c,u)))
-    return dict(vault=v,capital=capital,name=n,card=card,safe=safe,balance=balance(db,c,u,w),freebet=weekly(db,c,u,w),ingame=play,debt=debt,
+    return dict(vault=v,capital=capital,capital_parts=parts,repayment=repayment_schedule(v,p,t,pawn_schedule(db,c,u)),name=n,card=card,safe=safe,balance=balance(db,c,u,w),freebet=weekly(db,c,u,w),ingame=play,debt=debt,
       lendable=0 if debt else safe,peers=p,daily=DAILY,fund=fund_total(db,c),tax=wealth_tax(taxable(db,c,u)),rake=RAKE,taxcuts=TAX,
       level=TIERS[tier][1],next=TIERS[tier+1] if tier+1<len(TIERS) else None,idx=tier,items=ITEMS,owned=json.loads(owned),equip=json.loads(equip),history=journal(db,c,u),
       rich=wealth(db,c)[:40],games=games,progress=progress,claimed=[k[len(d):] for k, in db.execute('SELECT reason FROM b11_award WHERE c=? AND u=? AND reason LIKE ?',(c,u,d+'%'))],week=w)
@@ -606,3 +633,4 @@ def peer_action(db,c,u,t,op,x,a):
     db.execute("UPDATE peer12 SET status='live',due=?,bill=?,gain=? WHERE id=?",(due,bill,g-rights(db,c,l)[0],i))
     log(db,c,r,t,'peer_in',n,n,'Получен заём №'+str(i))
     return 0,'Вернуть '+str(z)+' ₽ до '+day(due)
+
