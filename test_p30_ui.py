@@ -218,6 +218,27 @@ class Responsive(unittest.TestCase):
             self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 321)
             self.assertFalse(errors)
 
+    def test_business_budget_and_equity_history(self):
+        catalog = [dict(kind="coffee", name="Кофейня", price=10000, about="Тест"),
+                   dict(kind="office", name="Офис", price=60000, about="Тест")]
+        with patch.dict(FIXTURES["business"], wallet=15000, catalog=catalog):
+            page, errors = self.open("business", 320)
+            page.get_by_role("button", name="По бюджету").click()
+            self.assertEqual(page.locator("#catalog35 .card").count(), 1)
+            self.assertIn("Кофейня", page.locator("#catalog35").inner_text())
+            page.get_by_role("button", name="Свернуть или раскрыть карту").click()
+            self.assertFalse(page.locator("#town22").is_visible())
+            self.assertFalse(errors)
+            page.close()
+        with patch.dict(FIXTURES["stocks"], snaps=[["2026-12-01",10000],["2026-12-02",12500]]):
+            page, errors = self.open("stocks", 320)
+            page.locator(".equity35 input").press("Home")
+            self.assertIn("2026-12-01", page.locator(".equity35 output").inner_text())
+            page.evaluate("render()")
+            self.assertIn("2026-12-01", page.locator(".equity35 output").inner_text())
+            self.assertFalse(errors)
+            page.close()
+
     def test_coupon_long_status_and_refund_deadline(self):
         hint = "Матч завершён · уточняем счёт за 90 минут"
         leg = dict(id=83, league="Франция", title="Castaneenne — Marseille", label="П2",

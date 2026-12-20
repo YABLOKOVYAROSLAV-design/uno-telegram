@@ -101,7 +101,7 @@ body .matchday,.tag{letter-spacing:.045em}
 .source33{background:linear-gradient(120deg,#1d3043,#131e2c);border:1px solid #ffffff24;border-radius:14px;padding:10px 12px;margin:6px 0 10px}.source33 small,.reason33{display:block;color:#aab6c8;margin-top:3px;white-space:normal;overflow-wrap:anywhere}.source33 .between{flex-wrap:wrap;gap:6px}.progress33{margin:8px 0 10px;padding:7px 10px;background:#0c1323;border-radius:12px}.segments33{display:flex;gap:4px;margin-top:5px;height:7px}.segments33 i{flex:1;background:#737f92;border-radius:8px}.segments33 .win{background:#45d695}.segments33 .loss{background:#ff6b7f}.segments33 .void33{background:#ffda91}.reason33{font-weight:500;line-height:1.32}.leg10:has(.reason33){height:auto}.split10>div{min-width:0}.split10 strong{overflow-wrap:anywhere}
 </style></head><body>
 <header><button data-a="back">‹ Клуб</button><b>Футбол</b><button data-a="rules">?</button></header>
-<section class="hero"><span class="art34 a34-sport" aria-hidden="true"></span><svg viewBox="0 0 200 160" fill="none" stroke="#96ff9466" stroke-width="1.5"><path d="M24 0V160M110 0V160M24 37H63V123H24M24 61H40V99H24"/><circle cx="110" cy="80" r="29"/><path stroke="#dbff78" stroke-dasharray="5 5" d="M34 79Q61 19 96 62T163 101"/><circle cx="96" cy="62" r="8" fill="#dbff78"/><path d="M62 88l12 12m0-12-12 12M125 32l12 12m0-12-12 12" stroke="#eefeee" stroke-width="3"/></svg>
+<section class="hero"><i class="field35" aria-hidden="true"></i><span class="art34 a34-sport" aria-hidden="true"></span><svg viewBox="0 0 200 160" fill="none" stroke="#96ff9466" stroke-width="1.5"><path d="M24 0V160M110 0V160M24 37H63V123H24M24 61H40V99H24"/><circle cx="110" cy="80" r="29"/><path stroke="#dbff78" stroke-dasharray="5 5" d="M34 79Q61 19 96 62T163 101"/><circle cx="96" cy="62" r="8" fill="#dbff78"/><path d="M62 88l12 12m0-12-12 12M125 32l12 12m0-12-12 12" stroke="#eefeee" stroke-width="3"/></svg>
 <span id="label11" class="tag">На ставки · фрибет + кошелёк</span><h1 id="cash">— ₽</h1><span id="week">Понедельник · 00:00 МСК</span><details class="funds34"><summary>Баланс и итог недели</summary><div id="summary10"></div><div id="pool11"></div></details></section><input type="search" autocapitalize="off" placeholder="Поиск команды или лиги" id="search10" aria-label="Поиск команды или лиги">
 <div id="screen11"></div><div id="filter"></div><small id="state"></small><main id="main"></main>
 <div id="ticket"></div><nav id="nav"></nav><dialog id="sheet"></dialog><div id="note" popover="manual" hidden></div>
@@ -234,7 +234,7 @@ function sportProfile9(a){
 
 function match(x){
  const [minute11,score11]=status11(x),live=x.s==='Live',extra=Object.keys(x.o).filter(m=>markets[m]?.[0]!=='1X2').length
- return `<article><div class="between"><small>${esc(leagues[x.l])}</small>${pin10(x)}${live?`<b class="live">● LIVE · ${esc(minute11)}</b>`:`<small>${date(x.t)}</small>`}</div>
+ return `<article class="pitch35"><div class="between"><small>${esc(leagues[x.l])}</small>${pin10(x)}${live?`<b class="live">● LIVE · ${esc(minute11)}</b>`:`<small>${date(x.t)}</small>`}</div>
  <div class="teams" data-a="detail:${x.id}"><span>${crest22(x.h)}${esc(x.h)}</span><b>${live||x.s==='Finished'?esc(score11):'<small>VS</small>'}</b><span>${crest22(x.a)}${esc(x.a)}</span></div>
  <div class="between">${btn('fav:'+encodeURIComponent(x.h),favorites9.includes(x.h)?'★':'☆','club9')}${btn('detail:'+x.id,'Матч-центр ↗','club9')}${btn('fav:'+encodeURIComponent('#'+x.id),favorites9.includes('#'+x.id)?'★ Матч':'☆ Матч','club9')}${btn('fav:'+encodeURIComponent(x.a),favorites9.includes(x.a)?'★':'☆','club9')}</div>
  ${x.s==='Finished'?'<small>Завершён</small>':Object.keys(x.o).length?`<div class="odds">${[8250,8256,8253].map(m=>odd(x,m)).join('')}</div>${extra?btn('more:'+x.id,'Ещё исходы · '+extra+' ↗','more'):''}`:'<small>Приём закрыт · нет свежей линии или другая неделя</small>'}</article>`
@@ -292,12 +292,6 @@ function recap22(x){
  if(x.closed||x.k===1||x.legs.some(l=>![-1,0,1].includes(l.r)))return ''
  const {lines}=calculate22(x.legs,x.k,x.stake)
  return `<details class="calc22"><summary>Расчёт · с выплатой ${lines.filter(l=>l.num>0n).length} из ${lines.length}</summary>${parts22(lines)}</details>`
-}
-function banner22(){
- const live=line.filter(x=>x.s==='Live'),pinned=line.filter(x=>pins10.includes(x.id)||favorites9.includes('#'+x.id)||favorites9.includes(x.h)||favorites9.includes(x.a))
- const pool=pinned.length?pinned:live.length?live:line.slice(0,3)
- if(!pool.length||query10||league||day9||tab9!=='up'||compact22)return ''
- return '<div class="arena22">'+pool.slice(0,8).map(x=>`<button data-a="detail:${x.id}"><small>${pinned.length?'★ Избранное':live.length?'● LIVE':'Ближайшие матчи'} · ${esc(leagues[x.l])}</small><strong>${esc(x.h)} — ${esc(x.a)}</strong><span>${x.s==='Live'?esc(status11(x)[1]):date(x.t)}　↗</span></button>`).join('')+'</div>'
 }
 function estimate(){
  scenario22()
@@ -486,7 +480,7 @@ function history(){
  return h+(list.map(x=>{
  const active=x.pay==null,max=x.possible,express=x.k===x.legs.length
  return `<article data-slip="${x.id}" class="${active?'active10':''}"><b class="badge19 ${active?'':x.pay>x.stake?'win':x.pay<x.stake?'loss':''}">${active?'● В игре':x.closed?'Закрыт':x.pay>x.stake?'Выигрыш':x.pay<x.stake?'Проигрыш':'Возврат'}</b><div class="between"><b>${esc(names[x.u]||'Игрок')} · №${x.id}</b><small>${date(x.t)}</small></div>
- <div class="between"><p class="tag">${x.closed?'Закрыт досрочно':x.k===1?'Ординар':express?'Экспресс · '+x.k:'Система '+x.k+'/'+x.legs.length}</p>${express?'<em>× '+x.legs.reduce((v,l)=>v*l.price,1).toFixed(2)+'</em>':''}</div>
+ <div class="between tear35"><p class="tag">${x.closed?'Закрыт досрочно':x.k===1?'Ординар':express?'Экспресс · '+x.k:'Система '+x.k+'/'+x.legs.length}</p>${express?'<em>× '+x.legs.reduce((v,l)=>v*l.price,1).toFixed(2)+'</em>':''}</div>
  <div class="split10"><div><small>В купоне</small><strong>${money(x.stake)}</strong></div><div><small>${active?'Возможная выплата':'Выплата'}</small><strong>${active?(max==null?'—':money(max)):money(x.pay)}</strong></div></div>${x.closed?'':progress33(x)}
  ${x.legs.map((l,i)=>`<button class="leg10" data-a="detail:${l.id}"><span class="between"><small>${esc(l.league||'Матч')} ${!x.closed&&l.minute!=null?'· '+l.minute+'′':''}</small><b>${!x.closed?(l.result?.join(':')||l.current?.join(':')||'') : ''}</b></span><b>${i+1}. ${esc(l.title)} ↗</b><span class="between"><small>${esc(l.label)}</small><b>× ${l.price}</b></span><span class="${(l.r??l.project)===1?'win':(l.r??l.project)===-1?'loss':''}">${esc(x.closed?'Расчёт зафиксирован':({'0':'Возврат','1':'Прошёл','-1':'Мимо'})[l.r]||l.hint||'Ожидаем данные')}</span>${x.closed?'':result33(l)}</button>`).join('')}
  ${!active?`<div class="between"><small>Чистая прибыль / убыток</small><b class="${x.pay>=x.stake?'win':'loss'}">${profit(x.pay-x.stake)}</b></div>`:`<small>${max!=null?'Максимум чистыми · '+profit(max-x.stake):''}${x.projection!=null?'<br>По текущему счёту · '+profit(x.projection-x.stake):''}</small>`}
@@ -532,6 +526,7 @@ $('search10').oninput=e=>{query10=e.target.value.toLowerCase().trim();render()}
 
 function render(anchor){
  overlay11()
+ document.body.dataset.sportView=tab
  $('search10').hidden=tab>=2;
  set('nav',['Матчи','Live','Купоны','Рейтинг','Профиль'].map((n,i)=>btn('tab:'+i,(window.navIcon34?.(['ball','live','slip','rank','user'][i])||'')+n,i===tab?'on':'')).join(''))
  ticket()
@@ -554,7 +549,7 @@ function render(anchor){
  }
  if(tab<2&&!multi11){
  filters+=btn('compact22',compact22?'Подробно':'Компактно','club9')
- if(!tab)html=banner22()+html
+
  }
  $('main').classList.toggle('compact22',tab<2&&compact22&&!multi11)
  if(tab<2&&multi11){html=stadium11();filters=''}

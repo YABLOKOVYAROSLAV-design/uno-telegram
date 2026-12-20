@@ -600,3 +600,66 @@ html[data-p30-page=stocks] .watch34[aria-pressed=true]{color:#dbff93;background:
 .stats34{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
 .stats34 span{display:grid;text-align:center;align-content:center;min-height:72px;border-radius:14px;background:#232339;color:#c5c6e2;font-size:11px}
 .stats34 b{color:#dcff8e;font-size:20px}
+/* Sports centre */
+html[data-p30-page=sport] body section.hero:has(.field35){background:radial-gradient(ellipse at 98% 20%,#2eaf80,transparent 58%),linear-gradient(120deg,#143342,#065a47)!important;padding:13px 17px;margin:0 0 9px}
+.field35{position:absolute;right:-20px;top:-35px;width:53%;height:180px;transform:rotate(-16deg);border:2px solid #ffffff25;background:repeating-linear-gradient(90deg,#ffffff06 0 18px,transparent 18px 36px);z-index:-1}
+.field35:before,.field35:after{content:"";position:absolute;inset:calc(50% - 33px) calc(50% - 33px);border:2px solid #ffffff36;border-radius:50%}
+.field35:after{inset:0 50%;border:0;border-left:2px solid #ffffff36}
+html[data-p30-page=sport] body[data-sport-view="2"] section.hero{padding-block:10px}
+html[data-p30-page=sport] body[data-sport-view="2"] #week{display:none}
+html[data-p30-page=sport] .funds34 summary{line-height:28px}
+html[data-p30-page=sport] #main .pitch35{background:radial-gradient(ellipse at 50% -15%,#1d5356,transparent 79%),#171d2d;border:1px solid #89f4e331;border-radius:23px;padding:12px}
+html[data-p30-page=sport] #main:not(.compact22) .pitch35 .teams{margin:4px 0;padding:5px 0;align-items:center;font-size:14px}
+html[data-p30-page=sport] #main:not(.compact22) .pitch35 .teams>b{font-size:23px;padding:7px 13px;background:#0a1a24;color:#c5ffcf;box-shadow:inset 0 0 0 1px #91ffd936}
+html[data-p30-page=sport] #main .pitch35 .club9{background:#ffffff0b;border:0;color:#d9def3}
+html[data-p30-page=sport] #main .pitch35 .odds button:not(.on,:disabled){background:#293b47;color:#a6ffcc;border:1px solid #8cebc32b;box-shadow:none}
+html[data-p30-page=sport] #main .pitch35 .odds button{border-radius:14px;min-height:44px}
+html[data-p30-page=sport] #main .source33{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 9px}
+html[data-p30-page=sport] .source33 .between{gap:9px}
+html[data-p30-page=sport] #main [data-slip]{background:linear-gradient(155deg,#292644,#141626 42%);border-radius:22px}
+html[data-p30-page=sport] #main [data-slip].active10{border-color:#57e4b7!important;background:linear-gradient(155deg,#154841,#141c2c 46%)}
+.tear35{border-bottom:1px dashed #ffffff47;margin-bottom:10px}
+html[data-p30-page=sport] #main [data-slip] .leg10{background:#ffffff0b;border:1px solid #ffffff10}
+html[data-p30-page=sport] #main .leg10>span:nth-child(3) b{color:#dfff91;background:#d3fc7815;padding:3px 8px;border-radius:8px}
+html[data-p30-page=sport] #main .leg10>.reason33{color:#b9c9d9}
+html[data-p30-page=sport] #main .leg10>span:nth-child(4):not(.win,.loss){color:#fdcf90}
+/* Business district */
+html[data-p30-page=business] body #main>section.card.hero{background:radial-gradient(ellipse at 86% 65%,#ffb460,transparent 37%),linear-gradient(145deg,#272261 16%,#7049ad 59%,#f48471)!important;min-height:144px;margin-bottom:0;border-radius:24px 24px 0 0}
+.sky35{position:absolute;inset:0 -1% 0 14%;z-index:-1;display:flex;gap:2px;align-items:flex-end;transform:skewY(-7deg);transform-origin:right bottom}
+.sky35 i{position:relative;flex:1;background:repeating-linear-gradient(0deg,#232047 0 4px,transparent 4px 6px),repeating-linear-gradient(90deg,#241d48 0 3px,#ffd482 3px 5px);box-shadow:inset -6px 0 #141335c9,0 -2px #ffc586}
+.sky35 i:nth-child(3n):before{content:'';position:absolute;left:45%;width:2px;height:13px;background:#393065;top:-14px}
+.bizbar35{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 17px;border-radius:0 0 20px 20px;background:#302951;margin-bottom:13px;color:#e3ddfe;font-size:13px}
+.bizbar35 strong{font-size:16px;overflow-wrap:anywhere}
+html[data-p30-page=business] #main .district22{background:#181b30;border-radius:22px;padding:12px}
+html[data-p30-page=business] #main .district22>.row{flex-wrap:wrap}
+html[data-p30-page=business] #main .lens22 button{min-width:44px;min-height:44px;width:auto;padding-inline:8px;color:#eeeaff;font-size:12px}
+html[data-p30-page=business] #main #town22{background:radial-gradient(ellipse at 74% 0,#438b96,transparent 80%),#214559}
+html[data-p30-page=business] #main #town22.night22{background:radial-gradient(ellipse at 24% 0,#514284,transparent 73%),#1c1c39}
+#main #world22{background-image:linear-gradient(#ffffff08 1px,transparent 1px),linear-gradient(90deg,#ffffff08 1px,transparent 1px);background-size:22px 22px}
+#main #world22 .lot22 small{color:#e4ffbd}
+#catalog35 .card{border-radius:20px;background:linear-gradient(120deg,#282341,#171926);border:1px solid #ffffff1a}
+#catalog35 .price{color:#ffcb98}
+.filters35{display:flex;gap:5px}
+.filters35 button{flex:1 1 auto;padding:6px;min-height:44px;font-size:12px;background:#282740}
+.filters35 button[aria-pressed=true]{background:#ffd3a0;color:#371f13}
+/* Broker history */
+html[data-p30-page=stocks] body #main>section.card.hero{background:radial-gradient(ellipse 75% 53% at 96% 0%,#1c7996,transparent),linear-gradient(150deg,#123546,#171e33 65%)!important}
+.equity35{position:relative;margin:4px 0 8px;color:#6bffce}
+.equity35 output{font-size:12px;font-variant-numeric:tabular-nums;color:#c6ebff}
+.equity35 svg{width:100%;height:95px;display:block}
+html[data-p30-page=stocks] .equity35 input{position:absolute;inset:auto 0 0;width:100%;height:96px;opacity:0;cursor:ew-resize;margin:0;padding:0;touch-action:pan-y}
+.equity35:focus-within{outline:2px solid #68dffc;border-radius:9px}
+html[data-p30-page=stocks] #main .hero .ranges{border-radius:14px;background:#0c1327;padding:3px}
+html[data-p30-page=stocks] #main .hero .ranges .on{background:#96eaff!important;color:#111928!important}
+html[data-p30-page=stocks] #main .hero .acts .main{background:#95eaff;color:#0f2030}
+.market35{display:flex;overflow:auto;gap:9px;scroll-snap-type:x proximity;margin:12px 0}
+.market35 button{scroll-snap-align:start;display:grid;grid-template-columns:1fr auto;gap:6px 12px;flex:none;text-align:left;background:#1a2539;border:1px solid #9adfff26;font-size:13px}
+.market35 small{grid-column:1/-1;font-size:11px}
+
+html[data-p30-page=business] #main .hero>.sky35{mask-image:linear-gradient(100deg,transparent 0%,#0004 40%,#000 68%);-webkit-mask-image:linear-gradient(100deg,transparent 0%,#0004 40%,#000 68%)}
+html[data-p30-page=business] #main .hero>small{max-width:60%;text-shadow:0 1px 4px #251336}
+html[data-p30-page=business] #main .lens22{max-width:100%;flex-wrap:wrap}
+html[data-p30-page=business] #main .hero+.bizbar35{margin-top:-1px}
+html[data-p30-page=sport] body #main .pitch35 .odds{margin:8px 0}
+html[data-p30-page=sport] #main .pitch35>.between:has([data-a^="fav:"]){order:4}
+html[data-p30-page=sport] #main .pitch35{display:flex;flex-direction:column}
