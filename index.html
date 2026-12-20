@@ -458,7 +458,7 @@ body[data-back11=back4] .deck,body[data-back11=back4] .pc.back{background:linear
 body[data-back11=back5] .deck,body[data-back11=back5] .pc.back{background:radial-gradient(1px 1px at 40% 40%,#fff,transparent) 0 0/8px 11px,radial-gradient(ellipse at top right,#6231cf,#08142d 65%)!important}
 body[data-back11=back6] .deck,body[data-back11=back6] .pc.back{background:repeating-linear-gradient(45deg,transparent 0 4px,#e6a67477 4px 5px),repeating-linear-gradient(-45deg,#a23037 0 4px,#58273a 5px 8px)!important}
 body[data-back11=back7] .deck,body[data-back11=back7] .pc.back{background:repeating-linear-gradient(89deg,transparent 0 2px,#ffffff15 2px 3px),linear-gradient(105deg,#415264,#b4c8db,#34465b)!important}
-</style><main><header><button id="brand" aria-label="Вернуться в клуб">‹ P28 <small>КЛУБ</small></button><button id="menuBtn" aria-label="Меню стола">Стол ···</button><span id="phase">Стол группы</span></header><p id="err" role="status"></p><section><div id="modes"></div><div id="partner"></div><div id="scene"><canvas id="arena" aria-hidden="true"></canvas><div id="players"></div><div id="table"></div></div><p id="msg"></p><div id="mySeat"></div><div id="hand"></div><div id="preview"></div><div id="controls"><div id="options" hidden><button type="button" id="shout" aria-pressed="false">Уно!</button> <select id="color" aria-label="Следующий цвет" hidden><option value="r">Красный</option><option value="b">Синий</option><option value="g">Зелёный</option><option value="y">Жёлтый</option></select></div><div id="playControl"></div><div id="catchZone"></div></div><div id="podium" hidden aria-label="Финиш"></div><details id="clubHistory" hidden><summary>Что произошло?</summary><p id="recap" hidden></p><ol id="moves"></ol></details><div id="actions"></div></section><details><summary>Таблица группы</summary><div id="scores"></div></details></main>
+</style><main><header><button id="brand" aria-label="Вернуться в клуб">‹ P28 <small>КЛУБ</small></button><button id="menuBtn" aria-label="Меню стола">Стол ···</button><span id="phase">Стол группы</span></header><p id="err" role="status"></p><section><div id="modes"></div><div id="partner"></div><div id="scene"><canvas id="arena" aria-hidden="true"></canvas><div id="players"></div><div id="p31-turnbar" hidden role="status" aria-live="polite"><strong id="p31-current"></strong><span id="p31-color"></span><span id="p31-direction"></span><span id="p31-penalty" hidden></span></div><div id="table"></div></div><p id="msg"></p><div id="mySeat"></div><div id="hand"></div><div id="preview"></div><div id="controls"><div id="options" hidden><button type="button" id="shout" aria-pressed="false">Уно!</button> <select id="color" aria-label="Следующий цвет" hidden><option value="r">Красный</option><option value="b">Синий</option><option value="g">Зелёный</option><option value="y">Жёлтый</option></select></div><div id="playControl"></div><div id="catchZone"></div></div><div id="podium" hidden aria-label="Финиш"></div><details id="clubHistory" hidden><summary>Что произошло?</summary><p id="recap" hidden></p><ol id="moves"></ol></details><div id="actions"></div></section><details><summary>Таблица группы</summary><div id="scores"></div></details></main>
 <dialog id="tools" aria-label="Панель стола"></dialog><dialog id="palette" aria-labelledby="colorHeading"><h2 id="colorHeading">Какой цвет дальше?</h2><div id="choices"></div><button id="undoWild">Отменить</button></dialog>
 <dialog id="seatInfo" aria-label="Карточка участника"></dialog>
 <script>
@@ -796,7 +796,7 @@ function surface(mine){
  if(n&&s.chain?.length){
   const chain=el('span',s.chain.join(' → '));chain.className='transferTrail';chain.title=chain.textContent;stage.append(chain);
  }
- stage.append(pile);table.append(stage,el('p','Сейчас '+colors[s.color].toLowerCase()));
+ stage.append(pile);table.append(stage);
  const history=$('clubHistory');
  const moves=(s.events||[]).slice(-12);
  const key=JSON.stringify(moves.map(e=>[e.id,e.text]));
@@ -812,7 +812,7 @@ function surface(mine){
   table.append(pass,take);
  }
 }
-function animateEvents(events){
+function animateEvents(events,origins){
  if(prefs.fx)rustle(.13);
  const evLast=events.at(-1),toSeat=document.querySelector('[data-player="'+s.turn+'"] .avatar');
  if(evLast?.op==='play'&&!prefs.quiet&&quality!=='low'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
@@ -823,8 +823,7 @@ function animateEvents(events){
  dot.animate([{transform:'scale(1.4)'},{transform:'translate('+(b.x-a.x)+'px,'+(b.y-a.y)+'px)',opacity:0}],{duration:520}).onfinish=()=>dot.remove()}}}
 
  if(quality==='low'||prefs.quiet||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
- const pile=$('pile')||$('table'),deck=$('deck')||pile;
- let delay=0;
+ window.UnoRenderer?.animate(events,s,origins,{card,back:()=>clubBack('div')},true);
  for(const ev of events){
   if(ev.caught){
    const seat=document.querySelector('[data-player="'+ev.caught+'"]');
@@ -838,20 +837,8 @@ function animateEvents(events){
   }}
   if(ev.op!=='play'&&ev.op!=='draw')continue;
   const seat=document.querySelector('[data-player="'+ev.p+'"],[data-finished="'+ev.p+'"]')||$('players');
-  const hand=ev.p===s.me&&$('hand').offsetHeight?$('hand'):seat;
-  const from=(ev.op==='play'?hand:deck).getBoundingClientRect();
   const fresh=ev.drawn&&ev.p===s.me?fan.querySelector('[data-idx="'+ev.slot+'"]'):null;
   if(fresh){const r=fresh.getBoundingClientRect(),bounds=fan.getBoundingClientRect();fan.scrollLeft+=Math.min(0,r.left-bounds.left)+Math.max(0,r.right-bounds.right);fresh.classList.add('fresh')}
-  const to=(ev.op==='play'?pile:(fresh||hand)).getBoundingClientRect();
-  for(const code of ev.op==='play'?ev.cards:[ev.p===s.me?ev.drawn:null]){
-   const tile=ev.op==='draw'?clubBack('div'):card(code);
-   tile.classList.add('flight');tile.style.left=(to.left+to.width/2-32)+'px';tile.style.top=(to.top+to.height/2-45)+'px';
-   document.body.append(tile);
-   const dx=from.left+from.width/2-to.left-to.width/2,dy=from.top+from.height/2-to.top-to.height/2;
-   if(ev.cards?.[0]?.[0]==='w')tile.style.boxShadow='0 4px 16px '+inks[ev.color];
-   const anim=tile.animate([{opacity:0,transform:'perspective(500px) translate('+dx+'px,'+dy+'px) rotateY(-36deg) scale(.72)'},{opacity:1,offset:.55,transform:'perspective(500px) translate('+dx*.45+'px,'+(dy*.45-16)+'px) translateZ(56px) rotateY(23deg) rotateX(14deg)'},{opacity:1,transform:'rotate(3deg)'}],{duration:280,delay,fill:'both'});
-   const lifetime=delay+470;setTimeout(()=>tile.remove(),lifetime);delay+=135;
-  }
   if(ev.uno){const bubble=el('strong','УНО!');bubble.className='bubble';seat.append(bubble);setTimeout(()=>bubble.remove(),1100)}
  }
 }
@@ -946,7 +933,10 @@ function render(){
  const last=s.confirmEnd;
  if(last)button('Принять выход и завершить','confirm');
  else if(selected.length){
-  preview();const play=el('button',playLabel());
+  preview();const label=playLabel(),play=el('button',label.split(' · ')[0]);
+  const nextColor=s.hand[selected.at(-1)][0]==='w'?$('color').value:s.hand[selected.at(-1)][0];
+  const sub=el('small','Цвет · '+colors[nextColor].toLowerCase());sub.className='p31-next-color';
+  play.append(sub);play.setAttribute('aria-label',label);
   play.onclick=()=>sync('play',{cards:selected.map(i=>s.hand[i]),color:$('color').value,uno:declared});
   $('playControl').append(play);
  }
@@ -977,7 +967,7 @@ function render(){
  const t=el('table',''),head=t.insertRow();for(const h of ['Игрок','Победы','Очки','Звание сегодня'])head.append(el('th',h));for(const r of s.scores){const row=t.insertRow();for(const v of [r.name,r.wins,r.points,r.title+' ('+r.losses+')'])row.append(el('td',v))}$('scores').append(s.scores.length?t:el('p','Пока нет завершённых партий.'));
   renderPairScores();
  }
- $('mySeat').querySelectorAll(':scope > button').forEach(b=>b.remove());extensions(mine);studio();v5();handTools20(mine);
+ $('mySeat').querySelectorAll(':scope > button').forEach(b=>b.remove());extensions(mine);studio();v5();handTools20(mine);window.UnoRenderer?.turn(s,colors,inks);
 }
 const prefs=(()=>{try{return JSON.parse(localStorage.getItem('club-prefs')||'{}')||{}}catch{return {}}})();
 function applyPrefs(){
@@ -1225,8 +1215,11 @@ async function sync(op='view',data={}){
    else s.serverNow=next.serverNow;
    return;
   }
+  // A delayed view must not overwrite an already accepted newer table revision.
+  if(view&&old&&Number.isSafeInteger(next.rev)&&next.rev<old.rev)return;
   const changed=!old||old.rev!==next.rev;
   const anim=old&&!returning?(next.events||[]).filter(e=>e.id>old.rev):[];
+  const flightOrigins=window.UnoRenderer?.capture(old,anim);
   const deal=startsDeal(old,next,returning),origin=deal?$('lobbyPack')?.getBoundingClientRect():null;
   const origins=new Map();if(deal)for(const seat of document.querySelectorAll('.seat[data-player]'))origins.set(seat.dataset.player,seat.getBoundingClientRect());
   summary(next);s=next;
@@ -1234,12 +1227,12 @@ async function sync(op='view',data={}){
    const keep=old?.phase==='game'&&next.phase==='game'&&!next.paused&&JSON.stringify(old.hand)===JSON.stringify(next.hand)&&!['play','draw'].includes(op);
    if(!keep || (selected.length&&next.turn===next.me&&selected.length&&!canStart(next.hand[selected[0]]))){selected=[];chosenWild='';setDeclared(false)}
   }
-  unclear=false;$('err').textContent='';if(!patchOpponentDraw(old,next,anim))render();else{depth();$('preview').dataset.caption='› '+anim.at(-1).text}
+  unclear=false;$('err').textContent='';if(!patchOpponentDraw(old,next,anim))render();else{depth();window.UnoRenderer?.turn(s,colors,inks);$('preview').dataset.caption='› '+anim.at(-1).text}
   if($('seatInfo').open){const id=$('seatInfo').dataset.playerView;if(s.players.includes(id))seatInfo(id);else $('seatInfo').close()}
   const openGrid=$('tools').dataset.grid;if($('tools').open&&openGrid){if(s.phase!=='game'||s.paused||palette.open)$('tools').close();else handGrid(openGrid==='partner')}
   if(old&&old.turn!==s.me&&s.turn===s.me&&!prefs.quiet&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
    fan.animate([{boxShadow:'inset 0 0 0 2px #ffd363'},{boxShadow:'inset 0 0 0 2px transparent'}],{duration:850});
-  if(deal)openingDeal(origin,origins);else if(anim.length)animateEvents(anim);
+  if(deal)openingDeal(origin,origins);else if(anim.length)animateEvents(anim,flightOrigins);
   if(anim.length||changed)effects5(old,anim);
   if(!deep){deep=true;const m=tg?.initDataUnsafe?.start_param?.match(/_film_(\d+)$/);if(m)cinema(+m[1])}
  }catch(e){
