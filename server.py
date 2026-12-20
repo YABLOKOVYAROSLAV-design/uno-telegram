@@ -1,4 +1,6 @@
 from datetime import date, timedelta
+from monitoring import initialize as initialize_monitoring
+initialize_monitoring()
 import club,sport,bank,admin,markets,panel,stocks,business
 import hashlib
 import gzip
