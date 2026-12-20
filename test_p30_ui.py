@@ -218,6 +218,42 @@ class Responsive(unittest.TestCase):
             self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 321)
             self.assertFalse(errors)
 
+    def test_coupon_long_status_and_refund_deadline(self):
+        hint = "Матч завершён · уточняем счёт за 90 минут"
+        leg = dict(id=83, league="Франция", title="Castaneenne — Marseille", label="П2",
+                   price=1.06, hint=hint, resultDeadline=NOW+7200)
+        legs = [dict(leg, id=81, title="Лион — Лилль", r=1, result=[0,2], resolution="confirmed90"),
+                dict(leg, id=82, title="Монако — Пари Сен-Жермен", current=[1,1], resultDeadline=None),
+                leg]
+        slip = dict(id=11, t=NOW, u=1, k=3, stake=1000, possible=1191, legs=legs)
+        data = dict(u=1, rows=[], mine=[slip], friends=[slip], archive=[slip])
+        with patch.dict(FIXTURES["sport"], data):
+            for width in WIDTHS:
+                with self.subTest(width=width):
+                    page, errors = self.open("sport", width, "reduce")
+                    page.locator('[data-a="tab:2"]').click()
+                    last = page.locator('[data-a="detail:83"]')
+                    last.wait_for(timeout=4000)
+                    self.assertIn(hint, last.inner_text())
+                    self.assertIn("возврат по исходу", last.locator(".reason33").inner_text())
+                    for item in page.locator("article[data-slip] .leg10").all():
+                        metrics = item.evaluate("""el => {
+                            const [score, title, pick, status, note] = Array.from(el.children,
+                                node => node.getBoundingClientRect());
+                            return { width: el.clientWidth, title: title.width, status: status.width,
+                                overflow: el.scrollWidth-el.clientWidth, height:el.clientHeight,
+                                stacked: pick.top >= title.bottom-1 && status.top >= pick.bottom-1 &&
+                                    (!note || (note.top >= status.bottom-1 && note.width >= el.clientWidth*.8)) };
+                        }""")
+                        self.assertGreater(metrics["title"], metrics["width"]*.65, metrics)
+                        self.assertGreater(metrics["status"], metrics["width"]*.8, metrics)
+                        self.assertTrue(metrics["stacked"], metrics)
+                        self.assertLessEqual(metrics["overflow"], 1, metrics)
+                        self.assertLess(metrics["height"], 250, metrics)
+                    self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width+1)
+                    self.assertFalse(errors)
+                    page.close()
+
     def test_home_game_cards_no_numbers_or_art_overlap(self):
         expected = ["Уно", "Дурак", "Покер", "21 очко", "Нарды", "Кварталы", "Мафия"]
         for width in WIDTHS:
