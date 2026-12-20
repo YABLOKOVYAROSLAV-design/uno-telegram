@@ -97,6 +97,8 @@ body .matchday,.tag{letter-spacing:.045em}
 .badge19{display:inline-block;font-size:11px;padding:5px 9px;border-radius:20px;background:#81cffd18;color:#91d8ff;margin-bottom:8px}
 #main article[data-slip]{overflow-wrap:anywhere}
 #main .win{color:#7dffc2}#main .loss{color:#ff95a4}
+
+.source33{background:linear-gradient(120deg,#1d3043,#131e2c);border:1px solid #ffffff24;border-radius:14px;padding:10px 12px;margin:6px 0 10px}.source33 small,.reason33{display:block;color:#aab6c8;margin-top:3px;white-space:normal;overflow-wrap:anywhere}.source33 .between{flex-wrap:wrap;gap:6px}.progress33{margin:8px 0 10px;padding:7px 10px;background:#0c1323;border-radius:12px}.segments33{display:flex;gap:4px;margin-top:5px;height:7px}.segments33 i{flex:1;background:#737f92;border-radius:8px}.segments33 .win{background:#45d695}.segments33 .loss{background:#ff6b7f}.segments33 .void33{background:#ffda91}.reason33{font-weight:500;line-height:1.32}.leg10:has(.reason33){height:auto}.split10>div{min-width:0}.split10 strong{overflow-wrap:anywhere}
 </style></head><body>
 <header><button data-a="back">‹ Клуб</button><b>P28 <em>SPORT</em></b><button data-a="rules">?</button></header>
 <div id="pool11"></div><section class="hero"><svg viewBox="0 0 200 160" fill="none" stroke="#96ff9466" stroke-width="1.5"><path d="M24 0V160M110 0V160M24 37H63V123H24M24 61H40V99H24"/><circle cx="110" cy="80" r="29"/><path stroke="#dbff78" stroke-dasharray="5 5" d="M34 79Q61 19 96 62T163 101"/><circle cx="96" cy="62" r="8" fill="#dbff78"/><path d="M62 88l12 12m0-12-12 12M125 32l12 12m0-12-12 12" stroke="#eefeee" stroke-width="3"/></svg>
@@ -459,6 +461,23 @@ function coupons19(html,anchor){
   if(target)window.scrollBy(0,target.getBoundingClientRect().top-y)
  }
 }
+function progress33(x){
+ const count=x.legs.filter(l=>[-1,0,1].includes(l.r)).length;
+ const result=l=>l.r===1?'win':l.r===-1?'loss':l.r===0?'void33':'pending33';
+ const label=l=>l.r===1?'Прошёл':l.r===-1?'Не прошёл':l.r===0?'Возврат':'Ожидает';
+ return `<div class="progress33"><div class="between"><small>Проверено исходов</small><b>${count} из ${x.legs.length}</b></div><div class="segments33" aria-label="${count} из ${x.legs.length}">${x.legs.map(l=>`<i class="${result(l)}" title="${label(l)}"></i>`).join('')}</div></div>`;
+}
+function result33(l){
+ const reasons={confirmed90:'Подтверждённый счёт за 90 минут',finished:'Завершённый матч',verified:'Подтверждённый результат',cancelled:'Матч отменён или перенесён',missing_stats:'Нет подтверждённой статистики в срок',no_result:'Нет подтверждённого результата в срок'};
+ const state=l.resolution?reasons[l.resolution]:null;
+ return state?`<small class="reason33">${esc(state)}</small>`:l.resultDeadline&&l.r==null?`<small class="reason33">Если результат не подтверждён до ${date(l.resultDeadline)} — возврат по исходу</small>`:'';
+}
+function data33(d){
+ if(!d)return '';
+ const n=Number(d.t||Math.floor(Date.now()/1000)),seen=Number(d.lineSeen||0),stale=!seen||n-seen>900;
+ return `<section class="source33"><div class="between"><b>${esc(d.source||'SStats')} · линия</b><span class="${d.retryAt||stale?'gold':'win'}">${d.retryAt?'Пауза API':stale?'Обновляется':'Получена'}</span></div><small>${seen?'Обновлена '+date(seen)+' МСК':'Время обновления пока недоступно'}${d.retryAt?' · повтор после '+date(d.retryAt)+' МСК':''}</small></section>`;
+}
+let provider33=null;
 function history(){
  const names=Object.fromEntries(stats.rows.map(x=>[x.u,x.n]))
  const source=stats[mode],list=source.filter(x=>status19==='all'||(status19==='open')===(x.pay==null))
@@ -468,9 +487,9 @@ function history(){
  const active=x.pay==null,max=x.possible,express=x.k===x.legs.length
  return `<article data-slip="${x.id}" class="${active?'active10':''}"><b class="badge19 ${active?'':x.pay>x.stake?'win':x.pay<x.stake?'loss':''}">${active?'● В игре':x.closed?'Закрыт':x.pay>x.stake?'Выигрыш':x.pay<x.stake?'Проигрыш':'Возврат'}</b><div class="between"><b>${esc(names[x.u]||'Игрок')} · №${x.id}</b><small>${date(x.t)}</small></div>
  <div class="between"><p class="tag">${x.closed?'Закрыт досрочно':x.k===1?'Ординар':express?'Экспресс · '+x.k:'Система '+x.k+'/'+x.legs.length}</p>${express?'<em>× '+x.legs.reduce((v,l)=>v*l.price,1).toFixed(2)+'</em>':''}</div>
- <div class="split10"><div><small>В купоне</small><strong>${money(x.stake)}</strong></div><div><small>${active?'Возможная выплата':'Выплата'}</small><strong>${active?(max==null?'—':money(max)):money(x.pay)}</strong></div></div>
- ${x.legs.map((l,i)=>`<button class="leg10" data-a="detail:${l.id}"><span class="between"><small>${esc(l.league||'Матч')} ${!x.closed&&l.minute!=null?'· '+l.minute+'′':''}</small><b>${!x.closed?(l.result?.join(':')||l.current?.join(':')||'') : ''}</b></span><b>${i+1}. ${esc(l.title)} ↗</b><span class="between"><small>${esc(l.label)}</small><b>× ${l.price}</b></span><span class="${(l.r??l.project)===1?'win':(l.r??l.project)===-1?'loss':''}">${esc(x.closed?'Расчёт зафиксирован':({'0':'Возврат','1':'Прошёл','-1':'Мимо'})[l.r]||l.hint||'Ожидаем данные')}</span></button>`).join('')}
- ${!active?`<div class="between"><small>Итог</small><b class="${x.pay>=x.stake?'win':'loss'}">${profit(x.pay-x.stake)}</b></div>`:`<small>${max!=null?'Максимум чистыми · '+profit(max-x.stake):''}${x.projection!=null?'<br>По текущему счёту · '+profit(x.projection-x.stake):''}</small>`}
+ <div class="split10"><div><small>В купоне</small><strong>${money(x.stake)}</strong></div><div><small>${active?'Возможная выплата':'Выплата'}</small><strong>${active?(max==null?'—':money(max)):money(x.pay)}</strong></div></div>${x.closed?'':progress33(x)}
+ ${x.legs.map((l,i)=>`<button class="leg10" data-a="detail:${l.id}"><span class="between"><small>${esc(l.league||'Матч')} ${!x.closed&&l.minute!=null?'· '+l.minute+'′':''}</small><b>${!x.closed?(l.result?.join(':')||l.current?.join(':')||'') : ''}</b></span><b>${i+1}. ${esc(l.title)} ↗</b><span class="between"><small>${esc(l.label)}</small><b>× ${l.price}</b></span><span class="${(l.r??l.project)===1?'win':(l.r??l.project)===-1?'loss':''}">${esc(x.closed?'Расчёт зафиксирован':({'0':'Возврат','1':'Прошёл','-1':'Мимо'})[l.r]||l.hint||'Ожидаем данные')}</span>${x.closed?'':result33(l)}</button>`).join('')}
+ ${!active?`<div class="between"><small>Чистая прибыль / убыток</small><b class="${x.pay>=x.stake?'win':'loss'}">${profit(x.pay-x.stake)}</b></div>`:`<small>${max!=null?'Максимум чистыми · '+profit(max-x.stake):''}${x.projection!=null?'<br>По текущему счёту · '+profit(x.projection-x.stake):''}</small>`}
  ${recap22(x)}
  ${x.offer&&mode==='mine'?btn('cash10:'+x.id+':'+x.offer,'Закрыть за '+money(x.offer),'primary'):''}</article>`
  }).join('')||'<p class="blank">Купонов пока нет</p>')
@@ -539,6 +558,7 @@ function render(anchor){
  }
  $('main').classList.toggle('compact22',tab<2&&compact22&&!multi11)
  if(tab<2&&multi11){html=stadium11();filters=''}
+ if(tab<2)html=data33(provider33)+html;
  set('filter','<div class="scroll">'+filters+'</div>');if(tab===2)coupons19(html,anchor);else set('main',html)
 }
 async function refresh(submit=false,force=false){
@@ -568,6 +588,7 @@ async function refresh(submit=false,force=false){
  const anchor=anchor19()
  weekly12=d.weekly; $('cash').textContent=money(d.balance);set('summary10',`<span>Фрибет · ${money(d.weekly||0)}</span><span>Кошелёк · ${money((d.balance||0)-(d.weekly||0))}</span><span>В игре · ${money(d.held||0)}</span><span class="${d.profit<0?'loss':'win'}">Итог · ${profit(d.profit||0)}</span>`);$('week').textContent=date(d.w,false)+' — '+date(d.w+604799,false)+' · МСК'+(d.base<100000?' · Старт '+money(d.base)+' после кредита':'')
  $('state').textContent=tab<2?d.status+' · получено '+new Date().toLocaleTimeString('ru-RU',{timeZone:'Europe/Moscow'})+' МСК':'Последние 80 купонов · МСК'
+ provider33=d;
  if(view==='stats')stats=d
  else{prev9=Object.fromEntries(line.map(o=>[o.id,o.o]));ended9=d.finished||[];line=d.line;markets=d.markets;leagues=d.leagues;ingest11(d.t||Math.floor(Date.now()/1000))}
  render(anchor)
@@ -608,3 +629,4 @@ tg?.BackButton?.show();tg?.BackButton?.onClick(back)
 render();refresh();let cycles11=0;setInterval(()=>{if(!document.hidden&&(tab<3||++cycles11%3===0))refresh()},5000)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
 </script></body></html>
+

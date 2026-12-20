@@ -180,6 +180,23 @@ class Responsive(unittest.TestCase):
             self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 321)
             self.assertFalse(errors)
 
+    def test_p33_coupon_and_provider_information(self):
+        fixture = dict(source="SStats",t=1797800000,lineSeen=1797799900,retryAt=1797800100)
+        with patch.dict(FIXTURES["sport"], fixture):
+            page, errors = self.open("sport", 320)
+            page.locator(".source33").wait_for()
+            self.assertIn("Пауза API", page.locator(".source33").inner_text())
+            page.evaluate("""() => {
+              const el=document.createElement('section');el.id='coupon-fixture';
+              el.innerHTML=progress33({legs:[{r:1},{r:0},{}]})+
+              result33({resolution:'cancelled'})+result33({resultDeadline:1797900000});
+              document.body.append(el);
+            }""")
+            self.assertIn("2 из 3", page.locator("#coupon-fixture .progress33").inner_text())
+            self.assertIn("Матч отменён", page.locator("#coupon-fixture .reason33").first.inner_text())
+            self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 321)
+            self.assertFalse(errors)
+
     def test_home_game_cards_no_numbers_or_art_overlap(self):
         expected = ["Уно", "Дурак", "Покер", "21 очко", "Нарды", "Кварталы", "Мафия"]
         for width in WIDTHS:
