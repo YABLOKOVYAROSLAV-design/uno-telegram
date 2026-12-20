@@ -1,5 +1,6 @@
 """P28 Sport. Separate ranked and open play balances."""
 import bank
+from sports_provider import RequestBudget, linked_game, score_pair
 import os,time,json,asyncio,re,math,itertools
 from datetime import datetime,timedelta,timezone
 from collections import deque
@@ -194,36 +195,39 @@ def parse(item,now):
         updated=stamp(m['lastUpdate']) if m.get('lastUpdate') else 0,seen=int(now),o=odds)
 def playable(x,t):
     if not week(t)<=x['t']<week(t)+604800:return False
-    if x['s']=='Live':return t-x['seen']<20 and -5<=t-x['updated']<35 and None not in x['score'] and x['sec']<5400
+    if x['s']=='Live':return t-x['seen']<20 and -5<=t-x['updated']<35 and score_pair(x['score']) and x['sec']<5400
     return x['s']=='NotStarted' and t+5<x['t'] and t-x['seen']<900
 class Feed:
     def __init__(self):
         self.events={}
         self.regular={}
         self.result_due={}
-        self.calls=deque()
-        self.until=self.active=self.last=0
+        limit=os.getenv('SSTATS_RPM','90')
+        daily=os.getenv('SSTATS_RPD','')
+        self.budget=RequestBudget(min(90,max(1,int(limit))) if limit.isdigit() else 90,daily=int(daily) if daily.isdigit() and int(daily)>0 else None)
+        self.calls=self.budget.calls
+        self.active=self.last=0
+        self.last_line=0
         self.error=''
         self.quota={}
         self.account='ожидание'
         self.session=None
+    @property
+    def until(self):return self.budget.until
     def touch(self):self.active=time.time()+180
     async def get(self,path,urgent=False,**params):
         now=time.time()
-        while self.calls and self.calls[0]<=now-60:self.calls.popleft()
-        # Background polling stops at 70 calls a minute so confirming a coupon always has room.
-        if not KEY or now<self.until or len(self.calls)>=(90 if urgent else 70):return
-        self.calls.append(now)
+        if not KEY or not self.budget.allow(now,urgent):return
+        # All paths, including detail endpoints and urgent confirmation, share one budget.
         try:
             async with self.session.get('https://api.sstats.net/'+path,params=dict(params,apikey=KEY),allow_redirects=False) as r:
+                self.budget.observe(r.status,r.headers,now)
                 if r.status!=200:
                     self.error='HTTP '+str(r.status)
-                    if r.status==429:self.until=now+max(60,int(r.headers.get('Retry-After','60')) if r.headers.get('Retry-After','60').isdigit() else 60)
-                    if r.status in (401,403):self.until=now+300
                     return
                 body=await r.json(content_type=None)
                 if body.get('status','OK')!='OK' or body.get('data') is None:
-                    self.error='нет данных API'
+                    self.error='нет данных API';self.budget.unavailable(now)
                     return
                 if path=='Account/Info':
                     for d in (r.headers,body['data']):
@@ -233,16 +237,20 @@ class Feed:
                     self.account='подключён'
                     return True
                 self.last=int(time.time())
+                if path=='pari/matches':self.last_line=self.last
                 self.error=''
                 return body['data']
-        except Exception as e:self.error=type(e).__name__
+        except Exception as e:
+            self.error=type(e).__name__;self.budget.unavailable(time.time())
     def update(self,items,start):
         for item in items or []:
             try:x=parse(item,start)
             except (TypeError,KeyError,ValueError):continue
             if x and self.events.get(x['id'],{}).get('seen',0)<=start:
-                i=x['id']
-                x['gid']=x['gid'] or self.events.get(i,{}).get('gid')
+                i=x['id'];old=self.events.get(i,{})
+                if old and (old['t']!=x['t'] or (old.get('gid') and x.get('gid') and old['gid']!=x['gid'])):
+                    self.regular.pop(i,None);details10.pop(i,None);ticks9.pop(i,None)
+                if old.get('t')==x['t']:x['gid']=x['gid'] or old.get('gid')
                 self.events[i]=x
                 prices=[x['o'].get(n) for n in (8250,8256,8253)]
                 ticks=ticks9.setdefault(i,deque(maxlen=50))
@@ -269,25 +277,33 @@ class Feed:
 
     def accept_ft(self,i,g):
         ft=[g.get('homeFTResult'),g.get('awayFTResult')]
-        if i in self.events and str(g.get('statusName')).startswith('Finished') and all(type(n) is int and n>=0 for n in ft):
+        event=self.events.get(i)
+        if event and linked_game(event,g) and str(g.get('statusName')).startswith('Finished') and score_pair(ft):
             self.regular[i]=ft
+            if not event.get('gid'):event['gid']=int(g['id'])
+            return True
+        return False
 
     async def confirm_list(self,x):
-        day=datetime.fromtimestamp(x['t'],MSK).date().isoformat()
-        if self.result_due.get(day,0)>time.time():return
-        self.result_due[day]=time.time()+180
-        games=await self.get('games/list',date=day)
-        for g in games or []:
-            event=(g.get('mappings') or {}).get('pari')
-            for value in (event if isinstance(event,list) else [event]):
-                if str(value).isdigit():self.accept_ft(int(value),g)
+        # Date-based endpoint may group fixtures by UTC or local date.
+        days=dict.fromkeys(datetime.fromtimestamp(x['t'],zone).date().isoformat() for zone in (timezone.utc,MSK))
+        for day in days:
+            if x['id'] in self.regular:return
+            if self.result_due.get(day,0)>time.time():continue
+            self.result_due[day]=time.time()+180
+            games=await self.get('games/list',date=day)
+            for g in games or []:
+                event=(g.get('mappings') or {}).get('pari')
+                for value in (event if isinstance(event,list) else [event]):
+                    if str(value).isdigit():self.accept_ft(int(value),g)
+                if x.get('gid') and str(g.get('id'))==str(x['gid']):self.accept_ft(x['id'],g)
     def line(self):
         now=time.time()
         return [dict(x,o=x['o'] if playable(x,now) else {}) for x in sorted(list(self.events.values()),key=lambda x:(x['s']!='Live',x['t'])) if x['s'] in ('Live','NotStarted') and now-14400<x['t']<now+7*86400]
     def status(self):
         if not KEY:return 'SSTATS_API_KEY не задан'
         cups='\nКубки · '+' · '.join(n+(' ✓' if l in found.values() else ' —') for l,n in L.items() if l in CUPS)
-        return 'SStats · '+self.account+' · '+('данные '+str(max(0,int(time.time()-self.last)))+' с назад' if self.last else 'загрузка')+('\n'+self.error if self.error else '')+('\nПауза API' if time.time()<self.until else '')+cups
+        return 'SStats · '+self.account+' · '+('линия '+str(max(0,int(time.time()-self.last_line)))+' с назад' if self.last_line else 'линия загружается')+('\n'+self.error if self.error else '')+('\nПауза API' if time.time()<self.until else '')+cups
     async def run(self,connect):
         due={};live=account=sweep11=scan=0;checks={}
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=9)) as self.session:
@@ -295,6 +311,7 @@ class Feed:
                 try:
                     now=time.time()
                     with closing(connect()) as db,db:
+                        db.execute('BEGIN IMMEDIATE')
                         for tid in list(fresh):
                             db.execute('INSERT OR REPLACE INTO sp_cups VALUES(?,?)',(tid,found[tid]));fresh.discard(tid)
                         pending=settle(db,int(now))
@@ -337,7 +354,7 @@ class Feed:
                             if i in feed.events and feed.events[i]['s']=='Finished' and (i not in details10 or len(details10[i])<3):
                                 if i in need_stats:await stats10(feed.events[i])
                             x=self.events.get(i)
-                            if x and x['l'] in KNOCKOUT and x['s']=='Finished' and i not in self.regular:
+                            if x and x['s']=='Finished' and i not in self.regular and (x['l'] in KNOCKOUT or not score_pair(x['score']) or x['sec']>6000):
                                 await self.confirm(x)
                         todo=[i for i,t in pending.items() if now>=t and now>=checks.get(i,0) and now-self.events.get(i,{}).get('seen',0)>20]
                         if todo:
@@ -360,6 +377,8 @@ class Feed:
                     for i in list(ticks9):
                         if i not in self.events:ticks9.pop(i,None)
                     checks={i:t for i,t in checks.items() if i in pending}
+                    self.regular={i:v for i,v in self.regular.items() if i in self.events}
+                    self.result_due={k:t for k,t in self.result_due.items() if t>now-3600}
                 except Exception as e:self.error=type(e).__name__
                 await asyncio.sleep(1 if KEY else 10)
 feed=Feed()
@@ -423,20 +442,22 @@ def settle(db,t):
             if 'r' in leg:continue
             i=leg['id'];x=feed.events.get(i)
             if i not in feed.regular and racing_ft(leg,x,t):
-                leg.update(result=[1,2],basis=[1,2],r=grade(leg['mid'],1,2))
+                leg.update(result=[1,2],basis=[1,2],r=grade(leg['mid'],1,2),resolution='verified')
                 continue
             if verified_leg(leg) and t>=1797698700 and i not in feed.regular and (not x or (x['t']==leg['t'] and x['score']==[2,1] and x['s']=='Finished')):
-                leg.update(result=[2,1],basis=[2,1],r=grade(leg['mid'],2,1))
+                leg.update(result=[2,1],basis=[2,1],r=grade(leg['mid'],2,1),resolution='verified')
                 continue
-            if x and x['t']==leg['t'] and x['s']=='Finished' and (i in feed.regular or (x['l'] not in KNOCKOUT and None not in x['score'] and x['sec']<=6000)):
+            if x and x['t']==leg['t'] and x['s']=='Finished' and (i in feed.regular or (x['l'] not in KNOCKOUT and score_pair(x['score']) and x['sec']<=6000)):
                 score=feed.regular.get(i,x['score'])
                 selected=legscore(leg,x,score,True)
                 if selected is not None:
-                    leg['result']=score;leg['basis']=selected;leg['r']=grade(leg['mid'],*selected)
-                elif t>=leg['t']+172800:leg['r']=0
+                    leg['result']=score;leg['basis']=selected;leg['r']=grade(leg['mid'],*selected);leg['resolution']='confirmed90' if i in feed.regular else 'finished'
+                elif t>=leg['t']+172800:leg.update(r=0,resolution='missing_stats')
                 else:pending[i]=leg['t']
-            elif (x and x['t']==leg['t'] and x['s'] in ('Cancelled','Canceled','Postponed','Abandoned')) or t>=leg['t']+172800:
-                leg['r']=0
+            elif x and x['t']==leg['t'] and x['s'] in ('Cancelled','Canceled','Postponed','Abandoned'):
+                leg.update(r=0,resolution='cancelled')
+            elif t>=leg['t']+172800:
+                leg.update(r=0,resolution='no_result')
             else:pending[i]=leg['t']
         new=json.dumps(legs,ensure_ascii=False)
         if all('r' in l for l in legs):
@@ -481,7 +502,7 @@ def command(db,c,u,n,cmd):
     feed.touch()
     w=week(time.time())
     if cmd=='sportstatus':
-        return '⚙ P28 Sport\n'+feed.status()+f'\nЗапросов за минуту · {len([t for t in list(feed.calls) if t>time.time()-60])} из 90 по настройке бота\n'+('\n'.join(f'{k} · {v}' for k,v in feed.quota.copy().items()) or 'Квота сервиса не указана')+'\n'+' · '.join(f"{n} {sum(x['l']==l for x in feed.line())}" for l,n in L.items())
+        return '⚙ P28 Sport\n'+feed.status()+f'\nЗапросов за минуту · {len([t for t in list(feed.calls) if t>time.time()-60])} из {feed.budget.total} по настройке бота\n'+('\n'.join(f'{k} · {v}' for k,v in feed.quota.copy().items()) or 'Квота сервиса не указана')+'\n'+' · '.join(f"{n} {sum(x['l']==l for x in feed.line())}" for l,n in L.items())
     member(db,c,u,n)
     header='⚽ P28 SPORT · виртуальные ₽\n'
     if cmd in ('sporttop','sportall'):return header+('За всё время' if cmd=='sportall' else 'За неделю')+' · прибыль\n'+table(db,c,0 if cmd=='sportall' else w)
@@ -507,8 +528,6 @@ async def place(connect,c,u,b):
     check(re.fullmatch('[a-zA-Z0-9-]{12,64}',b['nonce']))
     check(type(s)==int and 100<=s<=10000000 and type(picks)==list and 1<=len(picks)<=6 and type(k)==int and 1<=k<=len(picks))
     check(k>=2 or len(picks)==1)
-    ids=[p['id'] for p in picks]
-    check(all(type(i)==int and i in feed.events for i in ids) and len(ids)==len(set(ids)))
     now=time.time();w=scope11(b,now)
     with closing(connect()) as db:
         old=existing(db,c,u,b)
@@ -517,6 +536,8 @@ async def place(connect,c,u,b):
             return old[0]
         check(s<=balance(db,c,u,w),'Недостаточно виртуальных ₽')
         check(not db.execute('SELECT 1 FROM sp_slip WHERE c=? AND u=? AND t>?',(c,u,now-3)).fetchone(),'Подожди 3 секунды')
+    ids=[p['id'] for p in picks]
+    check(all(type(i)==int and i in feed.events for i in ids) and len(ids)==len(set(ids)))
     check(all(playable(feed.events[i],now) for i in ids),'Приём приостановлен. Обнови линию')
     if any(feed.events[i]['s']=='Live' for i in ids):await asyncio.sleep(3)
     fresh=list(await asyncio.gather(*(feed.one(i,True) for i in ids)))
@@ -609,7 +630,7 @@ def install(app,connect,auth):
             now=int(time.time());w=scope11(b,now)
             with closing(connect()) as db:
                 db.execute('BEGIN')
-                out=dict(u=u,t=now,w=week(now),base=bank.base(db,c,u,week(now)),balance=balance(db,c,u,w),receipt=receipt,status=feed.status())
+                out=dict(u=u,t=now,source='SStats',lineSeen=feed.last_line,providerSeen=feed.last,retryAt=int(feed.until) if feed.until>now else None,w=week(now),base=bank.base(db,c,u,week(now)),balance=balance(db,c,u,w),receipt=receipt,status=feed.status())
                 out['weekly']=out['balance']-bank.first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,u)
                 out['profit'],out['held']=db.execute('SELECT coalesce(sum(coalesce(pay-stake,0)),0),coalesce(sum(case when pay is null then stake else 0 end),0) FROM sp_slip WHERE c=? AND u=? AND w=?',(c,u,w)).fetchone()
                 if b.get('view')=='stats':
@@ -648,7 +669,7 @@ async def fetch9(path,ttl,**args):
         until,val,seen=cache9.get(key,(0,None,0))
         if time.time()>until:
             old=feed.error
-            if len([t for t in feed.calls if t>time.time()-60])>=68:return val,seen
+            if time.time()<feed.until or len([t for t in feed.calls if t>time.time()-60])>=max(1,feed.budget.background-2):return val,seen
             data=await feed.get(path,**args)
             if data is not None:val=data;seen=int(time.time())
             elif feed.error=='нет данных API':feed.error=old
@@ -664,7 +685,7 @@ async def detail9(x,tab):
     if not x.get('gid'):return result
     gid=x['gid']
     d,seen=await fetch9('games/'+str(gid),12 if x['s']=='Live' else 120)
-    if not d or str(d.get('game',{}).get('id'))!=str(gid):return result
+    if not d or not linked_game(x,d.get('game',{})):return result
     result.update(center9(d),seen=seen,round=d['game'].get('roundName'))
     g=d['game'];ids=[z['id'] for z in result['teams']]
     if tab=='teams':
@@ -752,7 +773,7 @@ def legscore(l,x,score,final=False):
     if not final and x.get('sec',0)<2700:
         return score if group.startswith('First') else None
     ht=x.get('ht')
-    if not ht or None in ht or min(ht)<0 or any(a>b for a,b in zip(ht,score)):return None
+    if not score_pair(ht) or not score_pair(score) or any(a>b for a,b in zip(ht,score)):return None
     if group=='HTFT':return ht+list(score)
     return ht if group.startswith('First') else [a-b for a,b in zip(score,ht)]
 
@@ -762,9 +783,10 @@ async def stats10(x):
     data,_=await fetch9('games/'+str(x['gid']),120)
     if not data:return
     g=data.get('game') or {}
-    if str(g.get('id'))!=str(x['gid']) or g.get('statusName')!='Finished':return
+    if not linked_game(x,g) or g.get('statusName')!='Finished':return
     st=data.get('statistics') or {}
     info={'ft':[g.get('homeFTResult'),g.get('awayFTResult')]}
+    if not score_pair(info['ft']):return
     for group,k in [('Corners','cornerKicks'),('Yellow','yellowCards')]:
         v=[st.get(k+'Home'),st.get(k+'Away')]
         if all(type(a)==int and a>=0 for a in v):info[group]=v
@@ -774,10 +796,18 @@ def read10(l,now):
     if 'r' in l:return dict(l)
     i=l['id'];x=feed.events.get(i)
     v=dict(l)
-    if not x:return v
-    v['status']=x['s']
-    if x['s']=='Finished':v['hint']='Матч завершён · уточняем счёт за 90 минут' if x['l'] in KNOCKOUT and i not in feed.regular else 'Матч завершён · проверяем данные'
-    if x['s']!='Live' or None in x['score'] or now-x['seen']>25 or now-x.get('updated',0)>60 or x['t']!=l['t'] or x['sec']>6000:return v
+    v['resultDeadline']=l['t']+172800
+    if not x or x['t']!=l['t']:
+        v['hint']='Проверяем идентификатор и дату матча' if x else 'Ожидаем данные матча'
+        if now<feed.until:v['hint']+=' · пауза источника'
+        return v
+    v['status']=x['s'];v['seen']=x.get('seen',0)
+    if x['s']=='Finished':
+        v['hint']='Матч завершён · уточняем счёт за 90 минут' if x['l'] in KNOCKOUT and i not in feed.regular else 'Матч завершён · проверяем результат и статистику'
+        return v
+    if x['s']=='NotStarted':v['hint']='Начало '+datetime.fromtimestamp(l['t'],MSK).strftime('%d.%m %H:%M')+' МСК'
+    if x['s']=='Live' and (not score_pair(x['score']) or now-x['seen']>25 or now-x.get('updated',0)>60):v['hint']='Live · данные задерживаются'
+    if x['s']!='Live' or not score_pair(x['score']) or now-x['seen']>25 or now-x.get('updated',0)>60 or x['sec']>6000:return v
     v.update(current=x['score'],minute=x['sec']//60)
     score=legscore(l,x,x['score'])
     if score is None:return v
@@ -913,4 +943,5 @@ def dispatch10(db,g,i,events):
         if lines:db.execute('INSERT INTO sp_dm10(u,body) VALUES(?,?)',(u,header10(g,end)+'\n'+'\n'.join(lines[-8:])))
         if end:db.execute('DELETE FROM sp_person10 WHERE c=? AND u=? AND i=?',(c,u,i))
         else:db.execute('UPDATE sp_person10 SET seen=? WHERE c=? AND u=? AND i=?',(json.dumps(list(seen)),c,u,i))
+
 
