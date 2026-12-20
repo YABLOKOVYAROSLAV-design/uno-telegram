@@ -480,6 +480,8 @@ def overdue(db, t):
 # ---------------------------------------------------------------- buying and selling
 
 def found(db, c, kind, shares, t):
+    need(shares and all(type(bp) is int and 0 < bp <= 10000 for bp in shares.values())
+         and sum(shares.values()) == 10000, 'Сумма долей предприятия должна быть 100%')
     spec = KINDS[kind]
     kassa = spec['price'] - spec.get('license', spec['price']) if kind == 'pawn' else 0
     fee = spec['price'] - kassa
@@ -659,7 +661,11 @@ def answer(db, c, u, oid, yes, t, seen=None):
         return 'Предложение отменено' if u == seller else 'Вы отказались'
     need(u == buyer, 'Ждём ответа покупателя')
     b = row(db, bid)
-    need(b['status'] == 'live' and holders(db, bid).get(seller, 0) >= bp, 'У продавца уже нет этой доли')
+    shares = holders(db, bid)
+    need(sum(shares.values()) == 10000 and 0 < bp <= 10000 and seller != buyer,
+         'Некорректное распределение долей')
+    need(b['status'] == 'live' and shares.get(seller, 0) >= bp, 'У продавца уже нет этой доли')
+    need(shares.get(buyer, 0) + bp <= 10000, 'Доля покупателя не может превышать 100%')
     need(b['kind'] != 'coffee' or buyer in holders(db, bid) or not coffee_holder(db, c, buyer), 'У вас уже есть кофейня')
     if price:
         pay(db, c, buyer, price, t, f"{KINDS[b['kind']]['name']} · покупка доли {bp // 100}%")
@@ -886,3 +892,4 @@ def install(app, connect, auth):
 def command(db, c):
     lines = [f"{KINDS[b['kind']]['name']}: " + ', '.join(f"{name_of(db, c, x)} {bp / 100:g}%" for x, bp in holders(db, b['id']).items()) for b in live(db, c)]
     return 'P28 Бизнес · ' + ('; '.join(lines) if lines else 'кофейня, букмекерская контора, автоматы, ломбард')
+

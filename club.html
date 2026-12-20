@@ -39,7 +39,6 @@ sub{vertical-align:baseline;font-size:.7em}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .tile{border-radius:20px;min-height:clamp(121px,35vw,169px);padding:13px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start}
 .tile svg{height:76%;width:82%;top:-3%;right:-2%}
-.tile .cap{position:absolute;top:13px;left:13px;letter-spacing:1px;font-size:10px;color:#ffefcf}
 .tile b{font-size:19px;letter-spacing:-.5px;text-shadow:0 2px 6px #0009}
 .tile small{font-weight:500;color:#d4deed}
 .wallets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center;gap:4px;padding:10px 0;border-radius:18px;border:1px solid var(--edge);background:#ffffff05}
@@ -698,7 +697,7 @@ dialog:has(.arc13){background:linear-gradient(145deg,#172139,#090d19 53%,#121629
 <body><header id="head"></header><main id="root"></main><div role="status" id="notice"></div><dialog id="dialog"></dialog>
 <script>
 const $=q=>document.getElementById(q),tg=window.Telegram?.WebApp,dialog=$('dialog'),root=$('root');
-const info={uno:['Уно','2–10','#a63740','01'],durak:['Дурак','2–6','#126457','02'],poker:['Покер','2–9','#862442','03'],'21':['21 очко','1–6','#146555','04'],nard:['Нарды','2','#77443a','05'],city:['Кварталы','2–6','#265880','06'],mafia:['Мафия','4–10','#4a2a55','07']};
+const info={uno:['Уно','2–10','#a63740'],durak:['Дурак','2–6','#126457'],poker:['Покер','2–9','#862442'],'21':['21 очко','1–6','#146555'],nard:['Нарды','2','#77443a'],city:['Кварталы','2–6','#265880'],mafia:['Мафия','4–10','#4a2a55']};
 const titles={durak:'Кошелёк',poker:'Кошелёк','21':'Кошелёк'},lots=__LOTS__;
 const colors=['#ffc770','#6bcff9','#ee7f9a','#7fe5ae','#ba9df3','#ff9860','#b3df76','#edcff4','#d8bc95'];
 const districts=['#cc8053','#62cbea','#f685be','#fd9a46','#ee515d','#ffdc6b','#5adc9f','#7d83ff','#dedbd5','#91d7db'];
@@ -1321,7 +1320,7 @@ function home(){
  root.innerHTML=`<div class="stack home17">
  ${live.length?`<div class="h17"><b>Сейчас играют</b><small>${live.length} ${live.length===1?'стол':'стола'}</small></div>${live.map(row).join('')}`:''}
  ${featured20(list,live)}<div class="h17" id="tiles9"><b>Столы клуба</b><small>7 игр</small></div>
- <div class="grid">${list.map(k=>`<button data-a="go:${k}" class="tile${k==='mafia'?' wide17':''}" style="--tone:${info[k][2]}">${art17(k)}<span class="cap">${info[k][3]}</span><b>${info[k][0]}</b>${status(k,s.tables[k])}</button>`).join('')}</div>
+ <div class="grid">${list.map(k=>`<button data-a="go:${k}" class="tile${k==='mafia'?' wide17':''}" style="--tone:${info[k][2]}"><span class="tile-label17"><b>${info[k][0]}</b>${status(k,s.tables[k])}</span><span class="tile-visual17" aria-hidden="true">${art17(k,true)}</span></button>`).join('')}</div>
  <button class="oracle16" style="background:linear-gradient(115deg,#11233a,#09564d)" data-a="go:stocks"><span>↗</span><strong>Биржа</strong><small>Акции РФ и США · облигации · фонды · валюта · крипто</small></button>
  <button class="oracle16" style="background:linear-gradient(115deg,#2a1d10,#5a3a12)" data-a="go:business"><span>🏢</span><strong>Бизнес</strong><small>Кофейня · букмекерская контора · автоматы · ломбард</small></button>
  <button class="lounge13" data-a="arc:view"><span>♠ ♦</span><strong>P28 Casino</strong><small>Полёт · Кирка · Слоты · Плинко</small><i class="bulbs17">${'<em></em>'.repeat(24)}</i></button>

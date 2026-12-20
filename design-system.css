@@ -18,7 +18,6 @@ body :is(.odds,.outs,.ranges,.tabs,.tabs13,.seg13,.actions11) button:not(.card,.
 body :is(.odds,.outs,.ranges,.tabs,.tabs13,.seg13) button.on{outline:1px solid currentColor;outline-offset:-3px}
 body :is(.home17 .tile,.arena22 button){border-top-color:#ffffff50}
 body .home17 .tile b{font-weight:800}
-body .home17 .tile .cap{font-variant-numeric:tabular-nums}
 body :is(.biz,.allocation22,.teams,.odds)>*{min-width:0}
 body .biz .art{box-shadow:inset 0 1px #ffffff38,0 4px 0 #0005,0 8px 12px #0003}
 body .heat22 button{border:1px solid #ffffff20}
@@ -235,3 +234,32 @@ html[data-p30-page=index] #palette {
   html[data-p30-page=index] body[data-phase=game] #controls #playControl button {font-size:11px;}
 }
 @media(prefers-reduced-motion:reduce) { #p31-flight-layer {display:none;} }
+
+
+/* Home cards: a dedicated, clipped art column keeps names and live badges readable. */
+body #root .home17 .tile {
+  display:grid;grid-template-columns:minmax(0,1fr) clamp(40px,13vw,72px);
+  align-items:center;gap:4px;padding:8px;min-height:76px;
+}
+body #root .home17 .tile .tile-label17 {display:grid;min-width:0;gap:2px;z-index:1;align-content:center}
+body #root .home17 .tile .tile-label17>b {
+  display:block;font-size:clamp(16px,4.6vw,21px);line-height:1.13;
+  letter-spacing:-.035em;overflow-wrap:anywhere;
+}
+body #root .home17 .tile .tile-label17>small {display:block;font-size:clamp(11px,3vw,13px);line-height:1.25;overflow-wrap:anywhere}
+body #root .home17 .tile>.tile-visual17 {
+  position:relative;display:block;width:100%;height:52px;min-width:0;
+  overflow:hidden;isolation:isolate;pointer-events:none;
+}
+body #root .home17 .tile .tile-visual17>.art17 {
+  position:absolute;inset:auto;left:50%;top:50%;width:58px;height:46px;
+  transform:translate(-50%,-50%) scale(.75);z-index:0;
+}
+body #root .home17 .tile .tile-visual17>svg {
+  position:absolute;inset:0;width:100%;height:100%;transform:none;z-index:0;
+}
+body #root .home17 .tile.wide17 {grid-template-columns:minmax(0,1fr) 78px}
+@media(min-width:380px){
+  body #root .home17 .tile{padding:10px;gap:6px;min-height:82px}
+  body #root .home17 .tile .tile-visual17>.art17{transform:translate(-50%,-50%) scale(.92)}
+}
