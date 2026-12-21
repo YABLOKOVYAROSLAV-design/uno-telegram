@@ -141,7 +141,8 @@ class Sport(unittest.TestCase):
             run()
             self.assertRaises(sport.Reject,run)
             self.assertEqual(self.db.execute('SELECT stake,pay FROM sp_slip ORDER BY id').fetchall(),[(501,None),(500,575)])
-            self.assertEqual(self.db.execute('SELECT own,returned FROM fund12 ORDER BY id').fetchall(),[(201,0),(200,200)])
+            # The cashed-out half returns its 200 wallet stake and the 30 profit on it (75 x 200/500).
+            self.assertEqual(self.db.execute('SELECT own,returned FROM fund12 ORDER BY id').fetchall(),[(201,0),(200,230)])
             self.assertEqual(bank.ingame(self.db,CLUB,USER)['sport'],201)
         game.update(s='Finished')
         self.settle()
@@ -149,8 +150,9 @@ class Sport(unittest.TestCase):
         d=arena.analytics(self.db,CLUB,USER,'all',NOW)
         self.assertEqual(d['records'][0]['net'],576)
         self.assertEqual(d['records'][0]['stake'],1001)
-        self.assertEqual(self.db.execute('SELECT safe FROM b11_user WHERE u=?',(USER,)).fetchone()[0],1000)
-        self.assertEqual(bank.balance(self.db,CLUB,USER,bank.week(NOW)),101576)
+        # The profit (576) is in the wallet at once, less 2 % on the wallet-staked part of it (4).
+        self.assertEqual(self.db.execute('SELECT safe FROM b11_user WHERE u=?',(USER,)).fetchone()[0],1572)
+        self.assertEqual(bank.balance(self.db,CLUB,USER,bank.week(NOW)),101572)
 
     def test_cashout_stale_and_changed_score(self):
         leg=self.event(23,status='Live',t=NOW-30)

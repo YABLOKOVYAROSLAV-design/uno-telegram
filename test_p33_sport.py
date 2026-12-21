@@ -70,13 +70,30 @@ class Sport(unittest.TestCase):
         self.settle()
         self.assertEqual(self.result(sid)[0],200)
         self.assertEqual(self.result(sid)[1][0]['resolution'],'finished')
-        self.assertEqual(self.wallet(),1000)
+        # Stake 100 back, 2 % of the 100 profit to the fund, the profit itself at once: 900+100-2+100.
+        self.assertEqual(self.wallet(),1098)
         self.feed.events.clear()
         with self.connect() as restarted:
             restarted.execute('BEGIN IMMEDIATE')
             sport.settle(restarted,NOW+3600)
-        self.assertEqual(self.wallet(),1000)
-        self.assertEqual(self.db.execute('SELECT returned FROM fund12 WHERE id=?',(sid,)).fetchone()[0],100)
+        self.assertEqual(self.wallet(),1098)
+        self.assertEqual(self.db.execute('SELECT returned FROM fund12 WHERE id=?',(sid,)).fetchone()[0],200)   # stake and its profit
+
+    def test_profit_paid_at_once_across_monday(self):
+        # A coupon from last week settles this week while another coupon of last week is still open:
+        # its profit goes to the wallet with the settlement, not when the whole week is over.
+        later=NOW+8*86400
+        won=self.slip([self.event(1,t=later-7200)],own=100)
+        open_=self.slip([self.event(2,status='Live',t=later-600)],stake=50)
+        self.assertLess(bank.week(NOW),bank.week(later))
+        self.settle(later)
+        self.assertEqual(self.result(won)[0],200)
+        self.assertIsNone(self.result(open_)[0])
+        # 900 + stake 100 back + profit 100 - 2 % of it: the open freebet coupon holds nothing back.
+        self.assertEqual(self.wallet(),900+100+100-2)
+        self.feed.events[2].update(s='Finished')
+        self.settle(later+60)
+        self.assertEqual(self.wallet(),900+100+100-2+50)   # the freebet coupon's 50 profit follows at once
 
     def test_express_and_system(self):
         a,b,c=self.event(1),self.event(2),self.event(3,(0,1))
@@ -123,7 +140,7 @@ class Sport(unittest.TestCase):
         self.assertIsNone(self.result(sid)[0])
         self.assertEqual(self.wallet(),900)
         self.settle()
-        self.assertEqual(self.wallet(),1000)
+        self.assertEqual(self.wallet(),1098)
         self.assertEqual(self.result(sid)[0],200)
 
     def test_existing_nonce_recovered_before_fetch(self):
