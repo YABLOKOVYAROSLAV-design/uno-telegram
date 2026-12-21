@@ -184,7 +184,7 @@ def handle(db, chat, actor, sub, args, target, nonce=None):
         debt = bank.contract(db, chat, u)[1]
         week = bank.week(time.time())
         return '\n'.join([f'{name} · id {u}', f'Кошелёк · {money(safe)} ₽', f'В игре · {money(play["total"])} ₽',
-                          f'Вклад · {money(saved)} ₽', f'Долг · {money(debt)} ₽', f'Фрибет недели · {money(bank.weekly(db, chat, u, week))} ₽'])
+                          f'Вклад · {money(saved)} ₽', f'Долг · {money(debt)} ₽', 'Ставки из кошелька' if bank.economy.started(db,chat) else f'Фрибет недели · {money(bank.weekly(db, chat, u, week))} ₽'])
 
     if sub in ('give', 'take'):
         u, name = need_target(target)

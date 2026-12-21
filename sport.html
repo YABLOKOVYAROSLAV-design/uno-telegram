@@ -102,7 +102,7 @@ body .matchday,.tag{letter-spacing:.045em}
 </style></head><body>
 <header><button data-a="back">‹ Клуб</button><b>Футбол</b><button data-a="rules">?</button></header>
 <section class="hero"><i class="field35" aria-hidden="true"></i><span class="art34 a34-sport" aria-hidden="true"></span><svg viewBox="0 0 200 160" fill="none" stroke="#96ff9466" stroke-width="1.5"><path d="M24 0V160M110 0V160M24 37H63V123H24M24 61H40V99H24"/><circle cx="110" cy="80" r="29"/><path stroke="#dbff78" stroke-dasharray="5 5" d="M34 79Q61 19 96 62T163 101"/><circle cx="96" cy="62" r="8" fill="#dbff78"/><path d="M62 88l12 12m0-12-12 12M125 32l12 12m0-12-12 12" stroke="#eefeee" stroke-width="3"/></svg>
-<span id="label11" class="tag">На ставки · фрибет и кошелёк</span><h1 id="cash">— ₽</h1><span id="week">Понедельник · 00:00 МСК</span><details class="funds34"><summary>Баланс и итог недели</summary><div id="summary10"></div><div id="pool11"></div></details></section><input type="search" autocapitalize="off" placeholder="Поиск команды или лиги" id="search10" aria-label="Поиск команды или лиги">
+<span id="label11" class="tag">Доступно для ставок</span><h1 id="cash">— ₽</h1><span id="week">Понедельник · 00:00 МСК</span><div id="tally37"></div><details class="funds34"><summary>Условия и кошелёк</summary><div id="summary10"></div><div id="pool11"></div></details></section><input type="search" autocapitalize="off" placeholder="Поиск команды или лиги" id="search10" aria-label="Поиск команды или лиги">
 <div id="screen11"></div><div id="filter"></div><small id="state"></small><main id="main"></main>
 <div id="ticket"></div><nav id="nav"></nav><dialog id="sheet"></dialog><div id="note" popover="manual" hidden></div>
 <script>
@@ -248,7 +248,19 @@ function more(x){
 }
 function ticket(){set('ticket',picks.length?btn('slip',`Купон · ${picks.length} &nbsp; → &nbsp; ${money(stake)}`,'primary'):'')}
 function choose(n,k){let r=1;for(let i=1;i<=k;i++)r=r*(n-i+1)/i;return r}
-let weekly12=0,fromSafe12=0
+let weekly12=0,fromSafe12=0,only37=false,cash37=0
+function paid37(pay,risk){
+ return !only37||pay==null?pay:pay-Math.floor(Math.max(0,pay-risk)*2/100)
+}
+function net37(pay,risk){return paid37(pay,risk)-risk}
+function receipt37(gross){
+ const net=paid37(gross,stake),fee=gross-net
+ return `<div class="receipt37">
+ <div><small>Списать сейчас</small><b>${money(stake)}</b></div>
+ <div><small>Остаток кошелька</small><b class="${cash37<stake?'loss':''}">${cash37<stake?'Не хватает '+money(stake-cash37):money(cash37-stake)}</b></div>
+ <div><small>Комиссия с прибыли</small><b>${money(fee)}</b></div>
+ <div><small>В кошелёк при выигрыше</small><b>${money(net)}</b></div></div>`
+}
 function crest22(team){
  const letters=team.split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase()
  let h=0
@@ -279,11 +291,11 @@ function scenario22(){
  const box=$('scenario22');if(!box)return
  if(!Number.isSafeInteger(stake)||stake<100||stake>10000000){box.textContent='Укажи целую сумму от 100 до 10 000 000 ₽';return}
  const legs=picks.map((p,i)=>({...p,r:Number($('leg22_'+i).value)}))
- const {lines,pay}=calculate22(legs,k,stake)
+ const {lines,pay:gross}=calculate22(legs,k,stake),pay=paid37(gross,stake)
  const won=lines.filter(x=>x.num>0n).length
  box.innerHTML=`<div class="between"><b>Выплата ${money(pay)}</b><b class="${pay<stake?'loss':'win'}">${profit(pay-stake)}</b></div>
- ${legs.length>k?'<div class="risk22"><small>Итог, если промах только в одном матче</small>'+legs.map((_,j)=>{const net=calculate22(legs.map((l,i)=>({...l,r:i===j?-1:1})),k,stake).pay-stake;return '<span class="'+(net<0?'loss':'win')+'">№'+(j+1)+' '+profit(net)+'</span>'}).join('')+'</div>':''}
- <small>С выплатой ${won} из ${lines.length} · до безубыточности ${money(Math.max(0,stake-pay))}</small><p>Фрибет · ${money(Math.min(stake,weekly12))} · кошелёк · ${money(Math.max(0,stake-weekly12))}</p><small>В кошелёк из выплаты вернётся ${money(Math.min(pay,Math.max(0,stake-weekly12)))} внесённых средств. Остаток учитывается в недельном балансе.</small>`+risk36(legs,k,stake)+parts22(lines)
+ ${legs.length>k?'<div class="risk22"><small>Итог, если промах только в одном матче</small>'+legs.map((_,j)=>{const net=net37(calculate22(legs.map((l,i)=>({...l,r:i===j?-1:1})),k,stake).pay,stake);return '<span class="'+(net<0?'loss':'win')+'">№'+(j+1)+' '+profit(net)+'</span>'}).join('')+'</div>':''}
+ <small>С выплатой ${won} из ${lines.length} · до безубыточности ${money(Math.max(0,stake-pay))}</small>${only37?`<p>Комиссия ${money(gross-pay)} · в кошелёк ${money(pay)}</p>`:`<p>Фрибет · ${money(Math.min(stake,weekly12))} · кошелёк · ${money(Math.max(0,stake-weekly12))}</p><small>В кошелёк из выплаты вернётся ${money(Math.min(pay,Math.max(0,stake-weekly12)))} внесённых средств. Остаток учитывается в недельном балансе.</small>`}`+risk36(legs,k,stake)+parts22(lines)
 }
 function parts22(lines){
  return '<div class="parts22">'+lines.map(l=>`<div><span>${l.indices.map(j=>j+1).join(' + ')}</span><small>${money(l.part)}</small><b>${(Number(l.num)/Number(l.den)).toLocaleString('ru-RU',{maximumFractionDigits:4})} ₽</b></div>`).join('')+'<small>Округление до рубля после сложения всех выплат</small></div>'
@@ -297,6 +309,10 @@ function estimate(){
  scenario22()
  const sum=Number.isSafeInteger(stake)&&stake>=100&&stake<=10000000?calculate22(picks,k,stake).pay:0
  fromSafe12=Math.max(0,stake-weekly12)
+ const valid=Number.isSafeInteger(stake)&&stake>=100&&stake<=10000000
+ const confirmBtn=sheet.querySelector('[data-a="send"]')
+ if(confirmBtn)confirmBtn.disabled=sending||!valid||stake>cash37
+ if(only37){$('estimate').innerHTML=valid?receipt37(sum):'Сумма от 100 до 10 000 000 ₽';return}
  $('estimate').textContent=(fromSafe12?'Из кошелька '+money(fromSafe12)+' · ':'')+'Если все пройдут ≈ '+money(Math.round(sum))
 }
 function slip(){
@@ -304,7 +320,7 @@ function slip(){
  show('Купон'+' · '+n,picks.map(p=>`<article><div class="between"><b>${esc(p.title)}</b>${btn('del:'+p.id,'×')}</div><div class="between">${esc(p.label)} <em>${p.was16&&p.was16!==p.price?`<s>${p.was16}</s> `:''}× ${p.price}</em></div></article>`).join('')+
  `<select id="type">${Array.from({length:Math.max(1,n-1)},(_,i)=>n-i).map(v=>`<option value="${v}" ${k===v?'selected':''}>${v===n?n===1?'Ординар':'Экспресс':'Система '+v+' из '+n+' · '+choose(n,v)+' комбинаций'}</option>`).join('')}</select>
  <small>Общая сумма · от 100 игровых ₽</small><input type="number" inputmode="numeric" id="amount" value="${stake}">
- <div class="scroll">${[100,500,1000,5000,10000].map(v=>btn('sum:'+v,money(v))).join('')}</div><p id="estimate"></p><details class="calc22" open><summary>Сценарии · от 0 ₽ до полной выплаты</summary><small>Меняй результаты для проверки. Купон останется прежним.</small>
+ <div class="scroll">${[100,500,1000,5000,10000].map(v=>btn('sum:'+v,money(v))).join('')}</div><div id="estimate" aria-live="polite"></div><details class="calc22" open><summary>Сценарии · от 0 ₽ до полной выплаты</summary><small>Меняй результаты для проверки. Купон останется прежним.</small>
  ${picks.map((p,i)=>`<label class="sim22"><span>${i+1}. ${esc(p.title)}</span><select id="leg22_${i}" onchange="scenario22()"><option value="1">Прошёл</option><option value="-1">Мимо</option><option value="0">Возврат</option></select></label>`).join('')}<div id="scenario22"></div></details><small>Проверим счёт и цены. Если коэффициент вырос — примем по новому, если упал — покажем и спросим ещё раз.</small><p>${btn('send','Подтвердить прогноз','primary',sending)}</p>`)
  $('type').onchange=e=>{k=+e.target.value;nonce='';estimate()}
  $('amount').oninput=e=>{stake=+e.target.value;nonce='';estimate();ticket()};estimate()
@@ -323,7 +339,7 @@ try{quiet11=localStorage.getItem('quiet11.'+pinKey)||'0'}catch{}
 function overlay11(){
 
  set('pool11',btn('bank11','Кошелёк и займы ↗'))
- $('label11').textContent='На ставки · фрибет и кошелёк'
+ $('label11').textContent=only37?'Кошелёк · игровые ₽':'На ставки · фрибет и кошелёк'
 
  set('screen11',btn('cup','Кубок','cupBtn36')+btn('multi11',multi11?'‹ К списку':'Мой стадион · '+pins10.length+'/4',multi11?'on':'')+btn('quiet11',quiet11==='hide'?'Счёт скрыт':+quiet11?'Задержка '+quiet11+' с':'Без спойлеров'))
  $('screen11').hidden=tab>=2
@@ -479,15 +495,15 @@ function history(){
  let h=mode==='mine'?'<h2>Мой вечер</h2>'+watch36(list)+outlook10():''
  h+='<div class="status19">'+['Все','В игре','Итоги'].map((t,i)=>{let key=['all','open','done'][i];return btn('status19:'+key,t+' · '+source.filter(x=>!i||(i===1)===(x.pay==null)).length,key===status19?'on':'')}).join('')+'</div>'
  return h+(list.map(x=>{
- const active=x.pay==null,max=x.possible,express=x.k===x.legs.length
+ const active=x.pay==null,max=paid37(x.possible,x.stake),express=x.k===x.legs.length
  return `<article data-slip="${x.id}" class="${active?'active10':''}"><b class="badge19 ${active?'':x.pay>x.stake?'win':x.pay<x.stake?'loss':''}">${active?'● В игре':x.closed?'Закрыт':x.pay>x.stake?'Выигрыш':x.pay<x.stake?'Проигрыш':'Возврат'}</b><div class="between"><b>${esc(names[x.u]||'Игрок')} · №${x.id}</b><small>${date(x.t)}</small></div>
  <div class="between tear35"><p class="tag">${x.closed?'Закрыт досрочно':x.k===1?'Ординар':express?'Экспресс · '+x.k:'Система '+x.k+'/'+x.legs.length}</p>${express?'<em>× '+x.legs.reduce((v,l)=>v*l.price,1).toFixed(2)+'</em>':''}</div>
- <div class="split10"><div><small>В купоне</small><strong>${money(x.stake)}</strong></div><div><small>${active?'Возможная выплата':'Выплата'}</small><strong>${active?(max==null?'—':money(max)):money(x.pay)}</strong></div></div>${x.closed?'':progress33(x)}
+ <div class="split10"><div><small>В купоне</small><strong>${money(x.stake)}</strong></div><div><small>${active?'Возможная выплата':'Выплата'}</small><strong>${active?(max==null?'—':money(max)):money(x.netPay??x.pay)}</strong></div></div>${x.closed?'':progress33(x)}
  ${x.legs.map((l,i)=>`<button class="leg10" data-a="detail:${l.id}"><span class="between"><small>${esc(l.league||'Матч')} ${!x.closed&&l.minute!=null?'· '+l.minute+'′':''}</small><b>${!x.closed?(l.result?.join(':')||l.current?.join(':')||'') : ''}</b></span><b>${i+1}. ${esc(l.title)} ↗</b><span class="between"><small>${esc(l.label)}</small><b>× ${l.price}</b></span><span class="${(l.r??l.project)===1?'win':(l.r??l.project)===-1?'loss':''}">${esc(x.closed?'Расчёт зафиксирован':({'0':'Возврат','1':'Прошёл','-1':'Мимо'})[l.r]||l.hint||'Ожидаем данные')}</span>${x.closed?'':result33(l)}</button>`).join('')}
- ${!active?`<div class="between"><small>Чистая прибыль / убыток</small><b class="${x.pay>=x.stake?'win':'loss'}">${profit(x.pay-x.stake)}</b></div>`:`<small>${max!=null?'Максимум чистыми · '+profit(max-x.stake):''}${x.projection!=null?'<br>По текущему счёту · '+profit(x.projection-x.stake):''}</small>`}
+ ${!active?`<div class="between"><small>Чистая прибыль / убыток</small><b class="${x.pay>=x.stake?'win':'loss'}">${profit((x.netPay??x.pay)-x.stake)}</b></div>`:`<small>${max!=null?'Максимум чистыми · '+profit(max-x.stake):''}${x.projection!=null?'<br>По текущему счёту · '+profit(net37(x.projection,x.stake)):''}</small>`}
  ${recap22(x)}
  ${x.parent?'<p><small>'+ (x.parent===x.id?'Остаток купона · '+x.percent+'% закрыто в №'+x.child:'Закрыто '+x.percent+'% купона №'+x.parent)+'</small></p>':''}
- ${x.own!=null?'<small>Кошелёк '+money(x.own)+' · фрибет '+money(x.stake-x.own)+'</small>':''}
+ ${only37?'<small>Из кошелька '+money(x.stake)+(x.pay!=null?' · комиссия '+money(x.pay-(x.netPay??x.pay)):'')+'</small>':x.own!=null?'<small>Кошелёк '+money(x.own)+' · фрибет '+money(x.stake-x.own)+'</small>':''}
  ${exit36(x)}</article>`
  }).join('')||'<p class="blank">Купонов пока нет</p>')
 }
@@ -503,9 +519,11 @@ function my10(){
  return btn('metrics','Аналитика · ROI и просадка ↗','primary')+btn('sound36','Звук закреплённых матчей · '+(sound36?'вкл':'выкл'),'builder36')+sportProfile9(stats.analytics)+charts()+`<article><h3>Личные уведомления</h3>${btn('dmwins','Выигрыш новых купонов · '+(dmWins10?'вкл':'выкл'),dmWins10?'on':'')}<p><small>Сначала открой бота в личке и отправь /start. Настройка действует для новых купонов с этого устройства.</small></p></article><h2 class="awardTitle11">Звания недели</h2>${(stats.awards||[]).map((text,i)=>'<article class="award10"><em>0'+(i+1)+'</em> '+esc(text)+'</article>').join('')||blank9}`
 }
 async function close10(id,amount,percent=100,original){
- if(sending||!confirm('Закрыть '+percent+'% купона №'+id+' за '+money(amount)+'? '+(percent<100?'В игре останется '+money(original-Math.floor(original*percent/100))+'.':'После подтверждения его результат не изменится.')))return
+ const cost=original??stats.mine.find(x=>x.id===+id)?.stake
+ const take=cost==null?amount:paid37(+amount,Math.floor(cost*percent/100))
+ if(sending||!confirm('Закрыть '+percent+'% купона №'+id+' за '+money(take)+'? '+(percent<100?'В игре останется '+money(original-Math.floor(original*percent/100))+'.':'После подтверждения его результат не изменится.')))return
  sending=true;++version;loading=false;say('Проверяем предложение…')
- try{await req10({view:'stats',cashout:+id,amount:+amount,percent,original});say('Закрыто '+percent+'% · '+money(amount))}
+ try{await req10({view:'stats',cashout:+id,amount:+amount,percent,original});say('Закрыто '+percent+'% · '+money(take))}
  catch(e){say(e.message||'Проверь историю купонов')}
  finally{sending=false;refresh(false,true)}
 }
@@ -585,7 +603,10 @@ async function refresh(submit=false,force=false){
  if(d.receipt){picks=[];nonce='';k=1;say('Купон №'+d.receipt+' принят');tg?.HapticFeedback?.notificationOccurred('success')}
  if(tab===2&&!submit&&!force&&(touch19||performance.now()<until19))return
  const anchor=anchor19()
- weekly12=d.weekly||0; $('cash').textContent=money(d.balance);set('summary10',`<span>Фрибет · ${money(d.weekly||0)}</span><span>Кошелёк · ${money((d.balance||0)-(d.weekly||0))}</span><span>В игре · ${money(d.held||0)}</span><span class="${d.profit<0?'loss':'win'}">Итог · ${profit(d.profit||0)}</span>`);$('week').textContent=date(d.w,false)+' — '+date(d.w+604799,false)+' · МСК'+(d.base<100000?' · Старт '+money(d.base)+' после кредита':'')
+ only37=!!d.walletOnly;cash37=d.balance||0
+ $('label11').textContent=only37?'Кошелёк · игровые ₽':'На ставки · фрибет и кошелёк'
+ $('tally37').innerHTML=`<div><small>В игре</small><b>${money(d.held||0)}</b></div><div><small>Итог недели</small><b class="${d.profit<0?'loss':'win'}">${profit(d.profit||0)}</b></div>`
+ weekly12=d.weekly||0; $('cash').textContent=money(d.balance);set('summary10',only37?'<small>Вся ставка списывается из кошелька. При выигрыше 2% чистой прибыли идут в фонд. Возврат без комиссии.</small>':`<span>Фрибет · ${money(d.weekly||0)}</span><span>Кошелёк · ${money((d.balance||0)-(d.weekly||0))}</span><span>В игре · ${money(d.held||0)}</span><span class="${d.profit<0?'loss':'win'}">Итог · ${profit(d.profit||0)}</span>`);$('week').textContent=date(d.w,false)+' — '+date(d.w+604799,false)+' · МСК'+(!only37&&d.base<100000?' · Старт '+money(d.base)+' после кредита':'')
  $('state').textContent=tab<2?String(d.status||'').split('\n')[0]:'Последние 80 купонов · МСК'
  $('state').title=d.status||''
  provider33=d;
@@ -603,7 +624,7 @@ document.addEventListener('click',e=>{
  if(op==='back')return back()
  if(op==='toLine'){sheet.close();tab=0;tab9='up';league=0;day9='';query10=$('search10').value='';refresh(false,true);render();window.scrollTo(0,0);return}
  if(op==='close')return sheet.close()
- if(op==='rules')return show('Правила',`<details><summary>Источник и турниры</summary><p style="white-space:pre-line">${esc(provider33?.status||'Нет статуса')}</p></details><p>Только игровые рубли. Без реальных платежей и вывода. Каждый понедельник в 00:00 МСК фрибет недели обновляется до 100 000 ₽. Это бесплатные ставки только на футбол: прибыль с них уходит в кошелёк, остаток сгорает. Ставка сверх фрибета берётся из кошелька. Если долг по кредиту или займу не покрыт кошельком, нехватка удерживается из фрибета. Все купоны участвуют в рейтинге.</p><p>До шести разных матчей текущей недели. Ординар — один прогноз. Экспресс — должны пройти все. В системе сумма делится между комбинациями, остаток по рублю идёт первым.</p><p>П1 и П2 — хозяева и гости. Х — ничья. ТБ и ТМ — больше и меньше. ИТ — голы одной команды. Ф — прибавка к счёту команды. Ровно по линии — возврат.</p><p>Основное время с добавленными минутами. Отмена, перенос или отсутствие результата 48 часов — коэффициент 1. Купон относится к неделе приёма. Итоги приходят после расчёта всех купонов недели.</p><p>Досрочный расчёт доступен по части купонов с live-исходами. Предложение учитывает изменение цен и скидку 8%. Итог после принятия фиксируется. Дополнительные рынки доступны при наличии коэффициентов и статистики. Жёлтые и угловые считаются по итоговой статистике поставщика.</p><p>Данные SStats могут запаздывать. Live проверяется повторно через 3 секунды. В группе видны купоны и прибыль.</p>`)
+ if(op==='rules')return show('Правила',`<details><summary>Источник и турниры</summary><p style="white-space:pre-line">${esc(provider33?.status||'Нет статуса')}</p></details><p>Только игровые рубли. Без реальных платежей и вывода. ${only37?'Ставка списывается из кошелька. С положительной разницы между выплатой и ставкой удерживается 2%.':'Каждый понедельник в 00:00 МСК фрибет недели обновляется до 100 000 ₽. Это бесплатные ставки только на футбол: прибыль с них уходит в кошелёк, остаток сгорает. Ставка сверх фрибета берётся из кошелька. Если долг по кредиту или займу не покрыт кошельком, нехватка удерживается из фрибета.'} Все купоны участвуют в рейтинге.</p><p>До шести разных матчей текущей недели. Ординар — один прогноз. Экспресс — должны пройти все. В системе сумма делится между комбинациями, остаток по рублю идёт первым.</p><p>П1 и П2 — хозяева и гости. Х — ничья. ТБ и ТМ — больше и меньше. ИТ — голы одной команды. Ф — прибавка к счёту команды. Ровно по линии — возврат.</p><p>Основное время с добавленными минутами. Отмена, перенос или отсутствие результата 48 часов — коэффициент 1. Купон относится к неделе приёма. Итоги приходят после расчёта всех купонов недели.</p><p>Досрочный расчёт доступен по части купонов с live-исходами. Предложение учитывает изменение цен и скидку 8%. Итог после принятия фиксируется. Дополнительные рынки доступны при наличии коэффициентов и статистики. Жёлтые и угловые считаются по итоговой статистике поставщика.</p><p>Данные SStats могут запаздывать. Live проверяется повторно через 3 секунды. В группе видны купоны и прибыль.</p>`)
  if(op==='tab'){tab=+v;window.scrollTo(0,0);refresh(false,true)}
  if(op==='league')league=+v
  if(op==='mode'){mode=v;status19='all'}

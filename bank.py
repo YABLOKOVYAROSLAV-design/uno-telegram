@@ -1,6 +1,7 @@
 """P28. Group-scoped play balances, never redeemable for real money.
 Mutations run inside the caller's SQLite write transaction.
 """
+import economy
 import json, re, sqlite3, time, secrets, hashlib
 from datetime import datetime, timezone, timedelta
 from collections import Counter
@@ -40,6 +41,7 @@ def need(v,err='Проверь сумму'):
     if not v:raise ValueError(err)
 def schema(db):
     bank_schema(db)
+    economy.schema(db)
     db.executescript("""
     CREATE TABLE IF NOT EXISTS b11_epoch(w INTEGER PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS b11_user(c INTEGER,u TEXT,n TEXT,card TEXT UNIQUE, safe INTEGER NOT NULL DEFAULT 0 CHECK(safe>=0),flow INTEGER NOT NULL DEFAULT 0,
@@ -133,7 +135,9 @@ def schema35(db):
         if gain>covered:
             log(db,c,u,t,'return',gain-covered,gain-covered,'Прибыль купона №'+str(sid)+' · доплата')
 def ensure(db,c,u,n):
+    new = not first(db,"SELECT 1 FROM b11_user WHERE c=? AND u=?",c,u)
     db.execute('INSERT INTO b11_user(c,u,n,card) VALUES(?,?,?,?) ON CONFLICT(c,u) DO UPDATE SET n=excluded.n WHERE n<>excluded.n',(c,u,' '.join(n.split())[:40] or 'Игрок',secrets.token_hex(5).upper()))
+    if new and economy.started(db,c):economy.join(db,c,u,int(time.time()))
 def first(db,sql,*params):
     r=db.execute(sql,params).fetchone()
     return r[0] if r else 0
@@ -150,6 +154,7 @@ def assets(db,c,u,g,n):
     db.execute("""INSERT INTO b11_assets VALUES(?,?,?,max(0,?)) ON CONFLICT(c,u,g) DO UPDATE SET n=max(0,n+?)""",(c,u,g,n,n))
 def daily(db,c,u,t):
     """The first visit of a Moscow day adds DAILY rubles to the wallet."""
+    if economy.started(db,c):return economy.visit(db,c,u,t)
     award(db,c,u,day(t)+'daily',t,DAILY,'Бонус дня')
 def award(db,c,u,r,t,amount,title):
     if db.execute('INSERT OR IGNORE INTO b11_award VALUES(?,?,?)',(c,u,r)).rowcount:
@@ -164,7 +169,8 @@ def finish(db,c,names,players,winners,g,rev,changes=None):
         ensure(db,c,u,names[u])
         if not rivals:continue
         if win and len(winners)<len(players) and g in ('uno','nard','city','mafia'):
-            award(db,c,u,d+g,t,{'uno':1000,'nard':1500,'city':3000,'mafia':1500}[g],'Победа · '+LABELS[g])
+            wins=economy.WINS if economy.started(db,c) else {'uno':1000,'nard':1500,'city':3000,'mafia':1500}
+            award(db,c,u,d+g,t,wins[g],'Победа · '+LABELS[g])
         if first(db,"SELECT count(distinct g) FROM b11_games WHERE c=? AND u=? AND d=? AND rivals<>''",c,u,d)>=3:
             award(db,c,u,d+'mix',t,1000,'Три игры за день')
         if win and first(db,"SELECT count(distinct d) FROM b11_games WHERE c=? AND u=? AND g=? AND win=1 AND rivals<>''",c,u,g)>=5:
@@ -172,10 +178,12 @@ def finish(db,c,names,players,winners,g,rev,changes=None):
 def settle(db,t):
     periodic(db,t)
     tax_week(db,t)
+    economy.maintenance(db,t)
+    collect(db,t)
     # A week is swept only after all of the player's tickets have settled.
     w=week(t)
     for c,u,old,profit in db.execute("""SELECT b.c,b.u,b.w,sum(b.pay-b.stake)
-        FROM sp_slip b WHERE b.w>= (SELECT min(w) FROM b11_epoch) AND b.w<?
+        FROM sp_slip b WHERE NOT EXISTS(SELECT 1 FROM economy37 WHERE c=b.c) AND b.w>= (SELECT min(w) FROM b11_epoch) AND b.w<?
         AND NOT EXISTS(SELECT 1 FROM b11_settled a WHERE a.c=b.c AND a.u=b.u AND a.w=b.w)
         GROUP BY b.c,b.u,b.w HAVING count(b.pay)=count(*)""",(w,)).fetchall():
         if db.execute('INSERT OR IGNORE INTO b11_settled VALUES(?,?,?)',(c,u,old)).rowcount:
@@ -186,7 +194,11 @@ def settle(db,t):
     for c,prev in db.execute('SELECT DISTINCT c,w FROM b11_games b WHERE w<? AND NOT EXISTS(SELECT 1 FROM b11_mvp m WHERE m.c=b.c AND m.w=b.w)',(w,)).fetchall():
         if db.execute('INSERT OR IGNORE INTO b11_mvp VALUES(?,?)',(c,prev)).rowcount:
             best=db.execute("""SELECT u,count(*) AS score FROM (SELECT DISTINCT u,d,rivals FROM b11_games
-            WHERE c=? AND w=? AND win=1 AND rivals<>'') GROUP BY u HAVING count(distinct d)>=3 ORDER BY score DESC""",(c,prev)).fetchall()
+            WHERE c=? AND w=? AND win=1 AND rivals<>'') GROUP BY u HAVING count(distinct d)>=3 ORDER BY score DESC,count(distinct d) DESC,u""",(c,prev)).fetchall()
+            if economy.started(db,c):
+                for i,(u,score) in enumerate(best[:2]):
+                    award(db,c,u,'mvp'+str(prev),t,(30000,15000)[i],f'Игрок недели · {i+1} место · '+day(prev))
+                continue
             for u,score in best:
                 if score==best[0][1]:award(db,c,u,'mvp'+str(prev),t,15000,'Игрок недели · '+day(prev))
 def portfolio(db,c,u):
@@ -208,10 +220,10 @@ def taxable(db,c,u):
     return portfolio(db,c,u)+assets-owe+first(db,"""SELECT p.safe+coalesce(v.amount,0)-coalesce(l.principal,0) FROM b11_user p
         LEFT JOIN vault_save v ON v.c=p.c AND v.u=p.u LEFT JOIN vault_loan l ON l.c=p.c AND l.u=p.u AND l.active=1
         WHERE p.c=? AND p.u=?""",c,u)
-def wealth_tax(capital):
+def wealth_tax(capital,cuts=TAX):
     out=0
-    for i,(cut,pct) in enumerate(TAX):
-        top=TAX[i+1][0] if i+1<len(TAX) else None
+    for i,(cut,pct) in enumerate(cuts):
+        top=cuts[i+1][0] if i+1<len(cuts) else None
         part=max(0,(min(capital,top) if top else capital)-cut)
         out+=part*pct//100
     return out
@@ -224,7 +236,7 @@ def tax_week(db,t):
         if not db.execute('INSERT OR IGNORE INTO b11_taxweek VALUES(?,?)',(c,w)).rowcount or not started:continue
         for u, in db.execute('SELECT u FROM b11_user WHERE c=?',(c,)).fetchall():
             accrue(db,c,u,t)
-            n=wealth_tax(taxable(db,c,u))
+            n=wealth_tax(taxable(db,c,u),economy.TAX if economy.started(db,c) else TAX)
             if not n:continue
             label='Налог на богатство · неделя с '+day(w)
             wallet=min(n,first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,u))
@@ -311,8 +323,9 @@ def state(db,c,u,t):
     d=day(t)
     games=first(db,"SELECT count(distinct g) FROM b11_games WHERE c=? AND u=? AND d=? AND rivals<>''",c,u,d)
     progress=dict(db.execute("SELECT g,count(distinct d) FROM b11_games WHERE c=? AND u=? AND win=1 AND rivals<>'' GROUP BY g",(c,u)))
-    return dict(vault=v,capital=capital,capital_parts=parts,repayment=repayment_schedule(v,p,t,pawn_schedule(db,c,u)),name=n,card=card,safe=safe,balance=balance(db,c,u,w),freebet=weekly(db,c,u,w),ingame=play,debt=debt,
-      lendable=0 if debt else safe,peers=p,daily=DAILY,fund=fund_total(db,c),tax=wealth_tax(taxable(db,c,u)),rake=RAKE,taxcuts=TAX,
+    club37=economy.summary(db,c,u,t)
+    return dict(economy=club37,vault=v,capital=capital,capital_parts=parts,repayment=repayment_schedule(v,p,t,pawn_schedule(db,c,u)),name=n,card=card,safe=safe,balance=balance(db,c,u,w),freebet=weekly(db,c,u,w),ingame=play,debt=debt,
+      lendable=0 if debt else safe,peers=p,daily=economy.VISIT if club37 else DAILY,fund=fund_total(db,c),tax=wealth_tax(taxable(db,c,u),economy.TAX if economy.started(db,c) else TAX),rake=RAKE,taxcuts=economy.TAX if club37 else TAX,
       level=TIERS[tier][1],next=TIERS[tier+1] if tier+1<len(TIERS) else None,idx=tier,items=ITEMS,owned=json.loads(owned),equip=json.loads(equip),history=journal(db,c,u),
       rich=wealth(db,c)[:40],games=games,progress=progress,claimed=[k[len(d):] for k, in db.execute('SELECT reason FROM b11_award WHERE c=? AND u=? AND reason LIKE ?',(c,u,d+'%'))],week=w)
 
@@ -391,7 +404,7 @@ def bank_schema(db):
         stamp INTEGER,carry INTEGER,PRIMARY KEY(c,u));
     CREATE TABLE IF NOT EXISTS vault_loan(id INTEGER PRIMARY KEY,c INTEGER,u TEXT,started INTEGER,
         stamp INTEGER,due INTEGER,bill INTEGER,bp INTEGER,principal INTEGER,carry INTEGER,
-        charge INTEGER CHECK(charge BETWEEN 0 AND 100000),active INTEGER);
+        charge INTEGER CHECK(charge>=0),active INTEGER);
     CREATE UNIQUE INDEX IF NOT EXISTS vault_live ON vault_loan(c,u) WHERE active=1;
     CREATE INDEX IF NOT EXISTS vault_bill ON vault_loan(c,u,bill);
     """)
@@ -450,6 +463,7 @@ def accrue(db,c,u,t):
     if paid:log(db,c,u,t,'yield',paid,paid,'Проценты по вкладу')
 
 def base(db,c,u,w):
+    if economy.started(db,c):return 0
     # The scheduled charge also applies to the first read after a restart,
     # even if the maintenance job hasn't run yet.
     charges=db.execute("""SELECT bill,charge FROM vault_loan WHERE c=? AND u=? AND bill<=?
@@ -466,6 +480,9 @@ def collect(db,t):
     fines=[]  # late fines are charged after every debt due has been paid
     db.execute("UPDATE peer12 SET status='expired' WHERE status='offer' AND expires<=?",(t,))
     for i,c,l,r,z,bill in db.execute("SELECT id,c,lender,borrower,owed,bill FROM peer12 WHERE status='live' AND bill<=?",(t,)).fetchall():
+        if economy.started(db,c):
+            economy.collect_debt(db,c,r,t,'peer',i,z,lender=l)
+            continue
         # Due date: the borrower's wallet pays first, the rest is held back from next week's football freebet.
         paid=min(z,first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,r))
         if db.execute("UPDATE peer12 SET status='settled',charge=? WHERE id=? AND status='live'",(z-paid,i)).rowcount:
@@ -475,6 +492,9 @@ def collect(db,t):
             fines.append((c,r,bill,z,'Пени за просрочку займа №'+str(i)))
 
     for i,c,u,bill,n,p in db.execute('SELECT id,c,u,bill,charge,principal FROM vault_loan WHERE active=1 AND bill<=?',(t,)).fetchall():
+        if economy.started(db,c):
+            economy.collect_debt(db,c,u,t,'bank',i,n,p)
+            continue
         paid=min(n,first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,u))
         if db.execute('UPDATE vault_loan SET active=0,charge=? WHERE id=? AND active=1',(n-paid,i)).rowcount:
             if paid:log(db,c,u,bill,'repay',paid,-paid,'Кредит и проценты · списано из кошелька',w=bill)
@@ -501,21 +521,26 @@ def loan(db,c,u,t):
     row=db.execute('SELECT id,stamp,due,bill,bp,principal,carry,charge FROM vault_loan WHERE c=? AND u=? AND active=1',(c,u)).fetchone()
     if not row:return None
     i,stamp,due,bill,bp,p,r,z=row
+    denominator=10000*WEEK if economy.started(db,c) else DEN
     units=r+p*bp*max(0,min(t,due)-stamp)
-    return dict(id=i,due=due,bill=bill,bp=bp,principal=p,units=units,owed=p+(units+DEN//2)//DEN,charge=z)
+    return dict(id=i,due=due,bill=bill,bp=bp,principal=p,units=units,owed=p+(units+denominator//2)//denominator,charge=z)
 
 def vault(db,c,u,t):
     date,bp=rate(db,t)
     fresh=bool(date and t-midnight(date)<15*DAY)
     existing=loan(db,c,u,t)
     cap=SEED*DEN//(DEN+((bp or 0)+150)*WEEK) if fresh and not existing else 0
-    return dict(weekBill=week(t+WEEK-1)+WEEK,asof=date,bp=bp,fresh=fresh,cap=cap,loan=existing,now=t,base=base(db,c,u,week(t)),
+    start=economy.started(db,c)
+    unlock=start+2*WEEK if start else 0
+    if start:cap=economy.credit_base(db,c,u)//2 if t>=unlock and not existing else 0
+    return dict(unlock=unlock,weeklyBP=500 if start else None,weekBill=week(t+WEEK-1)+WEEK,asof=date,bp=bp,fresh=fresh,cap=cap,loan=existing,now=t,base=base(db,c,u,week(t)),
         savings=first(db,'SELECT amount FROM vault_save WHERE c=? AND u=?',c,u),
         income=first(db,"SELECT coalesce(sum(n),0) FROM b11_tx WHERE c=? AND u=? AND kind='yield'",c,u))
 
 def change(db,c,u,t,op,x,a):
     v=vault(db,c,u,t)
-    if op in ('save','borrow'):
+    denominator=10000*WEEK if v['weeklyBP'] else DEN
+    if op=='save' or (op=='borrow' and not v['weeklyBP']):
         need(v['fresh'],'Ожидаем обновления ставки ЦБ')
         need(a.get('bp')==v['bp'],'Ставка изменилась. Обнови условия')
     if op in ('save','redeem'):
@@ -526,11 +551,11 @@ def change(db,c,u,t,op,x,a):
         return delta,('Пополнение вклада' if delta<0 else 'Со вклада в кошелёк')
     if op=='borrow':
         need(not v['loan'] and x<=v['cap'],'Уже есть кредит или сумма выше лимита')
-        bp=v['bp']+150
+        bp=v['weeklyBP'] or v['bp']+150
         due=t+WEEK
-        bill=week(due-1)+WEEK
-        need(a.get('weekBill')==bill,'Обнови график кредита')
-        charge=x+(x*bp*WEEK+DEN//2)//DEN
+        bill=due if v['weeklyBP'] else week(due-1)+WEEK
+        need(a.get('weekBill')==v['weekBill'],'Обнови график кредита')
+        charge=x+(x*bp*WEEK+denominator//2)//denominator
         db.execute('INSERT INTO vault_loan VALUES(NULL,?,?,?,?,?,?,?,?,?,?,1)',(c,u,t,t,due,bill,bp,x,0,charge))
         return x,'Кредит на 7 дней · до '+day(due)
     q=v['loan']
@@ -544,11 +569,11 @@ def change(db,c,u,t,op,x,a):
         interest=x-p
         p=accrued=0
     else:
-        paid=interest=min(accrued//DEN,x)
-        accrued-=paid*DEN
+        paid=interest=min(accrued//denominator,x)
+        accrued-=paid*denominator
         p-=x-paid
     to_fund(db,c,u,t,'interest',interest,'Проценты по кредиту')
-    charge=p+(accrued+p*q['bp']*max(0,q['due']-t)+DEN//2)//DEN
+    charge=p+(accrued+p*q['bp']*max(0,q['due']-t)+denominator//2)//denominator
     db.execute('UPDATE vault_loan SET principal=?,carry=?,stamp=?,charge=?,active=? WHERE id=?',
                (p,accrued,t,charge,int(charge>0),q['id']))
     return -x,'Кредит погашен' if not charge else 'Частичное погашение кредита'
@@ -643,6 +668,7 @@ def provenance(db,c,u,kind,d):
     if kind in ('save','lend'):need(not contract(db,c,u)[1] and not business(db,c,u)[1],'Пока есть кредит или заём, вклад и выдача займов недоступны')
 
 def weekly(db,c,u,w):
+    if economy.started(db,c):return 0
     n=first(db,"""SELECT coalesce(sum(coalesce(b.pay,0)-b.stake+coalesce(f.own-f.returned,0)),0)
         FROM sp_slip b LEFT JOIN fund12 f ON f.id=b.id WHERE b.c=? AND b.u=? AND b.w=? AND coalesce(f.legacy,0)=0""",c,u,w)
     return base(db,c,u,w)+n-total(db,c,u,w,'earn')
@@ -655,6 +681,7 @@ def sweep(db,c,u,t):
     coupon placed on Sunday and settled on Monday pays its profit at once
     instead of waiting for the rest of its week. Open coupons keep their
     freebet part held back, exactly as within the current week."""
+    if economy.started(db,c):return
     now=week(t)
     weeks=[now]+[w for (w,) in db.execute("""SELECT DISTINCT b.w FROM sp_slip b WHERE b.c=? AND b.u=? AND b.w<?
         AND b.w>=(SELECT coalesce(min(w),0) FROM b11_epoch)
@@ -664,7 +691,11 @@ def sweep(db,c,u,t):
         if surplus>0:log(db,c,u,t,'earn',surplus,surplus,'Прибыль со ставок'+('' if w==now else ' · неделя '+day(w)),w=w)
 
 def fund(db,c,u,w,t,sid):
-    own=max(0,-weekly(db,c,u,w))
+    if economy.started(db,c):
+        own=first(db,'SELECT stake FROM sp_slip WHERE id=? AND c=? AND u=?',sid,c,u)
+        need(own>0,'Купон не найден')
+    else:
+        own=max(0,-weekly(db,c,u,w))
     if not own:return
     g,k=rights(db,c,u)
     log(db,c,u,t,'stake',own,-own,'Ставка из кошелька №'+str(sid))
@@ -674,7 +705,7 @@ def fund(db,c,u,w,t,sid):
 def refund(db,sid,pay,t):
     who=db.execute('SELECT c,u FROM sp_slip WHERE id=?',(sid,)).fetchone()
     settle_wallet(db,sid,pay,t)
-    if who:sweep(db,*who,t)   # the profit reaches the wallet with the settlement, not on the next visit
+    if who and not economy.started(db,who[0]):sweep(db,*who,t)   # the profit reaches the wallet with the settlement, not on the next visit
 
 def settle_wallet(db,sid,pay,t):
     row=db.execute("""SELECT c,u,stake,own,gain,credit,contract,legacy FROM fund12 JOIN sp_slip USING(id)

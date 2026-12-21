@@ -1,5 +1,5 @@
 from datetime import date, timedelta
-import club,sport,bank,admin,markets,panel,stocks,business
+import club,sport,bank,admin,markets,panel,stocks,business,economy
 import hashlib
 import gzip
 from functools import lru_cache
@@ -171,8 +171,23 @@ def backup():
 def backups():
     while True:
         time.sleep(1800)
-        try:backup()
+        try:
+            backup()
+            economy.review(connect,club_folder(),int(time.time()))
         except Exception as e:print("Backup failed",type(e).__name__,flush=True)
+
+
+def club_folder():
+    return Path(DB).resolve().parent/'p28-backups'/'economy37'
+
+
+def economy_boot():
+    if os.getenv('CLUB37_CUTOVER')=='2026-12-21-all-post':
+        economy.launch(connect,club_folder(),None,True)
+    with closing(connect()) as db:
+        active=db.execute('SELECT count(*) FROM economy37').fetchone()[0]
+        print('Club37 | ready | groups',active,flush=True)
+
 
 def badge(chat,a):
     from PIL import Image,ImageDraw,ImageFont,ImageOps
@@ -804,6 +819,8 @@ def api(a):
         row = db.execute("SELECT chat,state FROM rooms WHERE key=?", (key,)).fetchone()
         require(row, "Стол не найден. Отправьте /uno в группе")
         chat, raw = row
+        if a["op"]=="view" and economy.started(db,chat):
+            economy.enter(db,chat,p,name,int(time.time()))
         s = json.loads(raw)
         if a["op"]=="films":return movies(db,chat,p,a.get("target"))
         if a["op"]=="stats":return analytics(db,chat,a.get("days",0))
@@ -1137,6 +1154,7 @@ def posts6(username):
                     rid,chat,key,k,text=row
                     db.execute('UPDATE club_messages SET retry=? WHERE id=?',(time.time()+60,rid));db.commit()
                     report10(db,username,chat,key,k,text)
+                    if text.startswith('P28 Club · старт '):print('Club37 | start post sent',flush=True)
                     db.execute('DELETE FROM club_messages WHERE id=?',(rid,));db.commit()
                 post_art(db)
         except Exception as exc:print('Club post:',type(exc).__name__,flush=True)
@@ -1643,6 +1661,7 @@ if __name__=="__main__":
         except Exception as e:print("Backup failed",type(e).__name__,flush=True)
     release_backup()
     setup()
+    economy_boot()
     print("CitySport | SQLite",DB,"| Volume",os.getenv("RAILWAY_VOLUME_MOUNT_PATH","not detected"),flush=True)
     threading.Thread(target=bank.rate_worker,args=(connect,),daemon=True).start()
     threading.Thread(target=backups,daemon=True).start()

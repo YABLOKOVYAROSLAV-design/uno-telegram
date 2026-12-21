@@ -201,6 +201,32 @@ class Responsive(unittest.TestCase):
             self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 321)
             self.assertFalse(errors)
 
+    def test_new_wallet_and_net_ticket(self):
+        with patch.dict(FIXTURES['club'],economy=dict(season=1,run=7),safe=220000):
+            page,errors=self.open("club",320,"reduce")
+            self.assertIn("8 000",page.locator('.hero37').inner_text())
+            self.assertEqual(page.locator('.short37 button').count(),4)
+            self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"),321)
+            self.assertFalse(errors)
+            page.close()
+        now=1797865200
+        match=dict(id=7,t=now+1800,s='NotStarted',h='A',a='B',l=39,seen=now,
+                   o={8250:1.75,8253:4,8256:3},score=[None,None],sec=0)
+        with patch.dict(FIXTURES['sport'],walletOnly=True,weekly=0,base=0,balance=202000,t=now,
+                        held=0,profit=0,line=[match],leagues={39:'АПЛ'},lineSeen=now,
+                        markets={8250:['1X2','П1'],8253:['1X2','П2'],8256:['1X2','Х']}):
+            page,errors=self.open('sport',320,'reduce')
+            page.set_default_timeout(4000)
+            page.locator('[data-a="pick:7:8250"]').click()
+            page.locator('#ticket button').click()
+            page.locator('#amount').fill('1000')
+            receipt=' '.join(page.locator('.receipt37').inner_text().split())
+            for value in ('201 000','15 ₽','1 735'):
+                self.assertIn(value,receipt)
+            self.assertNotIn('Фрибет',page.locator('body').inner_text())
+            self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"),321)
+            self.assertFalse(errors)
+
     def test_p33_coupon_and_provider_information(self):
         fixture = dict(source="SStats",t=1797800000,lineSeen=1797799900,retryAt=1797800100)
         with patch.dict(FIXTURES["sport"], fixture):

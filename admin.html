@@ -72,7 +72,7 @@ function players(){
  (p.length?p.map(x=>`<button class="card" data-a="player:${esc(x.id)}" style="border:1px solid var(--edge);background:linear-gradient(150deg,#1d1b16,#13120f);border-radius:18px;margin:9px 0">
   <div class="between"><b>${esc(x.n)}</b><span class="row"><span class="pill gold">${esc(x.level)}</span>${x.late?'<span class="pill bad">Просрочка</span>':''}</span></div>
   <div class="between" style="margin-top:6px"><span class="big">${rub(x.safe)}</span><small>${x.seen?'был '+when(x.seen):'ещё не играл'}</small></div>
-  <div class="meta"><small>В игре ${rub(x.ingame)}</small><small>Вклад ${rub(x.vault)}</small><small class="${x.debt?'minus':''}">Долг ${rub(x.debt)}</small><small>Фрибет ${rub(x.freebet)}</small></div></button>`).join(''):'<p class="blank">В группе ещё никто не открывал клуб</p>')
+  <div class="meta"><small>В игре ${rub(x.ingame)}</small><small>Вклад ${rub(x.vault)}</small><small class="${x.debt?'minus':''}">Долг ${rub(x.debt)}</small>${x.modern?'':'<small>Фрибет '+rub(x.freebet)+'</small>'}</div></button>`).join(''):'<p class="blank">В группе ещё никто не открывал клуб</p>')
 }
 function coupons(){
  const list=d.coupons||[],wait=list.reduce((n,s)=>n+s.legs.filter(l=>l.ready).length,0)
@@ -83,7 +83,7 @@ function coupons(){
 }
 function legSheet(sid,i){
  const s=d.coupons.find(x=>x.id===sid),l=s&&s.legs[i];if(!l)return
- const same=d.coupons.filter(x=>x.legs.some(y=>y.r==null&&y.title===l.title&&y.label===l.label)).map(x=>'№'+x.id+' '+x.n)
+ const same=d.coupons.filter(x=>x.legs.some(y=>y.r==null&&y.event===l.event&&y.mid===l.mid&&y.t===l.t&&y.title===l.title&&y.league===l.league&&y.label===l.label&&y.gid===l.gid)).map(x=>'№'+x.id+' '+x.n)
  who=null
  sheet.innerHTML=`<div class="between"><h2>Итог события</h2><button data-a="x">✕</button></div><b>${esc(l.title)}</b><br><small>${esc(l.league)} · ${esc(l.label)} · ${when(l.t)}</small>
  <p><small>Применится в купонах: ${esc(same.join(', '))}. Решение уйдёт в чат и в журнал админов, отменить его нельзя.</small></p>
@@ -108,9 +108,16 @@ function chart(points){
  return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${line}L${W} ${H}L0 ${H}Z" fill="#f2c46d22"/><path d="${line}" fill="none" stroke="#f2c46d" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
  <div class="between"><small>${esc(points[0].d.slice(5).split('-').reverse().join('.'))}</small><small>мин ${rub(lo)} · макс ${rub(hi)}</small><small>сегодня</small></div>`
 }
+function report37(rows){
+ if(!rows?.length)return ''
+ const x=rows[0],prev=rows.find(p=>p.day===x.day-7),growth=prev?.total?(x.total/prev.total-1)*100:null
+ return `<article><div class="between"><b>Новая экономика · день ${x.day}</b><b class="${growth>20?'minus':'gold'}">${growth===null?'Нужна неделя':(growth>0?'+':'')+growth.toFixed(1)+'%'}</b></div>
+ <div class="line"><span>Чистый капитал группы</span><b>${rub(x.total)}</b></div>
+ <small>${x.firms} предприятий · владельцев ${x.buyers} из ${x.players}. ${growth>20?'Рост выше 20% за неделю. Проверьте сумму выплаты.':'Значения на момент дневного замера.'}</small></article>`
+}
 function economy(){
  const e=d.economy,top=Math.max(1,...e.flow.map(f=>Math.max(f.plus,-f.minus)))
- return `<section class="hero"><span class="tag">Всего ₽ в клубе</span><h1>${rub(e.total)}</h1><small>кошельки + в игре + вклады · кошельки за 30 дней:</small>${chart(e.chart)}</section>
+ return `<section class="hero"><span class="tag">Всего ₽ в клубе</span><h1>${rub(e.total)}</h1><small>кошельки + в игре + вклады · кошельки за 30 дней:</small>${chart(e.chart)}</section>${report37(e.snapshots)}
  <div class="grid"><div><small>Кошельки</small><b>${rub(e.wallets)}</b></div><div><small>В игре</small><b>${rub(e.ingame)}</b></div><div><small>Вклады</small><b>${rub(e.vault)}</b></div><div><small>Фонд клуба</small><b class="gold">${rub(e.fund)}</b><small>за неделю: комиссия ${rub(e.fund_week?.rake||0)} · налог ${rub(e.fund_week?.tax||0)} · биржа ${rub(e.fund_week?.invest||0)} · бизнес ${rub(e.fund_week?.biz||0)} · банк ${rub((e.fund_week?.interest||0)+(e.fund_week?.loanfee||0)+(e.fund_week?.penalty||0))} · футбол ${rub(e.fund_week?.sportfee||0)} · списания ${rub(e.fund_week?.admin||0)}</small></div><div><small>Кредиты клуба</small><b>${rub(e.loans)}</b></div><div><small>Займы между игроками</small><b>${rub(e.peers)}</b></div><div><small>Казино за неделю</small><b class="${cls(e.casino)}">${signed(e.casino)}</b><small>${e.rounds} раундов · ${e.casino>=0?'клуб в плюсе':'игроки в плюсе'}</small></div></div>
  <h2>Откуда пришло и куда ушло · эта неделя</h2><small>Итог недели: в кошельки ${e.made>=0?'пришло':'ушло'} <b class="${cls(e.made)}">${signed(e.made)}</b></small>
  <article>${e.flow.length?e.flow.map(f=>`<div class="line flow" style="display:block"><div class="between"><span>${esc(f.title)}</span><b class="${cls(f.net)}">${signed(f.net)}</b></div><small>пришло ${rub(f.plus)} · ушло ${rub(-f.minus)}</small><i style="width:${Math.round(Math.abs(f.net)/top*100)}%" class="${f.net<0?'neg':''}"></i></div>`).join(''):'<p class="blank">На этой неделе движений не было</p>'}</article>
@@ -128,7 +135,7 @@ function playerSheet(p){
  who=p
  const x=d.players.find(q=>q.id===p.id)||{}
  sheet.innerHTML=`<div class="between"><h2>${esc(p.n)}</h2><button data-a="x">✕</button></div><small>id ${esc(p.id)} · ${esc(x.level||'')}</small>
- <div class="grid" style="margin-top:10px"><div><small>Кошелёк</small><b>${rub(p.safe)}</b></div><div><small>В игре</small><b>${rub(x.ingame)}</b></div><div><small>Вклад</small><b>${rub(x.vault)}</b></div><div><small>Долг</small><b class="${x.debt?'minus':''}">${rub(x.debt)}</b></div><div><small>Фрибет недели</small><b>${rub(x.freebet)}</b></div><div><small>Капитал</small><b>${rub(x.capital)}</b></div></div>
+ <div class="grid" style="margin-top:10px"><div><small>Кошелёк</small><b>${rub(p.safe)}</b></div><div><small>В игре</small><b>${rub(x.ingame)}</b></div><div><small>Вклад</small><b>${rub(x.vault)}</b></div><div><small>Долг</small><b class="${x.debt?'minus':''}">${rub(x.debt)}</b></div>${x.modern?'':'<div><small>Фрибет недели</small><b>'+rub(x.freebet)+'</b></div>'}<div><small>Капитал</small><b>${rub(x.capital)}</b></div></div>
  <h3>Начислить или списать</h3><input id="amt" inputmode="numeric" placeholder="Сумма, ₽"><input id="why" maxlength="60" placeholder="Причина, её увидит игрок в истории">
  <div class="two"><button class="primary" data-a="money:1">＋ Начислить</button><button class="danger" data-a="money:-1">− Списать</button></div>
  ${p.loans.length?'<h3>Кредиты и займы</h3><article>'+p.loans.map(l=>`<div class="line"><span>${l.kind==='bank'?'Кредит клуба':l.kind==='took'?'Взял у '+esc(l.who):'Дал '+esc(l.who)}<br><small>срок ${when(l.due)}</small></span><b>${rub(l.amount)}</b></div>`).join('')+'</article>':''}

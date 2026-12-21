@@ -65,7 +65,7 @@ function risk36(legs,size,amount){
   const pays=[]
   for(let m=0;m<2**legs.length;m++){
    if(m.toString(2).split('1').length-1!==misses)continue
-   pays.push(calculate22(legs.map((l,i)=>({...l,r:m&(1<<i)?-1:1})),size,amount).pay-amount)
+   pays.push(net37(calculate22(legs.map((l,i)=>({...l,r:m&(1<<i)?-1:1})),size,amount).pay,amount))
   }
   const lo=Math.min(...pays),hi=Math.max(...pays)
   rows.push(`<div class="between"><small>Мимо · ${misses}</small><b class="${hi<0?'loss':lo>=0?'win':''}">${profit(lo)}${lo===hi?'':' … '+profit(hi)}</b></div>`)
@@ -85,8 +85,8 @@ function watch36(list){
 }
 function exit36(x){
  if(!x.offer||mode!=='mine')return ''
- return `<div class="exit36">${btn('cash10:'+x.id+':'+x.offer,'Закрыть за '+money(x.offer),'primary')}
- ${x.quotes?`<details><summary>Закрыть часть купона</summary><small>Один раз. Остаток остаётся в игре, закрытая часть получит отдельный номер. В цене учтена скидка 8%.</small>${Object.entries(x.quotes).filter(([,v])=>v).map(([pct,v])=>btn('piece:'+x.id+':'+pct,pct+'% · получить '+money(v))).join('')}</details>`:''}</div>`
+ return `<div class="exit36">${btn('cash10:'+x.id+':'+x.offer,'Закрыть за '+money(paid37(x.offer,x.stake)),'primary')}
+ ${x.quotes?`<details><summary>Закрыть часть купона</summary><small>Один раз. Остаток остаётся в игре, закрытая часть получит отдельный номер. В цене учтена скидка 8%.</small>${Object.entries(x.quotes).filter(([,v])=>v).map(([pct,v])=>btn('piece:'+x.id+':'+pct,pct+'% · получить '+money(paid37(v,Math.floor(x.stake*pct/100))))).join('')}</details>`:''}</div>`
 }
 async function metrics36(period){
  if(arenaBusy36)return

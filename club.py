@@ -1093,6 +1093,8 @@ def transact(connect,auth,a):
         row=db.execute('SELECT chat,state FROM rooms WHERE key=?' if k=='home' else 'SELECT chat FROM rooms WHERE key=?',(key,)).fetchone()
         require(row,'Откройте /club в группе')
         chat=row[0]
+        if k!='home' and op=='view' and bank.economy.started(db,chat):
+            bank.economy.enter(db,chat,p,name,int(time.time()))
         if k=='home' and op in ('archive','book','invite','evening'):
             a['key']=key
             return book(db,chat,p,a)
@@ -1116,7 +1118,7 @@ def transact(connect,auth,a):
             bank.daily(db,chat,p,int(time.time()))
             tables=dict((x,json.loads(y)) for x,y in db.execute('SELECT game,body FROM club_tables WHERE chat=?',(chat,)))
             u=json.loads(row[1]);tables['uno']=dict(ps=u['players'],phase=u['phase'],photos=u.get('avatars',{}),names=u['names'])
-            return dict(tables={x:dict(n=len(y['ps']),phase=y['phase'],mine=p in y['ps'],guests=[[y['names'].get(q,''),y.get('photos',{}).get(q,'')] for q in y['ps'][:5]]) for x,y in tables.items()},
+            return dict(economy=bank.economy.summary(db,chat,p,int(time.time())),tables={x:dict(n=len(y['ps']),phase=y['phase'],mine=p in y['ps'],guests=[[y['names'].get(q,''),y.get('photos',{}).get(q,'')] for q in y['ps'][:5]]) for x,y in tables.items()},
                         wallets={x:wallet(db,chat,x,p)[0] for x in MONEY},safe=bank.first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',chat,p),equip=bank.persona(db,chat,p),me=p,name=name,photo=photo,admin=is_admin(p))
         row=db.execute('SELECT body FROM club_tables WHERE chat=? AND game=?',(chat,k)).fetchone()
         s=json.loads(row[0]) if row else table(k)

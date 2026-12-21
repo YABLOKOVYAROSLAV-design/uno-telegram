@@ -1,6 +1,6 @@
-"""P28 Sport. Separate ranked and open play balances."""
+"""P28 Sport. Club wallets and historic football results."""
 import bank, arena
-from sports_provider import RequestBudget, linked_game, score_pair
+from sports_provider import RequestBudget, linked_game, score_pair, timestamp
 import os,time,json,asyncio,re,math,itertools
 from datetime import datetime,timedelta,timezone
 from collections import deque
@@ -43,7 +43,9 @@ def week(t):
     d=datetime.fromtimestamp(t,MSK)
     return int((d-timedelta(days=d.weekday())).replace(hour=0,minute=0,second=0,microsecond=0).timestamp())
 def stamp(s):
-    return int(datetime.fromisoformat(s.replace('Z','+00:00')).timestamp())
+    ts=timestamp(s)
+    if ts is None:raise ValueError('Missing match time')
+    return ts
 def schema(db):
     db.executescript("""
     CREATE TABLE IF NOT EXISTS sp_closed10(id INTEGER PRIMARY KEY,amount INTEGER);
@@ -197,7 +199,7 @@ def parse(item,now):
         suspended=bool(m.get('isSuspended') or m.get('isBlocked') or m.get('isVar')),updated=stamp(m['lastUpdate']) if m.get('lastUpdate') else 0,seen=int(now),o=odds)
 def playable(x,t):
     if x.get('suspended') or not week(t)<=x['t']<week(t)+604800:return False
-    if x['s']=='Live':return t-x['seen']<20 and -5<=t-x['updated']<35 and score_pair(x['score']) and x['sec']<5400
+    if x['s']=='Live':return x['t']<=t and 0<=t-x['seen']<20 and -5<=t-x['updated']<35 and score_pair(x['score']) and x['sec']<5400
     return x['s']=='NotStarted' and t+5<x['t'] and t-x['seen']<900
 class Feed:
     def __init__(self):
@@ -415,9 +417,15 @@ def board(db,c,w):
     sql='''SELECT p.u,p.n,count(b.id),coalesce(sum(b.pay>b.stake),0),coalesce(sum(case when b.pay is not null then b.pay-b.stake else 0 end),0),coalesce(sum(case when b.pay is null then b.stake else 0 end),0)
     FROM sp_people p LEFT JOIN sp_slip b ON b.c=p.c AND b.u=p.u AND ((?=0 AND b.w>0) OR b.w=?) WHERE p.c=? GROUP BY p.u ORDER BY 5 DESC,4 DESC,p.n'''
     rows=[]
+    wallet=bank.economy.started(db,c)
+    fees=dict(db.execute("SELECT u,sum(max(0,pay-stake)*?/100) FROM sp_slip WHERE c=? AND (w=? OR ?=0) AND pay IS NOT NULL GROUP BY u",
+                         (bank.SPORT_FEE,c,w,w))) if wallet else {}
     for u,n,count,wins,profit,held in db.execute(sql,(w,w,c)):
+        profit-=fees.get(u,0)
         rank='Легенда' if profit>=100000 else 'Стратег' if profit>=25000 else 'Аналитик' if profit>0 else 'Дебютант' if not count else 'В игре' if profit==0 else 'На камбэке'
         rows.append(dict(u=u,n=n,count=count,wins=wins,profit=profit,held=held,rank=rank))
+    if wallet:
+        rows.sort(key=lambda r:(-r['profit'],-r['wins'],r['n']))
     return rows
 def table(db,c,w):
     return '\n'.join(f"{i}. {r['n']} · {money(r['profit'])} · {r['rank']}" for i,r in enumerate(board(db,c,w),1))[:3400]
@@ -439,6 +447,16 @@ def racing_ft(leg, event, now):
             and now>=1797707700 and event and event['t']==leg['t']
             and event['s']=='Finished' and event['score']==[1,2])
 
+def same_fixture(leg,event):
+    if not event or event.get('id',leg['id'])!=leg['id'] or event.get('t')!=leg.get('t'):
+        return False
+    if leg.get('gid') and event.get('gid') and leg['gid']!=event['gid']:
+        return False
+    if leg.get('league') and event.get('l') in L and L[event['l']]!=leg['league']:
+        return False
+    return not (event.get('h') and event.get('a') and leg.get('title') and leg['title']!=event['h']+' — '+event['a'])
+
+
 def settle(db,t):
     pending={}
     for id,c,u,w,k,s,raw in db.execute('SELECT id,c,u,w,k,stake,legs FROM sp_slip WHERE pay IS NULL').fetchall():
@@ -446,6 +464,13 @@ def settle(db,t):
         for leg in legs:
             if 'r' in leg:continue
             i=leg['id'];x=feed.events.get(i)
+            if t<leg['t']:
+                pending[i]=leg['t']
+                continue
+            if x and not same_fixture(leg,x):
+                if t>=leg['t']+172800:leg.update(r=0,resolution='rescheduled')
+                else:pending[i]=leg['t']
+                continue
             if i not in feed.regular and racing_ft(leg,x,t):
                 leg.update(result=[1,2],basis=[1,2],r=grade(leg['mid'],1,2),resolution='verified')
                 continue
@@ -481,10 +506,11 @@ def store(db,id,c,u,w,k,s,legs,raw,t):
     changed=db.execute('UPDATE sp_slip SET legs=?,pay=?,done=? WHERE id=? AND pay IS NULL',(new,pay,t,id)).rowcount
     if changed:bank.refund(db,id,pay,t)
     if changed and pay>s:
+        net=pay-((pay-s)*bank.SPORT_FEE//100 if bank.economy.started(db,c) else 0)
         name=(db.execute('SELECT n FROM sp_people WHERE c=? AND u=?',(c,u)).fetchone() or ['Игрок'])[0]
-        if any(l.get('dm10') for l in legs):db.execute('INSERT INTO sp_dm10(u,body) VALUES(?,?)',(u,'Купон №'+str(id)+' выиграл · '+money(pay)))
+        if any(l.get('dm10') for l in legs):db.execute('INSERT INTO sp_dm10(u,body) VALUES(?,?)',(u,'Купон №'+str(id)+' выиграл · '+money(net)))
         game_type='Свободный · ' if w<0 else ''
-        notify(db,c,f'⚽ {game_type}{name} · купон №{id}\nВыплата {money(pay)} · прибыль +{money(pay-s)}',True)
+        notify(db,c,f'⚽ {game_type}{name} · купон №{id}\nВыплата {money(net)} · прибыль +{money(net-s)}',True)
     return pay if changed else None
 
 def member(db,c,u,n):
@@ -502,6 +528,7 @@ def slips(db,c,u,w,mode):
         part=db.execute('SELECT parent,child,percent FROM sp_part WHERE parent=? OR child=?',(i,i)).fetchone()
         if part:
             out.update(parent=part[0],child=part[1],percent=part[2])
+        if p is not None and bank.economy.started(db,c):out['netPay']=p-max(0,p-s)*bank.SPORT_FEE//100
         out['own']=bank.first(db,'SELECT own FROM fund12 WHERE id=?',i)
         if p is None:
             out['possible']=payout(s,k,[dict(l,r=l.get('r',1)) for l in legs])
@@ -531,7 +558,8 @@ def command(db,c,u,n,cmd):
         line=[x for x in feed.line() if (x['s']=='Live')==(cmd=='live')]
         return header+('\n'.join((datetime.fromtimestamp(x['t'],MSK).strftime('%d.%m %H:%M') if cmd=='matches' else ':'.join(map(str,x['score'])))+f" · {x['h']} — {x['a']}" for x in line[:12]) or 'Сейчас в списке нет матчей. '+feed.status())
     r=next(x for x in board(db,c,w) if x['u']==u)
-    return header+f"{r['n']} · {r['rank']}\nБаланс · {money(balance(db,c,u,w))} · в игре {money(r['held'])}\nКупонов {r['count']} · прибыль {money(r['profit'])}\nФрибет недели · {money(bank.base(db,c,u,w))}. Кошелёк /bank\n/live · /matches · /bets · /sporttop · /sportall"
+    funds='Только кошелёк /bank' if bank.economy.started(db,c) else f'Фрибет недели · {money(bank.base(db,c,u,w))}. Кошелёк /bank'
+    return header+f"{r['n']} · {r['rank']}\nБаланс · {money(balance(db,c,u,w))} · в игре {money(r['held'])}\nКупонов {r['count']} · прибыль {money(r['profit'])}\n{funds}\n/live · /matches · /bets · /sporttop · /sportall"
 class Reject(Exception):
     def __init__(self,msg,**extra):
         super().__init__(msg);self.extra=extra
@@ -557,6 +585,7 @@ async def place(connect,c,u,b):
     ids=[p['id'] for p in picks]
     check(all(type(i)==int and i in feed.events for i in ids) and len(ids)==len(set(ids)))
     check(all(playable(feed.events[i],now) for i in ids),'Приём приостановлен. Обнови линию')
+    accepted={i:dict(feed.events[i]) for i in ids}
     if any(feed.events[i]['s']=='Live' for i in ids):await asyncio.sleep(3)
     fresh=list(await asyncio.gather(*(feed.one(i,True) for i in ids)))
     miss=[j for j,x in enumerate(fresh) if not x]
@@ -568,7 +597,7 @@ async def place(connect,c,u,b):
     check(scope11(b,t)==w and week(t)==week(now),'Началась новая неделя')
     legs=[];changes=[]
     for p,x in zip(picks,fresh):
-        known=feed.events[p['id']];title=known['h']+' — '+known['a']
+        known=accepted[p['id']];title=known['h']+' — '+known['a']
         check(x,'SStats не ответил по матчу «'+title+'». Попробуй ещё раз через минуту')
         mid=p['mid']
         check(type(mid)==int and mid in MARKETS and type(p.get('price')) in (int,float))
@@ -578,7 +607,8 @@ async def place(connect,c,u,b):
         if price is None or price<p['price']:
             changes.append(dict(id=p['id'],mid=mid,price=price))
             continue
-        legs.append(dict(league=L[x['l']],id=x['id'],t=x['t'],title=x['h']+' — '+x['a'],mid=mid,label=MARKETS[mid][3],price=price,live=x['s']=='Live',dm10=b.get('dm10') is True))
+        check(x['id']==p['id'] and (x['h'],x['a'],x['l'])==(known['h'],known['a'],known['l']),'Изменились команды матча')
+        legs.append(dict(league=L[x['l']],gid=x.get('gid'),id=x['id'],t=x['t'],title=x['h']+' — '+x['a'],mid=mid,label=MARKETS[mid][3],price=price,live=x['s']=='Live',dm10=b.get('dm10') is True))
     if changes:raise Reject('Коэффициенты изменились. Проверь купон и подтверди ещё раз',changes=changes)
     check(payout(s,k,[dict(l,r=1) for l in legs])<=10**12,'Слишком большой коэффициент')
     with closing(connect()) as db,db:
@@ -603,6 +633,9 @@ def install(app,connect,auth):
             key,u,n,_=auth(b['auth'])
             with closing(connect()) as db,db:
                 c=db.execute('SELECT chat FROM rooms WHERE key=?',(key,)).fetchone()[0]
+                if b.get('view')!='ticker' and bank.economy.started(db,c):
+                    bank.ensure(db,c,u,n)
+                    bank.daily(db,c,u,int(time.time()))
                 if b.get('view')!='ticker' and db.execute('SELECT n FROM sp_people WHERE c=? AND u=?',(c,u)).fetchone()!=(n,):member(db,c,u,n)
             feed.touch()
             if 'arena' in b or 'period' in b:
@@ -659,12 +692,15 @@ def install(app,connect,auth):
             now=int(time.time());w=scope11(b,now)
             with closing(connect()) as db:
                 db.execute('BEGIN')
-                out=dict(u=u,t=now,source='SStats',lineSeen=feed.last_line,providerSeen=feed.last,retryAt=int(feed.until) if feed.until>now else None,w=week(now),base=bank.base(db,c,u,week(now)),balance=balance(db,c,u,w),receipt=receipt,status=feed.status())
+                out=dict(walletOnly=bool(bank.economy.started(db,c)),u=u,t=now,source='SStats',lineSeen=feed.last_line,providerSeen=feed.last,retryAt=int(feed.until) if feed.until>now else None,w=week(now),base=bank.base(db,c,u,week(now)),balance=balance(db,c,u,w),receipt=receipt,status=feed.status())
                 out['weekly']=out['balance']-bank.first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,u)
                 out['profit'],out['held']=db.execute('SELECT coalesce(sum(coalesce(pay-stake,0)),0),coalesce(sum(case when pay is null then stake else 0 end),0) FROM sp_slip WHERE c=? AND u=? AND w=?',(c,u,w)).fetchone()
+                if out['walletOnly']:
+                    out['profit']-=bank.first(db,'SELECT coalesce(sum(max(0,pay-stake)*2/100),0) FROM sp_slip WHERE c=? AND u=? AND w=? AND pay IS NOT NULL',c,u,w)
                 if b.get('view')=='stats':
                     graph=[0 if w<0 else bank.base(db,c,u,w)]
-                    for delta, in db.execute('SELECT pay-stake FROM sp_slip WHERE c=? AND u=? AND w=? AND pay IS NOT NULL ORDER BY done,id',(c,u,w)):graph.append(graph[-1]+delta)
+                    for delta, in db.execute('SELECT pay-stake FROM sp_slip WHERE c=? AND u=? AND w=? AND pay IS NOT NULL ORDER BY done,id',(c,u,w)):
+                        graph.append(graph[-1]+delta-(max(0,delta)*2//100 if out['walletOnly'] else 0))
                     out.update(analytics=numbers9(db,c,u,w<0),rows=forecast10(db,c,w,board(db,c,w)),awards=awards10(db,c,w),all=board(db,c,w if w<0 else 0),graph=graph[-200:],**{k:slips(db,c,u,w,k) for k in ('mine','friends','archive')})
                 else:
                     line=feed.line()
@@ -772,7 +808,9 @@ def event9(e):
 def numbers9(db,c,u,free=False):
     peak=best=won=run=streak=net=total=0
     leagues={};teams={};weeks={}
+    wallet=bank.economy.started(db,c)
     for w,s,p,raw in db.execute('SELECT w,stake,pay,legs FROM sp_slip WHERE c=? AND u=? AND (w<0)=? AND pay IS NOT NULL ORDER BY done,id',(c,u,int(free))):
+        if wallet:p-=max(0,p-s)*bank.SPORT_FEE//100
         if p>s:peak=max(peak,round(p/s,2))
         total+=1;net+=p-s;won+=p>s;best=max(best,p-s);run=run+1 if p>s else 0;streak=max(run,streak)
         if w>0:weeks[w]=weeks.get(w,0)+p-s
@@ -826,7 +864,7 @@ def read10(l,now):
     i=l['id'];x=feed.events.get(i)
     v=dict(l)
     v['resultDeadline']=l['t']+172800
-    if not x or x['t']!=l['t']:
+    if not same_fixture(l,x):
         v['hint']='Проверяем идентификатор и дату матча' if x else 'Ожидаем данные матча'
         if now<feed.until:v['hint']+=' · пауза источника'
         return v
@@ -868,7 +906,7 @@ def quote10(stake,k,legs,now):
             if l['r']==1:q*=Decimal(str(l['price']))
             continue
         x=feed.events.get(l['id'])
-        if m not in (8250,8253,8256,8259,8262) or not x or not playable(x,now) or not x['o'].get(m) or x['t']!=l['t']:return None
+        if m not in (8250,8253,8256,8259,8262) or not x or not playable(x,now) or not x['o'].get(m) or not same_fixture(l,x):return None
         if x['s']=='Live' and (x.get('suspended') or now-x.get('updated',0)>20 or now<x['seen']):return None
         live|=x['s']=='Live'
         q*=Decimal(str(l['price']))/Decimal(str(x['o'][m]))
@@ -921,18 +959,21 @@ async def cashout10(connect,c,u,b):
         db.execute('INSERT INTO sp_closed10 VALUES(?,?)',(sid,amt))
 
 def forecast10(db,c,w,rows):
+    wallet=bank.economy.started(db,c)
     result={r['u']:r for r in rows}
     for r in rows:r.update(predicted=r['profit'],unpriced=0)
     for u,s,k,raw in db.execute('SELECT u,stake,k,legs FROM sp_slip WHERE c=? AND w=? AND pay IS NULL',(c,w)):
         if u not in result:continue
         val=estimate10(s,k,[read10(l,time.time()) for l in json.loads(raw)])
         if val is None:result[u]['unpriced']+=1
-        else:result[u]['predicted']+=val-s
+        else:result[u]['predicted']+=val-s-(max(0,val-s)*bank.SPORT_FEE//100 if wallet else 0)
     return rows
 
 def awards10(db,c,w):
+    wallet=bank.economy.started(db,c)
     store={}
     for u,n,stake,pay,raw in db.execute('SELECT b.u,p.n,b.stake,b.pay,b.legs FROM sp_slip b JOIN sp_people p ON p.c=b.c AND p.u=b.u WHERE b.c=? AND b.w=? AND pay IS NOT NULL ORDER BY done,id',(c,w)):
+        if wallet:pay-=max(0,pay-stake)*bank.SPORT_FEE//100
         v=store.setdefault(u,dict(n=n,count=0,wins=0,net=0,low=0,peak=0,odds=0,back=0))
         v['count']+=1;v['wins']+=pay>stake;v['net']+=pay-stake;v['low']=min(v['low'],v['net'])
         if v['low']<0:v['back']=max(v['back'],v['net']-v['low'])

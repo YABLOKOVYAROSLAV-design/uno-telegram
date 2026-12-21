@@ -535,6 +535,7 @@ POLY = 'id,q,outcomes,prices,ends,vol,image,status,result,top,seen,closed,histor
 
 def view(db, c, u, n):
     bank.ensure(db, c, u, n)
+    if bank.economy.started(db,c):bank.daily(db,c,u,int(time.time()))
     top = [poly_row(r) for r in db.execute(f'SELECT {POLY} FROM pm_poly WHERE top IS NOT NULL ORDER BY top')]
     pinned = [poly_row(r[:-1], r[-1]) for r in db.execute(
         f"SELECT {','.join('p.' + x for x in POLY.split(','))},g.title FROM pm_pin g JOIN pm_poly p ON p.id=g.id WHERE g.c=? AND p.status IN ('open','closed') ORDER BY g.t DESC", (c,))]

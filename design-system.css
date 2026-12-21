@@ -663,3 +663,42 @@ html[data-p30-page=business] #main .hero+.bizbar35{margin-top:-1px}
 html[data-p30-page=sport] body #main .pitch35 .odds{margin:8px 0}
 html[data-p30-page=sport] #main .pitch35>.between:has([data-a^="fav:"]){order:4}
 html[data-p30-page=sport] #main .pitch35{display:flex;flex-direction:column}
+
+/* Club 37. Wallet and seven-day visit calendar. */
+html[data-p30-page=club] .home17 .hub37{
+ display:block;position:relative;overflow:hidden;border:1px solid #78dac54a;border-radius:24px;
+ background:radial-gradient(ellipse at 86% 30%,#35877588,transparent 58%),linear-gradient(112deg,#15473f,#092c31 69%);
+ box-shadow:inset 0 1px 0 #b5fff61a,0 12px 30px #01061340
+}
+html[data-p30-page=club] .hub37 .hero37{
+ width:100%;isolation:isolate;text-align:left;position:relative;display:grid;justify-items:start;gap:6px;min-height:132px;
+ border:0;background:transparent;box-shadow:none;padding:17px 18px 13px;color:#edfffc;overflow:hidden
+}
+.hub37 .hero37:before{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
+ background:repeating-radial-gradient(ellipse 42% 125% at 91% 51%,transparent 0 6px,#b0fae124 6.5px 7px);mask-image:linear-gradient(90deg,transparent 28%,#000)}
+.hub37 .hero37 .coin37{position:absolute;height:106%;width:41%;top:-2%;right:2%;pointer-events:none;filter:drop-shadow(3px 8px 7px #02141d80);z-index:-1}
+.hub37 .hero37 strong{font-size:clamp(23px,7.7vw,36px);line-height:1.16;font-weight:800;letter-spacing:-.05em;max-width:70%;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;text-shadow:0 2px 6px #062d27}
+.hub37 .hero37 span{color:#cff4e8;font-size:12px;max-width:70%;white-space:normal;line-height:1.4}
+.hub37 .hero37 .kicker37{text-transform:uppercase;letter-spacing:.11em;font-size:10px;font-weight:800;color:#98efcd}
+.hub37 .hero37 b{color:#ffdc95}
+.hub37 .short37{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid #ffffff14;background:#06151d66}
+html[data-p30-page=club] .hub37 .short37 button{display:grid;justify-items:center;gap:5px;border:none;border-radius:0;background:none;color:#edfff9;box-shadow:none;min-height:60px;font-size:clamp(10px,2.9vw,13px);padding:10px 0;font-weight:700}
+.hub37 .short37 svg{color:#a6f2d5}
+html[data-p30-page=club] .hub37 .short37 button:active{background:#ffffff14}
+html[data-p30-page=club] .b11 .rewards37{padding:16px;border:1px solid #7fd8be44;background:linear-gradient(132deg,#153f3d,#12212d);border-radius:20px;display:grid;gap:10px}
+.rewards37 .between{gap:6px;flex-wrap:wrap}
+.rewards37 strong,.rewards37 .between>b:last-child{color:#9df4c8;white-space:nowrap}
+.rewards37 .steps37{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.steps37 i{display:grid;place-items:center;min-height:30px;font:700 12px/1 Manrope,sans-serif;background:#061e2880;border:1px solid #82a2b857;border-radius:10px;color:#b1bfcb}
+.steps37 .lit37{background:#9df4c8;color:#0c3130;border-color:transparent}
+.steps37 i:last-child{color:#ffe19e;border-color:#ffc769}
+.steps37 .lit37:last-child{background:#ffe19e;color:#543918}
+.rewards37 .monday37{border-top:1px solid #96c8c42b;padding-top:10px}
+.rewards37 .monday37 small{display:block}
+html[data-p30-page=club] #dialog .b11 .vault11{background:linear-gradient(128deg,#10292e,#15504b 70%,#1d6b5b);border:1px solid #83c4aa61;box-shadow:inset 0 1px 1px #effff83a}
+html[data-p30-page=club] #dialog .b11 .vault11 strong{color:#f5fff8}
+
+html[data-p30-page=club] #head .purse17{min-height:44px;font-weight:650;padding-inline:14px}
+html[data-p30-page=club] #dialog .b11 .vault11>svg{color:#dcfee8}
+html[data-p30-page=club] #dialog .b11 .rewards37 small{color:#b4d2cc}
+html[data-p30-page=club] .hero37 span:not(.kicker37){text-align:left}

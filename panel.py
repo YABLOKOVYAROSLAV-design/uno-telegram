@@ -49,7 +49,7 @@ def category(kind, label):
         return 'biz'
     if kind == 'casino':
         return 'casino'
-    if kind in ('award', 'merge', 'reserve'):
+    if kind in ('award', 'merge', 'reserve', 'dividend'):
         return 'bonus'
     if kind == 'tax':
         return 'tax'
@@ -76,7 +76,7 @@ def players(db, c, now):
         capital = cap.get(u, safe)
         tier = max(0, sum(capital >= cut for cut, _ in bank.TIERS) - 1)
         out.append(dict(id=u, n=n, safe=safe, ingame=bank.ingame(db, c, u)['total'], vault=vault.get(u, 0),
-                        debt=bank.contract(db, c, u)[1], freebet=bank.weekly(db, c, u, w), capital=capital,
+                        modern=bool(bank.economy.started(db,c)), debt=bank.contract(db, c, u)[1], freebet=bank.weekly(db, c, u, w), capital=capital,
                         level=bank.TIERS[tier][1], seen=seen.get(u), late=u in late))
     return out
 
@@ -158,7 +158,9 @@ def economy(db, c, now):
              for u, p, d in db.execute('SELECT u,principal,due FROM vault_loan WHERE c=? AND active=1 ORDER BY due', (c,))]
     debts += [dict(who=who.get(b, b), kind='Заём у ' + who.get(l, l), amount=min(a, o), due=d, late=d < now)
               for l, b, a, o, d in db.execute("SELECT lender,borrower,amount,owed,due FROM peer12 WHERE c=? AND status='live' ORDER BY due", (c,))]
-    return dict(wallets=wallets, vault=vault, loans=loans, peers=peers, ingame=ingame, total=wallets + vault + ingame,
+    snapshots=[dict(day=d,players=p,total=v,firms=f,buyers=b) for d,p,v,f,b in db.execute(
+        'SELECT d,players,capital,firms,buyers FROM stats37 WHERE c=? ORDER BY d DESC LIMIT 15',(c,))]
+    return dict(snapshots=snapshots,wallets=wallets, vault=vault, loans=loans, peers=peers, ingame=ingame, total=wallets + vault + ingame,
                 flow=flow, made=sum(x['net'] for x in flow), casino=-casino, rounds=rounds, chart=chart, debts=debts,
                 fund=bank.fund_total(db, c), fund_week={k: n for k, n in db.execute(
                     'SELECT kind,coalesce(sum(n),0) FROM b11_fund WHERE c=? AND t>=? GROUP BY kind', (c, bank.week(now)))})
@@ -181,6 +183,14 @@ LEG_WAIT = 7200   # a leg can be decided by hand two hours after kick-off
 VERDICT = {1: 'прошёл', -1: 'не прошёл', 0: 'возврат'}
 
 
+def ready(x,now):
+    kickoff=x.get('t')
+    if 'r' in x or type(kickoff)!=int or kickoff<=0 or now<kickoff+LEG_WAIT:
+        return False
+    event=sport.feed.events.get(x.get('id'))
+    return not event or (sport.same_fixture(x,event) and event.get('s') not in ('Live','NotStarted','Postponed','Cancelled','Canceled','Abandoned'))
+
+
 def coupons(db, c, now):
     """Open football coupons of the group, newest first, with the legs that still wait for a result."""
     out = []
@@ -193,12 +203,12 @@ def coupons(db, c, now):
         out.append(dict(id=i, u=u, n=name, t=t, stake=s, k=k, odds=round(odds, 2) if k == len(legs) else None,
                         legs=[dict(i=j, title=x.get('title', ''), label=x.get('label', ''), league=x.get('league', ''),
                                    price=x.get('price'), t=x.get('t'), r=x.get('r'),
-                                   ready='r' not in x and now >= (x.get('t') or 0) + LEG_WAIT) for j, x in enumerate(legs)]))
+                                   event=x.get('id'),mid=x.get('mid'),gid=x.get('gid'),ready=ready(x,now)) for j, x in enumerate(legs)]))
     return out
 
 
 def same_leg(a, b):
-    return a.get('id') == b.get('id') and a.get('mid') == b.get('mid') and a.get('label') == b.get('label')
+    return all(a.get(key)==b.get(key) for key in ('id','mid','t','title','league','label','gid'))
 
 
 def leg(db, c, actor, b):
@@ -216,6 +226,7 @@ def leg(db, c, actor, b):
     need('r' not in pick, 'У этого события уже есть итог')
     now = int(time.time())
     need(now >= (pick.get('t') or 0) + LEG_WAIT, 'Итог можно поставить через 2 часа после начала матча')
+    need(ready(pick,now),'Событие перенесено, ещё идёт или данные матча изменились')
     hits = []
     for sid, u, w, k, s, raw in db.execute('SELECT id,u,w,k,stake,legs FROM sp_slip WHERE c=? AND pay IS NULL', (c,)).fetchall():
         ls = json.loads(raw)
@@ -274,6 +285,7 @@ def undo(db, c, actor, b):
                      (b.get('id'), c)).fetchone()
     need(row, 'Операция не найдена')
     u, name, n, detail, tx, done = row
+    need(tx is not None,'Операция из прошлой экономики')
     need(not done, 'Уже отменено')
     safe = bank.first(db, 'SELECT safe FROM b11_user WHERE c=? AND u=?', c, u)
     need(n < 0 or safe >= n, f'Не отменить: в кошельке у {name} уже только {admin.money(safe)} ₽')

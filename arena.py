@@ -168,9 +168,11 @@ def analytics(db,c,u,period,t):
         r['stake']+=s
         r['net']+=pay-s
     prices=[]
+    wallet_only=bank.economy.started(db,c)
     for s,k,pay,raw,own in db.execute("""SELECT b.stake,b.k,b.pay,b.legs,coalesce(f.own,0)
         FROM sp_slip b LEFT JOIN fund12 f USING(id) WHERE b.c=? AND b.u=? AND b.pay IS NOT NULL AND b.done>=? ORDER BY b.done,b.id""",(c,u,start)):
         legs=json.loads(raw)
+        if wallet_only:pay-=max(0,pay-s)*bank.SPORT_FEE//100
         net+=pay-s
         peak=max(net,peak)
         draw=max(draw,peak-net)
