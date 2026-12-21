@@ -13,6 +13,7 @@ from pathlib import Path
 import admin
 import bank
 import club
+import sport
 
 DAY = 86400
 CATS = {'biz': 'Бизнес', 'games': 'Столы', 'casino': 'Казино', 'sport': 'Футбол', 'markets': 'Прогнозы',
@@ -176,8 +177,72 @@ def service(db, c, files):
     return dict(notify=[dict(k=k, title=t, on=k not in off) for k, t in admin.GAMES.items()], log=log(db, c), **files())
 
 
+LEG_WAIT = 7200   # a leg can be decided by hand two hours after kick-off
+VERDICT = {1: 'прошёл', -1: 'не прошёл', 0: 'возврат'}
+
+
+def coupons(db, c, now):
+    """Open football coupons of the group, newest first, with the legs that still wait for a result."""
+    out = []
+    for i, u, t, s, k, raw in db.execute('SELECT id,u,t,stake,k,legs FROM sp_slip WHERE c=? AND pay IS NULL ORDER BY id DESC LIMIT 60', (c,)):
+        legs = json.loads(raw or '[]')
+        name = bank.first(db, 'SELECT n FROM b11_user WHERE c=? AND u=?', c, u) or 'Игрок'
+        odds = 1.0
+        for x in legs:
+            odds *= float(x.get('price') or 1)
+        out.append(dict(id=i, u=u, n=name, t=t, stake=s, k=k, odds=round(odds, 2) if k == len(legs) else None,
+                        legs=[dict(i=j, title=x.get('title', ''), label=x.get('label', ''), league=x.get('league', ''),
+                                   price=x.get('price'), t=x.get('t'), r=x.get('r'),
+                                   ready='r' not in x and now >= (x.get('t') or 0) + LEG_WAIT) for j, x in enumerate(legs)]))
+    return out
+
+
+def same_leg(a, b):
+    return a.get('id') == b.get('id') and a.get('mid') == b.get('mid') and a.get('label') == b.get('label')
+
+
+def leg(db, c, actor, b):
+    """An admin decides a leg the feed cannot: the same pick in every open coupon of the group gets the result."""
+    r = b.get('r')
+    need(r in VERDICT and not isinstance(r, bool), 'Выберите итог')
+    reason = str(b.get('reason') or '').strip()[:80]
+    need(len(reason) >= 3, 'Напишите причину, например счёт матча')
+    row = db.execute('SELECT legs FROM sp_slip WHERE id=? AND c=? AND pay IS NULL', (b.get('sid'), c)).fetchone()
+    need(row, 'Купон уже рассчитан')
+    legs = json.loads(row[0])
+    i = b.get('i')
+    need(isinstance(i, int) and 0 <= i < len(legs), 'Событие не найдено')
+    pick = legs[i]
+    need('r' not in pick, 'У этого события уже есть итог')
+    now = int(time.time())
+    need(now >= (pick.get('t') or 0) + LEG_WAIT, 'Итог можно поставить через 2 часа после начала матча')
+    hits = []
+    for sid, u, w, k, s, raw in db.execute('SELECT id,u,w,k,stake,legs FROM sp_slip WHERE c=? AND pay IS NULL', (c,)).fetchall():
+        ls = json.loads(raw)
+        if any('r' not in x and same_leg(x, pick) for x in ls):
+            hits.append((sid, u, w, k, s, ls, raw))
+    owners = {h[1] for h in hits}
+    need(actor not in owners or len(admin.admins()) < 2, 'В этом событии есть ваш купон: итог ставит другой админ')
+    who = bank.first(db, 'SELECT n FROM b11_user WHERE c=? AND u=?', c, actor) or 'Админ'
+    paid = []
+    for sid, u, w, k, s, ls, raw in hits:
+        for x in ls:
+            if 'r' not in x and same_leg(x, pick):
+                x.update(r=r, resolution='admin', admin=who, reason=reason)
+        pay = sport.store(db, sid, c, u, w, k, s, ls, raw, now)
+        if pay is not None:
+            paid.append(sid)
+    ids = ', '.join('№' + str(h[0]) for h in hits)
+    text = f"{pick.get('title', '')} · {pick.get('label', '')} → {VERDICT[r]}"
+    sport.notify(db, c, f'⚖️ Итог вручную · {who}\n{text}\nПричина: {reason}\nКупоны {ids}')
+    record(db, c, actor, 'leg', f'{text} · {reason} · купоны {ids}')
+    done = f' · рассчитано {len(paid)}' if paid else ''
+    return f'{VERDICT[r].capitalize()} · купонов {len(hits)}{done}'
+
+
 def overview(db, c, u, now, files):
-    return dict(me=u, players=players(db, c, now), tables=tables(db, c, now), economy=economy(db, c, now), service=service(db, c, files))
+    return dict(me=u, admins=len(admin.admins()), players=players(db, c, now), tables=tables(db, c, now), coupons=coupons(db, c, now),
+                economy=economy(db, c, now), service=service(db, c, files))
 
 
 # ---------- write side ----------
@@ -227,6 +292,8 @@ def act(db, c, actor, b):
         return money(db, c, actor, b)
     if op == 'undo':
         return undo(db, c, actor, b)
+    if op == 'leg':
+        return leg(db, c, actor, b)
     if op == 'reset':
         k = str(b.get('game', ''))
         text = admin.handle(db, c, actor, 'reset', [k], None)

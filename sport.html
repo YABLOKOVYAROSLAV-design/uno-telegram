@@ -464,7 +464,7 @@ function progress33(x){
 }
 function result33(l){
  const reasons={confirmed90:'Подтверждённый счёт за 90 минут',finished:'Завершённый матч',verified:'Подтверждённый результат',cancelled:'Матч отменён или перенесён',missing_stats:'Нет подтверждённой статистики в срок',no_result:'Нет подтверждённого результата в срок'};
- const state=l.resolution?reasons[l.resolution]:null;
+ const state=l.resolution==='admin'?'Итог поставил админ '+(l.admin||'')+(l.reason?' · '+l.reason:''):l.resolution?reasons[l.resolution]:null;
  return state?`<small class="reason33">${esc(state)}</small>`:l.resultDeadline&&l.r==null?`<small class="reason33">Если результат не подтверждён до ${date(l.resultDeadline)} — возврат по исходу</small>`:'';
 }
 function data33(d){

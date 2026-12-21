@@ -141,3 +141,53 @@ class Panel(TestCase):
     def test_club_shows_admin_tile_only_to_admins(self):
         self.assertTrue(club.is_admin('7'))
         self.assertFalse(club.is_admin('1'))
+
+    def _slip(self, u, stake, legs, k=None):
+        with closing(self.connect()) as db, db:
+            sid = db.execute('INSERT INTO sp_slip(c,u,w,t,nonce,k,stake,legs) VALUES(?,?,?,?,?,?,?,?)',
+                             (CHAT, u, -1, 0, f'n{u}{stake}', k or len(legs), stake, json.dumps(legs))).lastrowid
+            db.execute('INSERT INTO fund12(id,own,gain,credit,contract) VALUES(?,?,?,?,?)', (sid, stake, 0, 0, ''))
+            bank.log(db, CHAT, u, 0, 'sport', stake, -stake, 'Ставка')
+            return sid
+
+    def test_admin_decides_stuck_legs(self):
+        old = 1000  # kicked off long ago
+        a = dict(id=11, mid=1, label='П1', title='A — B', t=old, price=2.0)
+        b = dict(id=12, mid=1, label='П2', title='C — D', t=old, price=3.0)
+        late = dict(id=13, mid=1, label='П1', title='E — F', t=4_000_000_000, price=2.0)
+        one = self._slip('1', 1000, [a, b])
+        two = self._slip('1', 500, [dict(a)])
+        three = self._slip('1', 100, [dict(a), late])
+        legs = {s['id']: s['legs'] for s in self.call()['coupons']}
+        self.assertTrue(legs[one][0]['ready'])
+        self.assertFalse(legs[three][1]['ready'])
+        with self.assertRaisesRegex(ValueError, 'причину'):
+            self.call('leg', sid=one, i=0, r=1, reason='')
+        with self.assertRaisesRegex(ValueError, '2 часа'):
+            self.call('leg', sid=three, i=1, r=1, reason='2:0 по Flashscore')
+        v = self.call('leg', sid=one, i=0, r=1, reason='2:0 по Flashscore')
+        self.assertIn('купонов 3', v['done'])               # the same pick in every open coupon
+        self.assertEqual(self.safe('1'), 10000 - 1600 + 990)   # the single on A: stake 500 back + profit 500 − 2 % fee
+        with self.assertRaisesRegex(ValueError, 'уже есть итог'):
+            self.call('leg', sid=one, i=0, r=-1, reason='передумал')
+        self.call('leg', sid=one, i=1, r=0, reason='матч перенесён')   # void: the express pays ×2
+        with closing(self.connect()) as db:
+            pays = dict(db.execute('SELECT id,pay FROM sp_slip').fetchall())
+            self.assertEqual((pays[one], pays[two], pays[three]), (2000, 1000, None))
+            msgs = [r[0] for r in db.execute("SELECT text FROM club_messages WHERE game='sport'")]
+        self.assertTrue(any('Итог вручную' in m and 'Причина: 2:0 по Flashscore' in m for m in msgs))
+        self.assertEqual([x['action'] for x in self.call()['service']['log']], ['leg', 'leg'])
+
+    def test_own_coupon_needs_another_admin(self):
+        leg = dict(id=21, mid=1, label='П1', title='A — B', t=1000, price=2.0)
+        with closing(self.connect()) as db, db:
+            bank.log(db, CHAT, '7', 0, 'award', 100, 100, 'Старт')
+        sid = self._slip('7', 100, [leg])
+        with patch.dict('os.environ', {'ADMIN_IDS': '7,8'}):
+            with self.assertRaisesRegex(ValueError, 'другой админ'):
+                self.call('leg', sid=sid, i=0, r=1, reason='2:0')
+            with closing(self.connect()) as db, db:
+                bank.ensure(db, CHAT, '8', 'Второй')
+            self.call('leg', actor='8', sid=sid, i=0, r=1, reason='2:0')
+        with closing(self.connect()) as db:
+            self.assertEqual(db.execute('SELECT pay FROM sp_slip WHERE id=?', (sid,)).fetchone()[0], 200)

@@ -45,9 +45,9 @@ const cls=n=>n>0?'plus':n<0?'minus':''
 const when=t=>t?new Date(t*1000).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'—'
 const ago=s=>s==null?'':s<90?'только что':s<5400?Math.round(s/60)+' мин':s<129600?Math.round(s/3600)+' ч':Math.round(s/86400)+' дн'
 const nonce=()=>Array.from(crypto.getRandomValues(new Uint32Array(3))).join('-')
-const TABS=[['players','Игроки'],['tables','Столы'],['economy','Экономика'],['service','Сервис']]
+const TABS=[['players','Игроки'],['coupons','Купоны'],['tables','Столы'],['economy','Экономика'],['service','Сервис']]
 const PHASE={lobby:'Лобби',game:'Идёт игра',play:'Идёт игра',done:'Итоги',over:'Итоги'}
-const ACTION={give:'Начисление',take:'Списание',undo:'Отмена',reset:'Сброс стола',notify:'Итоги в чат',announce:'Объявление',backup:'Копия базы'}
+const ACTION={give:'Начисление',take:'Списание',undo:'Отмена',reset:'Сброс стола',notify:'Итоги в чат',announce:'Объявление',backup:'Копия базы',leg:'Итог события'}
 let d=null,tab='players',busy=false,who=null,pending=null
 function say(t){const n=$('note');n.textContent=t;n.hidden=false;clearTimeout(say.t);say.t=setTimeout(()=>n.hidden=true,2800)}
 async function api(body){
@@ -61,9 +61,9 @@ async function load(){
  catch{if(!d)$('main').innerHTML='<p class="blank">Нет связи. Повторяем…</p>'}
 }
 function render(){
- $('nav').innerHTML=TABS.map(([k,t])=>`<button data-a="tab:${k}" class="${k===tab?'on':''}">${window.navIcon34?.(k)||''}${t}</button>`).join('')
+ $('nav').innerHTML=TABS.map(([k,t])=>`<button data-a="tab:${k}" class="${k===tab?'on':''}">${window.navIcon34?.(k==='coupons'?'slip':k)||''}${t}</button>`).join('')
  const keep=$('ann')?.value
- $('main').innerHTML={players,tables,economy,service}[tab]()
+ $('main').innerHTML={players,coupons,tables,economy,service}[tab]()
  if(keep&&$('ann'))$('ann').value=keep
 }
 function players(){
@@ -73,6 +73,24 @@ function players(){
   <div class="between"><b>${esc(x.n)}</b><span class="row"><span class="pill gold">${esc(x.level)}</span>${x.late?'<span class="pill bad">Просрочка</span>':''}</span></div>
   <div class="between" style="margin-top:6px"><span class="big">${rub(x.safe)}</span><small>${x.seen?'был '+when(x.seen):'ещё не играл'}</small></div>
   <div class="meta"><small>В игре ${rub(x.ingame)}</small><small>Вклад ${rub(x.vault)}</small><small class="${x.debt?'minus':''}">Долг ${rub(x.debt)}</small><small>Фрибет ${rub(x.freebet)}</small></div></button>`).join(''):'<p class="blank">В группе ещё никто не открывал клуб</p>')
+}
+function coupons(){
+ const list=d.coupons||[],wait=list.reduce((n,s)=>n+s.legs.filter(l=>l.ready).length,0)
+ const mark=l=>l.r===1?'<span class="pill ok">прошёл</span>':l.r===-1?'<span class="pill bad">не прошёл</span>':l.r===0?'<span class="pill">возврат</span>':l.ready?'<span class="pill gold">ждёт итога</span>':'<span class="pill">идёт</span>'
+ return `<h2>Купоны в игре · ${list.length}</h2><small>${wait?'Без результата: '+wait+'. ':''}Если лента не прислала счёт, через 2 часа после начала матча админ ставит итог сам. Он применится к этому событию во всех купонах группы.${d.admins<2?' Админ один, поэтому свои купоны решаете вы — итог уйдёт в чат.':' Свои купоны решает другой админ.'}</small>`+
+ (list.length?list.map(s=>`<article><div class="between"><b>${esc(s.n)} · №${s.id}</b><b>${rub(s.stake)}</b></div><small>${when(s.t)}${s.odds?' · ×'+s.odds.toFixed(2):s.k<s.legs.length?' · система '+s.k+' из '+s.legs.length:''}</small>
+  ${s.legs.map(l=>`<div class="line"><span>${esc(l.title)}<br><small>${esc(l.label)}${l.price?' · ×'+Number(l.price).toFixed(2):''} · ${when(l.t)}</small></span><span style="text-align:right">${mark(l)}${l.ready?`<br><button class="wide" style="margin-top:6px;padding:6px 10px" data-a="leg:${s.id}:${l.i}">Поставить итог</button>`:''}</span></div>`).join('')}</article>`).join(''):'<p class="blank">Открытых купонов нет</p>')
+}
+function legSheet(sid,i){
+ const s=d.coupons.find(x=>x.id===sid),l=s&&s.legs[i];if(!l)return
+ const same=d.coupons.filter(x=>x.legs.some(y=>y.r==null&&y.title===l.title&&y.label===l.label)).map(x=>'№'+x.id+' '+x.n)
+ who=null
+ sheet.innerHTML=`<div class="between"><h2>Итог события</h2><button data-a="x">✕</button></div><b>${esc(l.title)}</b><br><small>${esc(l.league)} · ${esc(l.label)} · ${when(l.t)}</small>
+ <p><small>Применится в купонах: ${esc(same.join(', '))}. Решение уйдёт в чат и в журнал админов, отменить его нельзя.</small></p>
+ <input id="legwhy" maxlength="80" placeholder="Причина: счёт матча, источник">
+ <div class="two" style="margin-top:8px"><button class="primary" data-a="legset:${sid}:${i}:1">Прошёл</button><button class="danger" data-a="legset:${sid}:${i}:-1">Не прошёл</button></div>
+ <button class="wide" style="margin-top:8px" data-a="legset:${sid}:${i}:0">Возврат (ставка ×1)</button>`
+ if(!sheet.open)sheet.showModal()
 }
 function tables(){
  const list=d.tables.filter(t=>t.players.length||t.phase!=='lobby')
@@ -148,6 +166,9 @@ document.addEventListener('click',async e=>{
   return confirmSheet('Сбросить стол «'+t.title+'»?',(t.pot?'Взносы ('+rub(t.pot)+') вернутся игрокам: '+esc(t.players.join(', '))+'.':'Игроки встанут из-за стола.')+' Партия закончится без результата.',()=>act({op:'reset',game:x}),'Сбросить',true)}
  if(op==='undo'){const l=d.service.log.find(l=>l.id===+x);who=null
   return confirmSheet('Отменить операцию?',esc(l.target)+' · <b class="'+cls(-l.amount)+'">'+signed(-l.amount)+'</b><br><small>Сумма вернётся обратно, в истории игрока появится строка об отмене</small>',()=>act({op:'undo',id:+x}),'Отменить операцию',l.amount>0)}
+ if(op==='leg')return legSheet(+x,+y)
+ if(op==='legset'){const why=$('legwhy').value.trim();if(why.length<3)return say('Напишите причину, например счёт матча');const r=+a.split(':')[3]
+  return act({op:'leg',sid:+x,i:+y,r,reason:why})}
  if(op==='notify')return act({op:'notify',game:x,on:y==='1'})
  if(op==='backup')return act({op:'backup'})
  if(op==='announce'){const text=$('ann').value.trim();if(text.length<2)return say('Напишите текст');who=null

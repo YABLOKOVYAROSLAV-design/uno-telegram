@@ -35,6 +35,7 @@ class Stability(unittest.TestCase):
         leg = dict(id=1,t=1000,mid=8250,price=2)
         db.execute("INSERT INTO sp_slip VALUES(1,1,1,1,1,100,?,NULL,NULL)", (json.dumps([leg]),))
         env = dict(json=json, feed=SimpleNamespace(events={1:dict(t=999,s="Cancelled")},regular={}), racing_ft=lambda *a:False, verified_leg=lambda *a:False, week=lambda t:1)
+        extract("sport.py","store",env)
         settle = extract("sport.py","settle",env)
         self.assertEqual(settle(db,1100), {1:1000})
         self.assertIsNone(db.execute("SELECT pay FROM sp_slip").fetchone()[0])
@@ -103,6 +104,7 @@ class Stability(unittest.TestCase):
         db.execute("INSERT INTO sp_slip VALUES(1,1,1,1,1,100,?,NULL,NULL)",(json.dumps([leg]),))
         refunds=[]
         env=dict(json=json,feed=SimpleNamespace(events={1:dict(t=1000,s="Cancelled")},regular={}),racing_ft=lambda *a:False,verified_leg=lambda *a:False,week=lambda t:1,bank=SimpleNamespace(refund=lambda db,id,pay,t:refunds.append((id,pay))),payout=extract("sport.py","payout",dict(itertools=itertools,math=math,Decimal=Decimal,ROUND_HALF_UP=ROUND_HALF_UP)))
+        extract("sport.py","store",env)
         settle=extract("sport.py","settle",env)
         settle(db,1100)
         settle(db,1101)
