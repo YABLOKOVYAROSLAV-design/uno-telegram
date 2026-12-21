@@ -105,3 +105,136 @@ class Odds21(TestCase):
                 if roll<chance:
                     casino.step(s, 'take', None)
                 self.assertEqual(s['balance'],factor if roll<chance else 0)
+
+
+class Jackpot(TestCase):
+    """Progressive jackpot: 2% of each stake, chance by stake size, pot to the wallet, seed from the fund."""
+    C = -1001
+
+    def setUp(self):
+        import sqlite3, tempfile
+        from contextlib import closing
+        from pathlib import Path
+        import bank, club, sport
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / 'x.sqlite'
+        self.connect = lambda: sqlite3.connect(path)
+        self.closing = closing
+        with closing(self.connect()) as db, db:
+            db.execute('CREATE TABLE rooms(key TEXT PRIMARY KEY, chat INTEGER UNIQUE, state TEXT NOT NULL)')
+            db.execute("INSERT INTO rooms VALUES('k',?,'{}')", (self.C,))
+            club.schema(db); sport.schema(db); bank.schema(db); casino.schema(db)
+            for u, n in (('1', 'Аня'), ('2', 'Боря')):
+                bank.ensure(db, self.C, u, n)
+                bank.log(db, self.C, u, 0, 'award', 100_000, 100_000, 'test')
+
+    def fund_in(self, n):
+        import bank
+        with self.closing(self.connect()) as db, db:
+            bank.to_fund(db, self.C, '', 0, 'tax', n, 'test')
+
+    def q(self, sql, *a):
+        import bank
+        with self.closing(self.connect()) as db:
+            return bank.first(db, sql, *a)
+
+    def fund(self):
+        return self.q('SELECT coalesce(sum(n),0) FROM b11_fund WHERE c=?', self.C)
+
+    def safe(self, u):
+        return self.q('SELECT safe FROM b11_user WHERE c=? AND u=?', self.C, u)
+
+    def play(self, u='1', action='view', arg=None, rev=None, risk=None):
+        names = {'1': 'Аня', '2': 'Боря'}
+        auth = lambda raw: ('k', u, names[u], None)
+        if action != 'view' and rev is None:
+            rev = casino.transact(self.connect, auth, dict(auth='x'))['rev']
+        return casino.transact(self.connect, auth, dict(auth='x', action=action, arg=arg, rev=rev, risk=risk, rules=21))
+
+    def test_seed_from_fund_once(self):
+        self.fund_in(200_000)
+        self.assertEqual(self.play()['jackpot']['pot'], 50_000)
+        self.assertEqual(self.play('2')['jackpot']['pot'], 50_000)
+        self.assertEqual(self.fund(), 150_000)
+
+    def test_seed_what_fund_has(self):
+        self.fund_in(30_000)
+        self.assertEqual(self.play()['jackpot']['pot'], 30_000)
+        self.assertEqual(self.fund(), 0)
+
+    def test_no_fund_no_seed(self):
+        self.assertEqual(self.play()['jackpot']['pot'], 0)
+        self.assertEqual(self.fund(), 0)
+
+    def test_two_percent_costs_player_nothing(self):
+        self.fund_in(100_000)
+        self.play()                          # the first visit of the day adds the daily bonus
+        before = self.safe('1')
+        with patch('casino.lucky', return_value=False), patch('casino.randbelow', side_effect=[0, 1, 2]):
+            b = self.play('1', 'slots', 5000)
+        self.assertEqual(b['balance'], before - 5000)          # three different symbols pay zero, nothing else taken
+        self.assertEqual(b['jackpot']['pot'], 50_000 + 100)    # 2% of 5 000
+        self.assertEqual(b['jackpot']['won'], 0)
+        self.assertEqual(self.fund(), 50_000)                  # the fund only paid the seed
+
+    def test_hit_pays_pot_posts_and_reseeds(self):
+        self.fund_in(200_000)
+        self.play('2')
+        with patch('casino.lucky', return_value=False), patch('casino.randbelow', side_effect=[0, 1, 2]):
+            self.play('2', 'slots', 10_000)                     # pot 50 200
+        self.play('1')
+        before = self.safe('1')
+        with patch('casino.lucky', return_value=True), patch('casino.randbelow', side_effect=[0, 1, 2]):
+            b = self.play('1', 'slots', 1000)                   # pot 50 220 falls to Аня
+        self.assertEqual(b['jackpot']['won'], 50_220)
+        self.assertEqual(b['balance'], before - 1000 + 50_220)
+        self.assertEqual(b['jackpot']['pot'], 50_000)          # restarted from the fund
+        self.assertEqual(b['jackpot']['last']['name'], 'Аня')
+        self.assertEqual(self.fund(), 100_000)
+        text = self.q("SELECT text FROM club_messages WHERE chat=? AND game='casino'", self.C)
+        self.assertIn('Аня забирает 50 220 ₽', text)
+        self.assertIn('Новый джекпот стартует с 50 000 ₽', text)
+        self.assertIn('джекпот 50 220 ₽', self.q("SELECT label FROM b11_tx WHERE u='1' AND kind='casino' ORDER BY id DESC LIMIT 1"))
+
+    def test_hit_with_empty_fund_and_quiet_group(self):
+        self.fund_in(50_000)
+        self.play()
+        with self.closing(self.connect()) as db, db:
+            db.execute("INSERT INTO club_quiet VALUES(?,'casino')", (self.C,))
+        with patch('casino.lucky', return_value=True), patch('casino.randbelow', side_effect=[0, 1, 2]):
+            b = self.play('1', 'slots', 100)
+        self.assertEqual((b['jackpot']['won'], b['jackpot']['pot']), (50_002, 0))
+        self.assertEqual(self.q("SELECT count(*) FROM club_messages WHERE game='casino'"), 0)
+
+    def test_only_new_stakes_are_tickets(self):
+        self.fund_in(100_000)
+        calls = []
+        lucky = lambda stake, vol: calls.append(stake) or False
+        with patch('casino.lucky', side_effect=lucky):
+            b = self.play('1', 'flight', 2500)
+            with patch('casino.randbelow', return_value=0):
+                b = self.play('1', 'route', 0, rev=b['rev'])
+                b = self.play('1', 'take', None, rev=b['rev'])
+        self.assertEqual(calls, [2500])
+        self.assertEqual(b['jackpot']['pot'], 50_050)
+
+    def test_chance_and_adaptive_volume(self):
+        import bank
+        self.assertEqual(casino.chance(1000, casino.JACKPOT_VOLUME), 2857)         # 1 in 350 per 1 000 ₽
+        self.assertEqual(casino.chance(5000, casino.JACKPOT_VOLUME), 14_285)  # five times the chance
+        self.assertEqual(casino.chance(15_000, 100_000), casino.JACKPOT_MAX)       # never above 5% for one stake
+        t = 1_800_000_000
+        with self.closing(self.connect()) as db, db:
+            self.assertEqual(casino.volume(db, self.C, t, t - 3 * bank.DAY), 350_000)   # first week: the default
+            for k in range(1, 9):
+                db.execute('INSERT INTO jackpot_day VALUES(?,?,?)', (self.C, casino.day(t - k * bank.DAY), 100_000))
+            db.execute('INSERT INTO jackpot_day VALUES(?,?,?)', (self.C, casino.day(t), 999_999))   # today does not count yet
+            self.assertEqual(casino.volume(db, self.C, t, t - 30 * bank.DAY), 700_000)
+            db.execute('DELETE FROM jackpot_day')
+            self.assertEqual(casino.volume(db, self.C, t, t - 30 * bank.DAY), casino.JACKPOT_FLOOR)
+
+    def test_about_once_a_week(self):
+        # A week of stakes equal to the volume hits about once on average: the sum of chances is ~1.
+        week = [1000] * 350
+        self.assertAlmostEqual(sum(casino.chance(s, 350_000) for s in week) / casino.MILLION, 1, places=2)

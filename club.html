@@ -547,7 +547,7 @@ b.tile13:not(.gem):not(.boom){background:#0004;box-shadow:none}
 @keyframes jack13{to{box-shadow:inset 0 0 0 2px #0005,0 0 26px #ffd977,0 6px 0 #3a0610}}
 @keyframes blink13{50%{background:#5a3b12;box-shadow:none}}
 @media(prefers-reduced-motion:no-preference){.lamp13 i{animation:blink13 1.2s steps(1) infinite}.lamp13 i:nth-child(odd){animation-delay:.6s}}
-body[data-level=eco] .lamp13 i,body[data-level=eco] .jack13{animation:none}
+body[data-level=eco] .lamp13 i,body[data-level=eco] .jack13,body[data-level=eco] .jp13{animation:none}
 @media(max-width:365px){.chip13{width:46px;height:46px}.chip13 span{width:29px;height:29px;font-size:11px}.led13 b{font-size:20px}.pockets13 b{font-size:7px}}
 .mafia16 .role16{text-align:left;color:inherit;width:100%;border:1px solid var(--rc);border-radius:20px;padding:16px;background:linear-gradient(150deg,color-mix(in srgb,var(--rc) 28%,#0d0f1c),#0d0f1c 70%);display:grid;gap:4px}
 .mafia16 .role16 b{font-size:26px;color:var(--rc)}.mafia16 .role16 p{margin:0;opacity:.85;font-size:14px}
@@ -675,6 +675,12 @@ dialog:has(.arc13){background:linear-gradient(145deg,#172139,#090d19 53%,#121629
 .arc13[data-room=tower]{--light:#b79aff}.arc13[data-room=slots]{--light:#ff78b6}.arc13[data-room=flight]{--light:#64cfff}.arc13[data-room=mine]{--light:#66ffaa}.arc13[data-room=plinko]{--light:#ffbd66}
 .arc13 .top13{background:linear-gradient(120deg,#0d1426,#19253c);padding:10px 14px;border:1px solid #fff2;border-radius:17px}
 .arc13 .led13{background:none;border:none;padding:0;box-shadow:none}
+.jp13{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:17px;border:1px solid #ffcf7a66;background:linear-gradient(120deg,#2a1406,#3d2208 55%,#2a1406);box-shadow:inset 0 0 18px #ffb02e22}
+.jp13 small{display:block;font-size:10px;letter-spacing:.18em;color:#ffcf7a}
+.jp13 b{display:block;font:800 26px/1.1 ui-monospace,"DejaVu Sans Mono",monospace;color:#ffe08a;text-shadow:0 0 12px #ffb33acc}
+.jp13 em{flex:1;min-width:0;font-style:normal;font-size:11px;line-height:1.35;color:#e9cfa0;text-align:right}
+.jp13.won13{border-color:#9dffcb;box-shadow:0 0 22px #9dffcb66}.jp13.won13 em{color:#9dffcb;font-weight:700;font-size:13px}
+@media(prefers-reduced-motion:no-preference){.jp13.won13{animation:jack13 .8s ease-in-out 3}}
 .arc13 .led13 b{color:#fff3cd;letter-spacing:-.03em}
 .arc13 .tabs13 button{display:flex;align-items:center;justify-content:center;min-height:43px;background:#1a2135;color:#bac7e0;font-size:12px}
 .arc13 .tabs13 svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -1148,12 +1154,13 @@ function mount13(){
  C13.shown=null
  modal('P28 Casino',`<div class="arc13" data-static>
  <div class="top13"><div class="led13"><small>КОШЕЛЁК · ₽</small><b>₽ <span id="bal13">—</span></b></div><div class="lamp13" aria-hidden="true">${'<i></i>'.repeat(7)}</div></div>
+ <div class="jp13" id="jp13" aria-live="polite"><div><small>ДЖЕКПОТ</small><b>₽ <span id="jpn13">—</span></b></div><em id="jpi13"></em></div>
  <nav class="tabs13" id="tabs13"></nav>
  <div class="felt13"><div id="stage13" class="stage13"></div><div role="status" id="msg13" class="msg13"></div></div>
  <div id="odds21" aria-live="polite"></div><div id="ctl13" class="ctl13"></div>
  <div class="recap19"><span>Последние раунды</span><b id="net19"></b></div><div class="strip13" id="hist13"></div>
  <details class="rules13"><summary>Расчёт последних раундов</summary><div id="ledger21" class="ledger21"></div></details><details class="rules13"><summary>Правила</summary><p id="rule13"></p></details>
- <small class="foot13">Ставки идут из кошелька клуба, выигрыши возвращаются туда же. Средний возврат около 90% за ставку или один этап полёта до округления. Только игровые ₽, без вывода.</small></div>`)
+ <small class="foot13">Ставки идут из кошелька клуба, выигрыши возвращаются туда же. Средний возврат около 90% за ставку или один этап полёта до округления. 2% каждой ставки идут в джекпот из доли казино, ставка от этого не дороже. Только игровые ₽, без вывода.</small></div>`)
 }
 const paths19={
  dice:'M7 2h10q5 0 5 5v10q0 5-5 5H7q-5 0-5-5V7q0-5 5-5M7 7h1m8 10h1m-5-5h.5M7 17h1m8-10h1',
@@ -1265,9 +1272,16 @@ function ctl13(){
   (short?'<small class="hint13">Не хватает ₽ в кошельке для этой ставки</small>':btn('arc:start',{dice:'Бросить',tower:'Подняться',slots:'Крутить',flight:'Взлететь',mine:'Начать',plinko:'Бросить шарик'}[m]+' · '+fmt(C13.stake),'bet13'))
 }
 function all13(force){tabs13();stage13(force);ctl13();hist13();bal13(C13.s.balance-C13.pending)}
+function jp13(){
+ const j=C13.s?.jackpot,box=$13('jp13');if(!box||!j)return
+ $13('jpn13').textContent=fmt(j.pot)
+ box.classList.toggle('won13',!!j.won)
+ const last=j.last?' Последний: '+esc(j.last.name)+', '+fmt(j.last.n)+' ₽.':''
+ $13('jpi13').innerHTML=j.won?'Джекпот твой: '+fmt(j.won)+' ₽! Он уже в кошельке.':j.cut+'% каждой ставки идёт сюда. Шанс сорвать: 1 из '+fmt(j.per1000)+' на каждую 1 000 ₽ ставки.'+last
+}
 async function call13(data){
  const b=await request11({op:'arcade',rules:21,rev:C13.s?.rev,...data})
- C13.s=b;return b
+ C13.s=b;jp13();return b
 }
 async function arcade13(id){
  let [,action,v]=id.split(':')

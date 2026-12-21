@@ -206,6 +206,8 @@ def reset_group(db,c,t,announce):
     db.execute('''UPDATE inv_acct SET rub=0,usd=0,rub_hold=0,usd_hold=0,tax_base=0,deposited=0,realized=0,
                   rev=rev+1,opened=? WHERE c=?''',(t,c))
     db.execute("""UPDATE arcade13 SET balance=0,rev=rev+1,body='{"round":null,"history":[]}' WHERE chat=?""",(c,))
+    for table in ('jackpot','jackpot_day','jackpot_hit'):   # the pot restarts from the new fund
+        db.execute(f'DELETE FROM {table} WHERE c=?',(c,))
     for k,raw in db.execute("SELECT game,body FROM club_tables WHERE chat=? AND game IN ('21','durak','poker')",(c,)).fetchall():
         game=json.loads(raw)
         if game.get('phase')=='game':

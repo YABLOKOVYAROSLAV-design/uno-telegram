@@ -1,7 +1,16 @@
-"""Casino on wallet rubles (since 13.0). All outcomes are server-side; RTP is about 90%."""
+"""Casino on wallet rubles (since 13.0). All outcomes are server-side; RTP is about 90%.
+
+Jackpot (since 42): one pot per club. 2% of every stake goes into it out of the house edge: the player pays
+nothing extra and the payout tables do not change (the casino edge used to vanish, now 2 of its ~10 points stay
+in the pot). Every stake is a lottery ticket with a chance proportional to its size, tuned so the pot falls
+about once a week: before a week of data 1 in 350 per 1 000 staked, after that 1 in "last 7 days of stakes".
+The winner takes the whole pot to the wallet, the bot posts to the group, and the pot restarts at 50 000 paid
+from the club fund (what the fund has, if it has less). No money is printed beyond the fund-paid seed.
+"""
 from contextlib import closing
 from math import comb
 from secrets import randbelow
+import secrets
 import json
 import time
 
@@ -22,11 +31,97 @@ PLINKO = {risk: half + half[-2::-1] for risk, half in {
 GAMES = ('flight', 'mine', 'slots', 'plinko', 'dice')
 RETIRED = ('tower',)   # games that were removed: an open round is closed and paid out as it stands
 
+JACKPOT_SEED = 50_000      # paid from the club fund when the pot starts and after each hit
+JACKPOT_CUT = 2            # percent of every stake into the pot, out of the house edge
+JACKPOT_VOLUME = 350_000   # rubles staked per expected hit until the pot is a week old (1 in 350 per 1 000)
+JACKPOT_FLOOR = 100_000    # the adaptive volume never goes below this, so a quiet week cannot make it cheap
+JACKPOT_DAYS = 7           # the adaptive volume is the sum of stakes over this many full Moscow days
+JACKPOT_MAX = 50_000       # highest chance of one stake, per million (5%)
+MILLION = 1_000_000
+
 
 def schema(db):
     db.execute("""CREATE TABLE IF NOT EXISTS arcade13(
         chat INTEGER, uid TEXT, stamp TEXT, balance INTEGER CHECK(balance>=0),
         rev INTEGER, body TEXT, PRIMARY KEY(chat,uid))""")
+    db.executescript("""
+    CREATE TABLE IF NOT EXISTS jackpot(c INTEGER PRIMARY KEY,pot INTEGER NOT NULL CHECK(pot>=0),
+        seed INTEGER NOT NULL,started INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS jackpot_day(c INTEGER,d TEXT,n INTEGER NOT NULL,PRIMARY KEY(c,d));
+    CREATE TABLE IF NOT EXISTS jackpot_hit(id INTEGER PRIMARY KEY,c INTEGER,u TEXT,name TEXT,n INTEGER,
+        stake INTEGER,t INTEGER);
+    """)
+
+
+def money(n):
+    return f'{n:,}'.replace(',', ' ') + ' ₽'
+
+
+def seed(db, c, t, label):
+    """Take the seed out of the club fund: the full seed, or what the fund has."""
+    n = min(JACKPOT_SEED, max(0, bank.fund_total(db, c)))
+    if n:
+        db.execute("INSERT INTO b11_fund(c,u,t,kind,n,label) VALUES(?,'',?,'jackpot',?,?)", (c, t, -n, label))
+    return n
+
+
+def jackpot(db, c, t):
+    """The club's pot as (pot, seed, started). Starts it, seeded from the fund, on first sight."""
+    row = db.execute('SELECT pot,seed,started FROM jackpot WHERE c=?', (c,)).fetchone()
+    if row:
+        return row
+    n = seed(db, c, t, 'Джекпот казино · стартовый взнос')
+    db.execute('INSERT INTO jackpot VALUES(?,?,?,?)', (c, n, n, t))
+    return n, n, t
+
+
+def volume(db, c, t, started):
+    """Rubles staked per expected hit: the last full week of stakes once the pot is a week old."""
+    if t - started < JACKPOT_DAYS * bank.DAY:
+        return JACKPOT_VOLUME
+    staked = bank.first(db, 'SELECT coalesce(sum(n),0) FROM jackpot_day WHERE c=? AND d>=? AND d<?',
+                        c, day(t - JACKPOT_DAYS * bank.DAY), day(t))
+    return max(JACKPOT_FLOOR, staked)
+
+
+def chance(stake, vol):
+    """Chance of one stake to hit, per million."""
+    return min(JACKPOT_MAX, stake * MILLION // vol) if stake > 0 else 0
+
+
+def lucky(stake, vol):
+    """The draw of one stake. Its own secure generator, separate from the games' randbelow."""
+    return secrets.randbelow(MILLION) < chance(stake, vol)
+
+
+def ticket(db, c, u, name, stake, t):
+    """One stake: 2% into the pot, one draw. Returns the pot won (0 when it did not fall)."""
+    pot, _, started = jackpot(db, c, t)
+    if stake <= 0:
+        return 0
+    pot += stake * JACKPOT_CUT // 100
+    d = day(t)
+    db.execute('INSERT INTO jackpot_day VALUES(?,?,?) ON CONFLICT(c,d) DO UPDATE SET n=n+excluded.n', (c, d, stake))
+    db.execute("DELETE FROM jackpot_day WHERE c=? AND d<?", (c, day(t - 2 * JACKPOT_DAYS * bank.DAY)))
+    if not lucky(stake, volume(db, c, t, started)):
+        db.execute('UPDATE jackpot SET pot=? WHERE c=?', (pot, c))
+        return 0
+    bank.log(db, c, u, t, 'casino', pot, pot, 'Казино · джекпот ' + money(pot))
+    db.execute('INSERT INTO jackpot_hit(c,u,name,n,stake,t) VALUES(?,?,?,?,?,?)', (c, u, name, pot, stake, t))
+    n = seed(db, c, t, 'Джекпот казино · новый стартовый взнос')
+    db.execute('UPDATE jackpot SET pot=?,seed=? WHERE c=?', (n, n, c))
+    if not db.execute("SELECT 1 FROM club_quiet WHERE chat=? AND game='casino'", (c,)).fetchone():
+        text = f'🎰 Джекпот казино сорван! {name} забирает {money(pot)} со ставки {money(stake)}.'
+        text += f'\nНовый джекпот стартует с {money(n)}.' if n else '\nНовый джекпот копится со ставок.'
+        db.execute("INSERT INTO club_messages(chat,game,room,text) SELECT chat,'casino',key,? FROM rooms WHERE chat=?", (text, c))
+    return pot
+
+
+def jackpot_view(db, c, t):
+    pot, _, started = jackpot(db, c, t)
+    last = db.execute('SELECT name,n,t FROM jackpot_hit WHERE c=? ORDER BY id DESC LIMIT 1', (c,)).fetchone()
+    return dict(pot=pot, cut=JACKPOT_CUT, per1000=volume(db, c, t, started) // 1000,
+                last=dict(name=last[0], n=last[1], t=last[2]) if last else None)
 
 
 def step(state, action, arg, risk=None):
@@ -85,6 +180,7 @@ LABELS = {'dice':'Кости','tower':'Башня','flight': 'Полёт', 'mine
 def transact(connect,auth,a):
     key,uid,name,_=auth(a['auth'])
     action=a.get('action','view')
+    won=0
     with closing(connect()) as db,db:
         db.execute('BEGIN IMMEDIATE')
         row=db.execute('SELECT chat FROM rooms WHERE key=?',(key,)).fetchone()
@@ -115,6 +211,7 @@ def transact(connect,auth,a):
             if not s['round'] or s['round'].get('rules')==21:
                 need(a.get('rules')==21,'Условия изменились. Закрой и заново открой мини-приложение')
             before=s['balance']
+            fresh=s['round'] is None and action in GAMES
             step(s,action,a.get('arg'),a.get('risk'))
             rev+=1
             delta=s['balance']-before
@@ -126,5 +223,7 @@ def transact(connect,auth,a):
                 import business
                 business.casino_round(db,chat,uid,s['history'][0],t)
             db.execute('INSERT OR REPLACE INTO arcade13 VALUES(?,?,?,?,?,?)',(chat,uid,today,0,rev,json.dumps(s)))
+            if fresh:
+                won=ticket(db,chat,uid,name,a['arg'],t)
         s['balance']=bank.first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',chat,uid)
-        return dict(s,rev=rev,plinko=PLINKO,stakes=STAKES)
+        return dict(s,rev=rev,plinko=PLINKO,stakes=STAKES,jackpot=dict(jackpot_view(db,chat,t),won=won))
