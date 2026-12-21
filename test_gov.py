@@ -414,5 +414,23 @@ class Gov(unittest.TestCase):
             self.assertEqual([b for b, in db.execute('SELECT biz FROM gov_role WHERE contract=?', (cid,))], [self.flowers])
 
 
+    def test_prices_stay_sealed(self):
+        cid = self.make(0, 22_000)
+        self.send('1', 'govBid', contract=cid, team='u1', price=19_500, roles=[self.pizza, self.flowers])
+        self.send('2', 'govBid', contract=cid, team='u2', price=20_500, roles=[self.kiosk, self.store])
+        self.award_now()
+        post = self.posts()[-1]
+        self.assertIn('выиграл Аня', post)
+        self.assertNotIn('19 500', post)
+        self.assertNotIn('₽', post)
+        close = MONDAY + gov.CLOSE
+        seen = lambda u: next(x for x in self.act(u, 'view', t=close)['gov']['contracts'] if x['id'] == cid)
+        self.assertEqual((seen('1')['price'], seen('1')['firmsPay']), (19_500, 19_500))
+        other = seen('2')
+        self.assertEqual((other['price'], other['pay'], other['firmsPay']), (None, None, None))
+        self.assertTrue(all(f['share'] is None for f in other['firms']))
+        self.assertNotIn('19 500', ' '.join(self.posts()))
+
+
 if __name__ == '__main__':
     unittest.main()

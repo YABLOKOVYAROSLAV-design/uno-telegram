@@ -341,7 +341,7 @@ def award(db, g, t):
     names = ', '.join(biz.KINDS[biz.row(db, i)['kind']]['name'] + (' · подряд' if i in subs else '') for _, i in filled)
     extra = f' · {missing} роль без исполнителя, 25% в фонд' if missing == 1 else f' · ролей без исполнителя: {missing}, {MISSING * missing}% в фонд' if missing else ''
     biz.post(db, c, f'🏛 Госзаказ «{title}» выиграл {team_name} ({names}). Заявок: {len(offers)}. '
-                    f'Оплата {money(firms_pay)} придёт в кассы бизнесов за 5 дней{extra}')
+                    f'Оплата придёт в кассы бизнесов за 5 дней{extra}')
 
 
 def pay_day(db, g, t):
@@ -380,8 +380,8 @@ RULES_NOTE = ('🏛 Госзаказ: новые правила\n\n'
               '1. Сравнивается цена за весь заказ. Раньше побеждала самая низкая цена, даже если у команды закрыта '
               'только половина ролей: полный состав проигрывал тому, кто взял одну роль и поставил цену пониже. '
               'Теперь каждая пустая роль при сравнении добавляет к цене 25% — ровно столько у победителя потом '
-              'срезается за неё. Пример: 17 000 ₽ с одной пустой ролью сравниваются как 22 667 ₽, и полная команда '
-              'за 21 999 ₽ выигрывает. Платят по настоящей цене, пересчёт нужен только для сравнения.\n'
+              'срезается за неё. Пример: 10 000 ₽ с одной пустой ролью сравниваются как 13 333 ₽, и полная команда '
+              'за 13 000 ₽ выигрывает. Платят по настоящей цене, пересчёт нужен только для сравнения.\n'
               '2. Один бизнес — одна заявка на госзаказ. Нельзя поставить бизнес в свою заявку и одновременно '
               'отдать его на подряд другой команде в том же заказе: так можно было увидеть расчёт конкурента и перебить его. '
               'Если так уже вышло, бизнес работает на заявку своего владельца, а у другой команды роль считается пустой.\n'
@@ -406,9 +406,8 @@ def notice(db, c):
                 lines.append(f"• «{title}»: {biz.KINDS[f['kind']]['name'] if f else 'бизнес'} команды "
                              f"{owners.get(owner, {}).get('name', '')} стоит и в своей заявке, и на подряде у "
                              f"{owners.get(team, {}).get('name', '')}. Сейчас бизнес засчитан своему владельцу")
-        low = first(db, 'SELECT count(*) FROM gov_bid WHERE contract=? AND price<?', cid, budget * FLOOR // 100)
-        if low:
-            lines.append(f'• «{title}»: заявок с ценой ниже {money(budget * FLOOR // 100)}: {low}. Их нужно поднять, иначе они не участвуют')
+        if first(db, 'SELECT 1 FROM gov_bid WHERE contract=? AND price<?', cid, budget * FLOOR // 100):
+            lines.append(f'• «{title}»: есть заявки ниже {money(budget * FLOOR // 100)}. Их нужно поднять, иначе они не участвуют')
     biz.post(db, c, RULES_NOTE + ('\n\nЧто это меняет в заявках этой недели:\n' + '\n'.join(lines) if lines else ''))
 
 
@@ -532,6 +531,7 @@ def info(db, c, u, t):
     mine_ = {k: v for k, v in all_.items() if u in v['members']}
     kname = lambda k: biz.KINDS[k]['name']
     out = []
+    mine_ids = {b['id'] for v in mine_.values() for b in v['firms']}
     for r in db.execute("""SELECT id FROM gov_contract WHERE c=? AND (status IN ('open','active') OR w>=?)
                            ORDER BY w DESC,id LIMIT 6""", (c, bank.week(t) - 7 * DAY)).fetchall():
         g = contract(db, r[0])
@@ -564,8 +564,13 @@ def info(db, c, u, t):
                 b = biz.row(db, bid)
                 firms.append(dict(role=rs[role][0], id=bid, kind=b['kind'] if b else '', name=kname(b['kind']) if b else '',
                                   share=share, paid=paid, gone=bool(gone), sub=bid in subs))
-            item.update(winner=g['team_name'], price=g['price'], pay=g['pay'], firmsPay=g['firms_pay'], parts=g['parts'],
-                        start=g['start'], firms=firms, ours=g['team'] in mine_)
+            ours = g['team'] in mine_
+            # Bids are sealed: the price stays with the winning team; a subcontractor sees only its own part.
+            for f in firms:
+                if not ours and f['id'] not in mine_ids:
+                    f['share'] = f['paid'] = None
+            item.update(winner=g['team_name'], price=g['price'] if ours else None, pay=g['pay'] if ours else None,
+                        firmsPay=g['firms_pay'] if ours else None, parts=g['parts'], start=g['start'], firms=firms, ours=ours)
         out.append(item)
     my_teams = [dict(key=k, name=v['name'], holding=k.startswith('h'),
                      firms=[dict(id=b['id'], kind=b['kind'], name=kname(b['kind']), level=b['level'], busy=busy(db, b['id']))

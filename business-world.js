@@ -348,10 +348,10 @@ function govDone39(c){
  const parts=S.gov.rules.parts,paid=(c.firms||[]).reduce((n,f)=>n+(f.paid||0),0)
  return `<div class="card" ${c.ours?'style="border-color:var(--gold)"':''}><div class="row"><b>${esc(c.title)}</b><span class="tag ${c.ours?'on':''}">${c.status==='done'?'Исполнен':'Выполняется'}</span></div>
  <div class="row" style="margin-top:6px"><span>Победитель${c.ours?' · ваша команда':''}</span><b>${esc(c.winner)}</b></div>
- <div class="row"><span>Цена</span><b>${rub(c.price)}</b></div>
- <div class="row"><span>Оплата фирмам</span><b>${rub(c.firmsPay)}</b></div>
- ${c.pay>c.firmsPay?`<small>В фонд за пустые роли ${rub(c.pay-c.firmsPay)}</small>`:''}
- <div style="margin-top:10px"><div class="row"><small>Выплаты ${c.parts}/${parts}${c.start?' · с '+esc(c.start):''}</small><small>${rub(paid)}</small></div><div class="bar"><i style="width:${Math.min(100,c.parts/parts*100)}%"></i></div></div>
+ ${c.price!=null?`<div class="row"><span>Цена</span><b>${rub(c.price)}</b></div>
+ <div class="row"><span>Оплата фирмам</span><b>${rub(c.firmsPay)}</b></div>`:'<small>Цена закрыта: её видит только команда-победитель</small>'}
+ ${c.price!=null&&c.pay>c.firmsPay?`<small>В фонд за пустые роли ${rub(c.pay-c.firmsPay)}</small>`:''}
+ <div style="margin-top:10px"><div class="row"><small>Выплаты ${c.parts}/${parts}${c.start?' · с '+esc(c.start):''}</small><small>${c.price!=null?rub(paid):''}</small></div><div class="bar"><i style="width:${Math.min(100,c.parts/parts*100)}%"></i></div></div>
  <div style="margin-top:8px">${(c.firms||[]).map(f=>`<div class="row"><small>${esc(f.role)}</small><small>${govFirm39(f.id,f.kind)}${f.sub?' · подряд':''}${f.gone?' · выбыл':''}</small></div>`).join('')}</div></div>`
 }
 function gov39(){
