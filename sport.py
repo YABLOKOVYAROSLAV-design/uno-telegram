@@ -464,22 +464,28 @@ def settle(db,t):
             elif t>=leg['t']+172800:
                 leg.update(r=0,resolution='no_result')
             else:pending[i]=leg['t']
-        new=json.dumps(legs,ensure_ascii=False)
-        if all('r' in l for l in legs):
-            pay=payout(s,k,legs)
-            changed=db.execute('UPDATE sp_slip SET legs=?,pay=?,done=? WHERE id=? AND pay IS NULL',(new,pay,t,id)).rowcount
-            if changed:bank.refund(db,id,pay,t)
-            if changed and pay>s:
-                name=db.execute('SELECT n FROM sp_people WHERE c=? AND u=?',(c,u)).fetchone()[0]
-                if any(l.get('dm10') for l in legs):db.execute('INSERT INTO sp_dm10(u,body) VALUES(?,?)',(u,'Купон №'+str(id)+' выиграл · '+money(pay)))
-                game_type='Свободный · ' if w<0 else ''
-                notify(db,c,f'⚽ {game_type}{name} · купон №{id}\nВыплата {money(pay)} · прибыль +{money(pay-s)}',True)
-        elif new!=raw:db.execute('UPDATE sp_slip SET legs=? WHERE id=? AND pay IS NULL',(new,id))
+        store(db,id,c,u,w,k,s,legs,raw,t)
     for c,w in db.execute('SELECT DISTINCT c,w FROM sp_slip WHERE w>0 AND w<? AND NOT EXISTS (SELECT 1 FROM sp_sent z WHERE z.c=sp_slip.c AND z.w=sp_slip.w)',(week(t),)).fetchall():
         if not db.execute('SELECT 1 FROM sp_slip WHERE c=? AND w=? AND pay IS NULL',(c,w)).fetchone():
             if db.execute('INSERT OR IGNORE INTO sp_sent VALUES(?,?)',(c,w)).rowcount:
                 notify(db,c,'🏆 P28 Sport · неделя с '+datetime.fromtimestamp(w,MSK).strftime('%d.%m')+'\nЧистый результат\n'+table(db,c,w)+'\n'+'\n'.join(awards10(db,c,w)),True)
     return pending
+
+def store(db,id,c,u,w,k,s,legs,raw,t):
+    """Save a slip's legs; once every leg has a result, pay it out. Returns the payout, or None while legs are open."""
+    new=json.dumps(legs,ensure_ascii=False)
+    if not all('r' in l for l in legs):
+        if new!=raw:db.execute('UPDATE sp_slip SET legs=? WHERE id=? AND pay IS NULL',(new,id))
+        return None
+    pay=payout(s,k,legs)
+    changed=db.execute('UPDATE sp_slip SET legs=?,pay=?,done=? WHERE id=? AND pay IS NULL',(new,pay,t,id)).rowcount
+    if changed:bank.refund(db,id,pay,t)
+    if changed and pay>s:
+        name=(db.execute('SELECT n FROM sp_people WHERE c=? AND u=?',(c,u)).fetchone() or ['Игрок'])[0]
+        if any(l.get('dm10') for l in legs):db.execute('INSERT INTO sp_dm10(u,body) VALUES(?,?)',(u,'Купон №'+str(id)+' выиграл · '+money(pay)))
+        game_type='Свободный · ' if w<0 else ''
+        notify(db,c,f'⚽ {game_type}{name} · купон №{id}\nВыплата {money(pay)} · прибыль +{money(pay-s)}',True)
+    return pay if changed else None
 
 def member(db,c,u,n):
     db.execute('INSERT INTO sp_people VALUES(?,?,?) ON CONFLICT(c,u) DO UPDATE SET n=excluded.n WHERE n<>excluded.n',(c,u,' '.join(n.split())[:32]))
