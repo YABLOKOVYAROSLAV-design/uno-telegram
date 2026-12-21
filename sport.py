@@ -1,5 +1,5 @@
 """P28 Sport. Separate ranked and open play balances."""
-import bank
+import bank, arena
 from sports_provider import RequestBudget, linked_game, score_pair
 import os,time,json,asyncio,re,math,itertools
 from datetime import datetime,timedelta,timezone
@@ -58,6 +58,7 @@ def schema(db):
     CREATE TABLE IF NOT EXISTS sp_sent(c INTEGER,w INTEGER,PRIMARY KEY(c,w));
     CREATE TABLE IF NOT EXISTS sp_cups(tid INTEGER PRIMARY KEY,l INTEGER);
     """)
+    arena.schema(db)
     for tid,l in db.execute('SELECT tid,l FROM sp_cups'):
         if l in CUPS:found.setdefault(tid,l)
 # Market identifiers, verified against SStats Pari market-types.
@@ -185,6 +186,7 @@ def parse(item,now):
     odds={v['id']:v['value'] for v in item.get('currentOdds') or [] if v['id'] in MARKETS and 1<v.get('value',0)<=1000}
     if not str((m.get('mappings') or {}).get('sstats')).isdigit() or lid in KNOCKOUT:
         odds={i:v for i,v in odds.items() if MARKETS[i][0] not in ('Yellow','Corners')}
+    if m.get('isSuspended') or m.get('isBlocked') or m.get('isVar'):odds={}
     if state=='Live' and (m.get('liveSeconds') or 0)>=2700:
         odds={i:v for i,v in odds.items() if not MARKETS[i][0].startswith('First')}
     if m.get('isDeleted'):odds={}
@@ -192,9 +194,9 @@ def parse(item,now):
     gid=(m.get('mappings') or {}).get('sstats')
     return dict(gid=int(gid) if str(gid).isdigit() else None,id=int(m['eventId']),l=lid,h=m['homeTeam']['name'],a=m['awayTeam']['name'],
         t=stamp(m['startDate']),s=state,ht=[m.get('homeScoreHT'),m.get('awayScoreHT')],score=score,sec=m.get('liveSeconds') or 0,
-        updated=stamp(m['lastUpdate']) if m.get('lastUpdate') else 0,seen=int(now),o=odds)
+        suspended=bool(m.get('isSuspended') or m.get('isBlocked') or m.get('isVar')),updated=stamp(m['lastUpdate']) if m.get('lastUpdate') else 0,seen=int(now),o=odds)
 def playable(x,t):
-    if not week(t)<=x['t']<week(t)+604800:return False
+    if x.get('suspended') or not week(t)<=x['t']<week(t)+604800:return False
     if x['s']=='Live':return t-x['seen']<20 and -5<=t-x['updated']<35 and score_pair(x['score']) and x['sec']<5400
     return x['s']=='NotStarted' and t+5<x['t'] and t-x['seen']<900
 class Feed:
@@ -315,6 +317,9 @@ class Feed:
                         for tid in list(fresh):
                             db.execute('INSERT OR REPLACE INTO sp_cups VALUES(?,?)',(tid,found[tid]));fresh.discard(tid)
                         pending=settle(db,int(now))
+                    # Tournament errors should never roll back a wallet settlement.
+                    with closing(connect()) as db,db:
+                        arena.resolve(db,int(now),pending)
                     with closing(connect()) as db,db:
                         if not hasattr(self,'reported_slips'):self.reported_slips={};self.audit_due=0
                         if now>=self.audit_due and now<1797863400:
@@ -488,10 +493,17 @@ def slips(db,c,u,w,mode):
         legs=[read10(l,time.time()) for l in json.loads(raw)]
         out=dict(id=i,u=v,t=t,k=k,stake=s,legs=legs,pay=p,done=d)
         out['closed']=bool(db.execute('SELECT 1 FROM sp_closed10 WHERE id=?',(i,)).fetchone()) if p is not None else False
+        part=db.execute('SELECT parent,child,percent FROM sp_part WHERE parent=? OR child=?',(i,i)).fetchone()
+        if part:
+            out.update(parent=part[0],child=part[1],percent=part[2])
+        out['own']=bank.first(db,'SELECT own FROM fund12 WHERE id=?',i)
         if p is None:
             out['possible']=payout(s,k,[dict(l,r=l.get('r',1)) for l in legs])
             out['projection']=estimate10(s,k,legs)
-            if mode=='mine':out['offer']=quote10(s,k,legs,time.time())
+            if mode=='mine':
+                out['offer']=quote10(s,k,legs,time.time())
+                if out['offer'] and not part:
+                    out['quotes']={pct:quote10(s*pct//100,k,legs,time.time()) for pct in (25,50,75)}
         for leg in legs:
             leg.pop('dm10',None)
             if out['closed']:
@@ -587,6 +599,17 @@ def install(app,connect,auth):
                 c=db.execute('SELECT chat FROM rooms WHERE key=?',(key,)).fetchone()[0]
                 if b.get('view')!='ticker' and db.execute('SELECT n FROM sp_people WHERE c=? AND u=?',(c,u)).fetchone()!=(n,):member(db,c,u,n)
             feed.touch()
+            if 'arena' in b or 'period' in b:
+                check('cashout' not in b and 'picks' not in b)
+                with closing(connect()) as db,db:
+                    now=int(time.time())
+                    if 'period' in b:
+                        check(b['period'] in ('day','week','month','all'))
+                        data=arena.analytics(db,c,u,b['period'],now)
+                    else:
+                        db.execute('BEGIN' if b['arena']=='view' else 'BEGIN IMMEDIATE')
+                        data=arena.contest(db,c,u,b,now)
+                return web.json_response(data,headers={'Cache-Control':'no-store'})
             if b.get('view')=='ticker':
                 ids=b.get('ids',[])[:4]
                 return web.json_response({'list':ticker10(connect,c,u,ids)},headers={'Cache-Control':'no-store'})
@@ -840,28 +863,54 @@ def quote10(stake,k,legs,now):
             continue
         x=feed.events.get(l['id'])
         if m not in (8250,8253,8256,8259,8262) or not x or not playable(x,now) or not x['o'].get(m) or x['t']!=l['t']:return None
+        if x['s']=='Live' and (x.get('suspended') or now-x.get('updated',0)>20 or now<x['seen']):return None
         live|=x['s']=='Live'
         q*=Decimal(str(l['price']))/Decimal(str(x['o'][m]))
     return int(q) if live and int(q)>0 else None
 
 async def cashout10(connect,c,u,b):
     sid=b.get('cashout');amt=b.get('amount')
-    check(type(sid)==type(amt)==int and amt>0)
+    pct=b.get('percent',100)
+    check(type(sid)==type(amt)==int and amt>0 and type(pct) is int and pct in (25,50,75,100))
     args=(c,u,sid,scope11(b,time.time()))
     sql='SELECT stake,k,legs FROM sp_slip WHERE c=? AND u=? AND id=? AND w=? AND pay IS NULL'
     with closing(connect()) as db:row=db.execute(sql,args).fetchone()
     check(row,'Купон закрыт или недоступен')
     legs=json.loads(row[2])
-    check(quote10(row[0],row[1],legs,time.time())==amt,'Предложение изменилось')
+    part=row[0]*pct//100
+    check(part>0 and (pct==100 or b.get('original')==row[0]),'Сумма купона изменилась')
+    check(quote10(part,row[1],legs,time.time())==amt,'Предложение изменилось')
+    def snapshots():
+        return [(x['s'],x['t'],tuple(x['score']),x['o'].get(l['mid'])) for l in legs if 'r' not in l
+                for x in [feed.events.get(l['id'])] if x]
+    before=snapshots()
     await asyncio.sleep(3)
     ids=[l['id'] for l in legs if 'r' not in l]
-    fresh=await asyncio.gather(*(feed.one(i) for i in ids))
+    fresh=await asyncio.gather(*(feed.one(i,True) for i in ids))
     check(all(fresh),'Нет подтверждения линии')
     now=int(time.time())
     with closing(connect()) as db,db:
         db.execute('BEGIN IMMEDIATE')
-        check(scope11(b,now)==args[-1] and row==db.execute(sql,args).fetchone() and quote10(row[0],row[1],legs,now)==amt,'Предложение изменилось. Проверь купон')
-        check(db.execute('UPDATE sp_slip SET pay=?,done=? WHERE c=? AND u=? AND id=? AND w=? AND pay IS NULL',(amt,now,*args)).rowcount==1,'Уже рассчитан')
+        check(scope11(b,now)==args[-1] and row==db.execute(sql,args).fetchone() and snapshots()==before and quote10(part,row[1],legs,now)==amt,'Предложение изменилось. Проверь купон')
+        if pct==100:
+            check(db.execute('UPDATE sp_slip SET pay=?,done=? WHERE c=? AND u=? AND id=? AND w=? AND pay IS NULL',(amt,now,*args)).rowcount==1,'Уже рассчитан')
+        else:
+            # One split only. Preserve the original nonce for retries. Each ruble belongs to exactly one part.
+            check(not db.execute('SELECT 1 FROM sp_part WHERE parent=?',(sid,)).fetchone(),'Купон уже разделён')
+            child=db.execute('''INSERT INTO sp_slip(c,u,w,t,nonce,k,stake,legs,pay,done)
+                SELECT c,u,w,t,?,k,?,legs,?,? FROM sp_slip WHERE id=?''',('partial:'+str(sid),part,amt,now,sid)).lastrowid
+            db.execute('UPDATE sp_slip SET stake=stake-? WHERE id=?',(part,sid))
+            db.execute('INSERT INTO sp_part VALUES(?,?,?)',(sid,child,pct))
+            fund=db.execute('SELECT own,gain,credit,contract,returned,legacy FROM fund12 WHERE id=?',(sid,)).fetchone()
+            if fund:
+                own,gain,credit,contract,returned,legacy=fund
+                check(not returned and not legacy and 0<=own<=row[0],'Недоступно для этого купона')
+                cash=own*part//row[0]
+                g=min(cash,gain)
+                k=min(cash-g,credit)
+                db.execute('UPDATE fund12 SET own=own-?,gain=gain-?,credit=credit-? WHERE id=?',(cash,g,k,sid))
+                db.execute('INSERT INTO fund12(id,own,gain,credit,contract) VALUES(?,?,?,?,?)',(child,cash,g,k,contract))
+            sid=child
         bank.refund(db,sid,amt,now)
         db.execute('INSERT INTO sp_closed10 VALUES(?,?)',(sid,amt))
 
