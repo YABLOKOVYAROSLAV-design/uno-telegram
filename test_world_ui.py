@@ -73,6 +73,36 @@ class WorldUI(unittest.TestCase):
         self.assertEqual(p.locator('#brand36').input_value(),'Заправка')
         self.assertFalse(e+ee)
 
+    def test_joint_add_and_remove_company(self):
+        import test_joint
+        with closing(self.b.connect()) as db,db:
+            ids=test_joint.seed(db,self.b.t)
+            h=db.execute("INSERT INTO joint38(c,name,badge) VALUES(?,'Север','◆')",(fixtures.C,)).lastrowid
+            db.executemany('INSERT INTO joint_firm38 VALUES(?,?)',[(i,h) for i in ids[:2]])
+            db.executemany('INSERT INTO joint_member38(h,u) VALUES(?,?)',[(h,'1'),(h,'2')])
+            pizza=business.found(db,fixtures.C,'pizza',{'2':6000,'3':4000},self.b.t)
+        def change(route):
+            q=route.request.post_data_json
+            with closing(self.b.connect()) as db,db:
+                db.execute('BEGIN IMMEDIATE')
+                out=business.act(db,fixtures.C,'2',q,self.b.t)
+            route.fulfill(json=out)
+        with patch.dict(ui.FIXTURES['business'],self.b.act('2','view')):
+            p,e=self.open('business',360,'reduce')
+        p.set_default_timeout(5000)
+        p.route('**/business-api',change)
+        p.locator('[data-go="group"]').click()
+        p.locator('[data-joint]').get_by_text('Совместные решения').click()
+        p.get_by_role('button',name='Добавить компанию').click()
+        self.assertEqual(p.locator('#dlg button.firm38').count(),2)   # gas and the new pizzeria, both outside holdings
+        p.locator('#dlg button.firm38').filter(has_text='№%d'%pizza).click()
+        p.locator('[data-proposal]').filter(has_text='Добавить компанию').wait_for()
+        p.locator('[data-joint]').get_by_text('Совместные решения').click()
+        self.assertTrue(p.get_by_role('button',name='Вывести компанию').is_disabled())   # one decision at a time
+        self.assertTrue(p.evaluate("document.documentElement.scrollWidth <= innerWidth+1"))
+        p.screenshot(path=__import__('os').environ.get('SHOT','/dev/null'),full_page=True) if __import__('os').environ.get('SHOT') else None
+        self.assertFalse(e)
+
     def test_mobile_city(self):
         v=self.b.act('1','buy',kind='coffee')
         v=self.b.act('1','buy',kind='kiosk')

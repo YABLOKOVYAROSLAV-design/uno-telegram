@@ -210,7 +210,21 @@ function holding38(g){
  <details><summary>Совместные решения</summary>
  ${sponsorship?`<p>Спонсор Кубка до ${esc(g.sponsor)}</p>`:`<p>Спонсорство на 28 дней даст +6 к спросу. Расход делится пропорционально взносам. Изменение резерва отменит заявку.</p>
  <button class="go" ${g.balance<50000||waiting?'disabled':''} onclick="sponsor38(${g.id})">Спонсорство · 50 000 ₽</button>`}
+ <button class="go" ${waiting||!available38().length?'disabled':''} onclick="addFirm38(${g.id})">Добавить компанию</button>
+ <button class="go" ${waiting?'disabled':''} onclick="removeFirm38(${g.id})">Вывести компанию</button>
  <button class="go" ${waiting?'disabled':''} onclick="if(confirm('Предложить закрыть холдинг и вернуть взносы? Компании останутся у владельцев.'))act({op:'jointClose',h:${g.id}})">Предложить закрытие</button></details></article>`
+}
+function addFirm38(h){
+ const g=S.city.joint.groups.find(x=>x.id===h)
+ sheet(`<span class="kicker36">${esc(g.name)}</span><h2>Добавить компанию</h2>
+ <p>Согласие нужно от всех партнёров холдинга и всех владельцев компании. Её совладельцы станут партнёрами холдинга. Доли и прибыль не меняются.</p>
+ ${available38().map(b=>`<button class="firm38" onclick="act({op:'jointAdd',h:${h},id:${b.id}})"><span class="mark38">${ART[b.kind]||'◆'}</span><span>${esc(b.plan.brand||b.name)}<small>№${b.id} · ваша доля ${pct38(b.mine)}${b.owners.length>1?' · '+b.owners.filter(o=>o.id!==S.me).map(o=>esc(o.name)).join(', '):''}</small></span><b>+</b></button>`).join('')}`)
+}
+function removeFirm38(h){
+ const g=S.city.joint.groups.find(x=>x.id===h)
+ sheet(`<span class="kicker36">${esc(g.name)}</span><h2>Вывести компанию</h2>
+ <p>Нужно согласие всех партнёров. Компания останется у владельцев. Если в холдинге останется меньше двух компаний или партнёров, он закроется, взносы вернутся.</p>
+ ${g.companies.map(b=>`<button class="firm38" onclick="if(confirm('Предложить вывести эту компанию из холдинга?'))act({op:'jointRemove',h:${h},id:${b.id}})"><span class="mark38">${ART[b.kind]||'◆'}</span><span>${esc(b.name)}<small>№${b.id}</small></span><b>−</b></button>`).join('')}`)
 }
 function sponsor38(h){
  const g=S.city.joint.groups.find(x=>x.id===h)

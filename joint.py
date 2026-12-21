@@ -8,7 +8,7 @@ from bank import first, need
 BADGES = ('◆', '▲', '✦', '◉', '⬢')
 DURATION = 3 * bank.DAY
 SPONSOR = 50_000
-ACTIONS = ('joint', 'jointIn', 'jointOut', 'jointSponsor', 'jointClose', 'resolve')
+ACTIONS = ('joint', 'jointIn', 'jointOut', 'jointSponsor', 'jointClose', 'jointAdd', 'jointRemove', 'resolve')
 DECISIONS = ('sell', 'upgrade', 'service', 'supply')
 
 
@@ -94,6 +94,12 @@ def ownership_changed(db,c,bid,t,old_owners):
     if biz.row(db,bid)['status']=='live' and set(biz.holders(db,bid))==set(old_owners):
         return
     db.execute('DELETE FROM joint_firm38 WHERE biz=?',(bid,))
+    prune(db,c,h,t)
+
+
+def prune(db,c,h,t):
+    """After a company leaves: close a holding left with one company or one owner, refund members without a share."""
+    import business as biz
     ids=firms(db,h)
     owners={x for i in ids for x in biz.holders(db,i)}
     if len(ids)<2 or len(owners)<2:
@@ -104,6 +110,15 @@ def ownership_changed(db,c,bid,t,old_owners):
         if user not in owners:
             if n:bank.log(db,c,user,t,'biz',n,n,'Возврат взноса · выход из холдинга')
             db.execute('DELETE FROM joint_member38 WHERE h=? AND u=?',(h,user))
+
+
+def in_gov_bid(db,bid):
+    """Title of an open госзаказ whose bid uses the company: changing teams then would break that bid."""
+    import gov
+    for cid,raw in db.execute("SELECT b.contract,b.roles FROM gov_bid b JOIN gov_contract g ON g.id=b.contract WHERE g.status='open'"):
+        if bid in json.loads(raw):
+            return gov.SCENARIOS[gov.contract(db,cid)['scenario']][1]
+    return None
 
 
 def sponsor_parts(amounts):
@@ -135,6 +150,23 @@ def describe(db,c,u,q,t):
         people={x for owners in shares.values() for x in owners}
         need(len(people)>=2,'Для совместного холдинга нужен хотя бы один партнёр')
         return dict(op=op,ids=sorted(ids),shares=shares,name=name,badge=badge,title='Создать холдинг «'+name+'»'),people
+    if op in ('jointAdd','jointRemove'):
+        h,bid=q.get('h'),q.get('id')
+        amounts=active(db,c,u,h)
+        need(type(bid) is int,'Выберите компанию')
+        name=first(db,'SELECT name FROM joint38 WHERE c=? AND id=?',c,h)
+        gov_title=in_gov_bid(db,bid)
+        if op=='jointAdd':
+            biz.mine(db,c,u,bid)
+            need(not holding(db,bid),'Компания уже входит в совместный холдинг')
+            need(not gov_title,f'Компания стоит в заявке госзаказа «{gov_title}». Добавить её можно после итогов в среду')
+            shares=biz.holders(db,bid)
+            if 'shares' in q:
+                need(q['shares']==shares,'Состав или доли изменились. Обновите страницу')
+            return dict(op=op,h=h,id=bid,ids=[bid],shares=shares,title='Добавить компанию в «'+name+'»'),set(amounts)|set(shares)
+        need(holding(db,bid)==h,'Компания не входит в этот холдинг')
+        need(not gov_title,f'Компания стоит в заявке госзаказа «{gov_title}». Вывести её можно после итогов в среду')
+        return dict(op=op,h=h,id=bid,ids=[bid],title='Вывести компанию из «'+name+'»'),set(amounts)
     if op in ('jointSponsor','jointClose'):
         h=q.get('h')
         amounts=active(db,c,u,h)
@@ -222,6 +254,15 @@ def resolve(db,c,u,q,t):
         db.executemany('INSERT INTO joint_firm38 VALUES(?,?)',[(i,h) for i in body['ids']])
         db.executemany('INSERT INTO joint_member38(h,u) VALUES(?,?)',[(h,x) for x in votes])
         return 'Совместный холдинг создан'
+    if op=='jointAdd':
+        db.execute('INSERT INTO joint_firm38 VALUES(?,?)',(body['ids'][0],body['h']))
+        db.executemany('INSERT OR IGNORE INTO joint_member38(h,u) VALUES(?,?)',[(body['h'],x) for x in body['shares']])
+        invalidate(db,c,body['h'])
+        return 'Компания добавлена в холдинг'
+    if op=='jointRemove':
+        db.execute('DELETE FROM joint_firm38 WHERE biz=?',(body['ids'][0],))
+        prune(db,c,body['h'],t)
+        return 'Компания выведена из холдинга'
     if op=='jointClose':
         close(db,c,body['h'],t)
         return 'Холдинг закрыт, взносы возвращены'

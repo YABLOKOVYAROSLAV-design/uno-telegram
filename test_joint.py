@@ -1,5 +1,6 @@
 """Co-owners, independent reserves, consent, transfers and retries on a local database."""
 from contextlib import closing
+import json
 import unittest
 from time import time_ns
 
@@ -216,3 +217,42 @@ class Joint(unittest.TestCase):
         self.vote('1',pid)
         self.assertEqual(self.safe('3'),500000)
         self.assertFalse(self.status('1')['groups'])
+
+    def test_add_and_remove_company(self):
+        h=self.make(self.ids[:2])
+        with closing(self.connect()) as db,db:
+            pizza=biz.found(db,C,'pizza',{'2':6000,'3':4000},self.t)
+        self.assertRaises(ValueError,self.send,'3','jointAdd',h=h,id=pizza)           # not a member
+        self.assertRaises(ValueError,self.send,'1','jointAdd',h=h,id=pizza)           # not an owner of the company
+        pid=self.proposal('2','jointAdd',h=h,id=pizza)
+        self.assertEqual({v['name'] for v in self.status('3')['decisions'][0]['voters']}, {v['name'] for v in self.status('1')['decisions'][0]['voters']})
+        self.vote('1',pid)
+        self.assertEqual(len(self.status('1')['groups'][0]['companies']),2)
+        self.vote('3',pid)
+        g=self.status('3')['groups'][0]
+        self.assertEqual(([b['id'] for b in g['companies']],len(g['members'])),(self.ids[:2]+[pizza],3))
+        self.assertRaises(ValueError,self.send,'2','jointAdd',h=h,id=pizza)           # already in
+        self.send('3','jointIn',h=h,n=1000)
+        pid=self.proposal('1','jointRemove',h=h,id=pizza)
+        self.vote('2',pid)
+        self.vote('3',pid)
+        g=self.status('1')['groups'][0]
+        self.assertEqual(([b['id'] for b in g['companies']],len(g['members'])),(self.ids[:2],2))
+        self.assertFalse(self.status('3')['groups'])
+        self.assertEqual(self.safe('3'),500000)                                         # reserve returned
+        pid=self.proposal('1','jointRemove',h=h,id=self.ids[1])
+        self.vote('2',pid)
+        self.assertFalse(self.status('1')['groups'])                                    # one company left: closed
+
+    def test_company_in_open_gov_bid_stays_put(self):
+        h=self.make(self.ids[:2])
+        with closing(self.connect()) as db,db:
+            biz.schema(db)
+            w=bank.week(self.t)
+            cid=db.execute('INSERT INTO gov_contract(c,w,scenario,tier,budget,deadline,t) VALUES(?,?,?,?,?,?,?)',(C,w,0,1,20000,self.t+bank.DAY,self.t)).lastrowid
+            db.execute('INSERT INTO gov_bid VALUES(?,?,?,?,?,?)',(cid,'h%d'%h,'1',15000,json.dumps([self.ids[0],None]),self.t))
+            db.execute('INSERT INTO gov_bid VALUES(?,?,?,?,?,?)',(cid,'u1',' 1',15000,json.dumps([None,self.ids[2]]),self.t))
+        with self.assertRaisesRegex(ValueError,'госзаказа'):
+            self.send('1','jointRemove',h=h,id=self.ids[0])
+        with self.assertRaisesRegex(ValueError,'госзаказа'):
+            self.send('1','jointAdd',h=h,id=self.ids[2])
