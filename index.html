@@ -487,7 +487,9 @@ function lobbyBanner(){
  center.className='lobbyCenter';pack.id='lobbyPack';pack.setAttribute('aria-hidden','true');
  const n=s.players.length, word=n===1?'игрок':n>1&&n<5?'игрока':'игроков';
  pack.insertAdjacentHTML('beforeend','<span aria-hidden="true" class="art34 a34-uno"></span>');
- center.append(pack,el('p','За столом '+n+' '+word));return center;
+ center.append(pack,el('p','За столом '+n+' '+word));
+ if(s.tourOpen){const day=el('p','🏆 Турнир дня · партия пойдёт в зачёт, если закончится до 23:00');day.className='tour41';center.append(day)}
+ return center;
 }
 function seatInfo(id){
  const modal=$('seatInfo');modal.dataset.playerView=id;modal.replaceChildren();
@@ -942,7 +944,7 @@ function render(){
   $('playControl').append(play);
  }
  }}}
- if(s.phase==='done'){ if(s.mode!=='duo')s.places.forEach((p,i)=>$('table').append(el('p',(i+1)+'. '+s.names[p]+' · '+(s.places.length-i-1)+' очк. · рейтинг '+((s.delta?.[p]||0)>0?'+':'')+(s.delta?.[p]||0))));award();replay();if(joined&&s.players[0]!==s.me)button('Новая партия','again')}
+ if(s.phase==='done'){ if(s.mode!=='duo')s.places.forEach((p,i)=>$('table').append(el('p',(i+1)+'. '+s.names[p]+' · '+(s.places.length-i-1)+' очк. · рейтинг '+((s.delta?.[p]||0)>0?'+':'')+(s.delta?.[p]||0))));if(s.tour)$('table').append(el('p',s.tourPts?'🏆 Турнир дня · '+Object.entries(s.tourPts).sort((a,b)=>b[1]-a[1]).map(([q,n])=>s.names[q]+' '+n+' очк.').join(', '):'🏆 Турнир дня · партия закончилась после 23:00, в зачёт не идёт'));award();replay();if(joined&&s.players[0]!==s.me)button('Новая партия','again')}
  if(isLeader()){
   const reset=el('button','Создать лобби заново');
   reset.className='kick';

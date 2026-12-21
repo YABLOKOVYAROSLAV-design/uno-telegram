@@ -9,6 +9,7 @@ import zlib
 import time
 from game import require, today, TITLES, rng
 import mafia
+import tourney
 
 GAMES = {'durak':('Дурак',2,6),'poker':('Покер',2,9),'21':('21 очко',1,6),
          'nard':('Нарды',2,2),'city':('Кварталы',2,6),'mafia':('Мафия',4,10)}
@@ -785,8 +786,21 @@ START={'21':start21,'poker':startpoker,'durak':startdurak,'nard':startnard,'city
 GO={'21':go21,'poker':gopoker,'durak':godurak,'nard':gonard,'city':gocity,'mafia':mafia.go}
 
 def table(k,rev=0,button=0):
-    return dict(k=k,rev=rev,button=button,phase='lobby',ps=[],names={},log=[],ready=[],abort=[],
+    s=dict(k=k,rev=rev,button=button,phase='lobby',ps=[],names={},log=[],ready=[],abort=[],
                 stake={'21':100,'durak':100,'poker':1000}.get(k,0),variant='throw',cheat=False,turn=None)
+    if k in tourney.CHIPS and tourney.open_now():set_tour(s,True)
+    return s
+
+def set_tour(s,on):
+    """Турнир дня: the table plays on tournament chips, the wallet is never touched."""
+    k=s['k']
+    if on and not s.get('tour'):s.update(tour=True,moneyStake=s['stake'],stake=tourney.CHIPS[k])
+    elif not on and s.get('tour'):s.update(tour=False,stake=s.pop('moneyStake',s['stake']))
+    else:s['tour']=bool(on)
+
+def paid_table(s):
+    """True when the table's buy-ins and payouts move wallet rubles."""
+    return s['k'] in MONEY and not s.get('tour')
 
 def actor(s):
     if s.get('auction'):return s['auction']['p']
@@ -804,7 +818,9 @@ def legal(s,p):
             if len(ps)<GAMES[k][2]:ops['join']='Занять место'
             return ops
         if host:
-            if k in MONEY:ops['stake']='Взнос'
+            if paid_table(s):ops['stake']='Взнос'
+            if k in tourney.CHIPS and (s.get('tour') or tourney.open_now()):
+                ops['tour']='Играть на кошелёк' if s.get('tour') else 'Турнир дня'
             if k=='durak':ops.update(variant='Переводной',cheat='Шулерство')
             ops['config10']='Формат'
             if k=='city':ops['local']='Правило города'
@@ -831,11 +847,12 @@ def legal(s,p):
     if k=='city' and p in alive(s) and s['mode'] in ('roll','end'):
         ops['vote']='Отозвать голос за подсчёт' if p in s['votes'] else 'Закончить по капиталу'
     if time.time()-s.get('touched',time.time())>=86400:
-        ops['expire']='Вернуть взносы и закрыть стол' if k in MONEY else 'Закрыть зависшую партию'
+        ops['expire']='Вернуть взносы и закрыть стол' if paid_table(s) else 'Закрыть зависшую партию'
     ops['cancel']='Отозвать голос' if p in s['abort'] else 'Отменить партию'
     return ops
 
 def schema(db):
+    tourney.schema(db)
     db.executescript("""
     CREATE TABLE IF NOT EXISTS club_archive(chat INTEGER,game TEXT,rev INTEGER,match INTEGER,day TEXT,body TEXT,PRIMARY KEY(chat,game,rev));
     CREATE TABLE IF NOT EXISTS club_replay(chat INTEGER,game TEXT,match INTEGER,rev INTEGER,data BLOB,PRIMARY KEY(chat,game,match,rev));
@@ -899,17 +916,19 @@ def rake_table(db,chat,s):
 
 def settle_club(db,chat,key,s):
     changes={q:s['paid'][q]-s.get('_fees11',{}).get(q,s['stake']) for q in s['ps']} if s['k'] in MONEY else None
-    bank.finish(db,chat,s['names'],s['ps'],s['winners'],s['k'],s['rev']+1,changes)
-    k=s['k'];lines=['P28  /  '+GAMES[k][0]+' · итоги']
+    tour=s.get('tour')
+    # A tournament match is free: no wallet payouts and no regular game awards, only tournament points.
+    if not tour:bank.finish(db,chat,s['names'],s['ps'],s['winners'],s['k'],s['rev']+1,changes)
+    k=s['k'];lines=['P28  /  '+GAMES[k][0]+(' · Турнир дня' if tour else ' · итоги')]
     for q in s['ps']:
         lost=int(s['loser']==q)
         db.execute("""UPDATE club_players SET games=games+1,wins=wins+?,losses=(CASE WHEN day=? THEN losses ELSE 0 END)+?,day=?
          WHERE chat=? AND game=? AND uid=?""",(int(q in s['winners']),today(),lost,today(),chat,k,q))
         cut=s.get('rake11',{}).get(q,0)
-        transfer(db,chat,k,q,s['paid'][q],GAMES[k][0]+' · итог '+format(changes[q],'+d')+' ₽'+(' · комиссия '+str(cut)+' ₽' if cut else '') if k in MONEY else None)
-        lines.append(('★ ' if q in s['winners'] else '')+s['names'][q]+(f"  {changes[q]:+} ₽" if k in MONEY else ''))
+        if not tour:transfer(db,chat,k,q,s['paid'][q],GAMES[k][0]+' · итог '+format(changes[q],'+d')+' ₽'+(' · комиссия '+str(cut)+' ₽' if cut else '') if k in MONEY else None)
+        lines.append(('★ ' if q in s['winners'] else '')+s['names'][q]+(f"  {changes[q]:+} ₽" if k in MONEY and not tour else ''))
     if k=='poker':
-        lines=['P28  /  Покер · '+('Делёж' if len(s['winners'])>1 else 'Победа')+' · '+', '.join(s['names'][q] for q in s['winners']),s['why']]
+        lines=['P28  /  Покер · '+('Турнир дня · ' if tour else '')+('Делёж' if len(s['winners'])>1 else 'Победа')+' · '+', '.join(s['names'][q] for q in s['winners']),s['why']]
         if s.get('hands10'):
             lines.extend(f"Раздача {i} · "+', '.join(s['names'][q] for q in a['winners']) for i,a in enumerate(s['hands10'],1))
         if not s.get('hands10') and len(s.get('pots',()))>1:
@@ -918,7 +937,7 @@ def settle_club(db,chat,key,s):
         if not s.get('hands10') and s['board']:lines.append('Стол · '+' '.join(map(label,s['board'])))
         for q in sorted(s['ps'],key=lambda x:-s['paid'][x]):
             result=None if s.get('hands10') else s.get('five',{}).get(q)
-            lines.append(s['names'][q]+' · '+s['outcomes'][q]+f" · {s['paid'][q]-s['stake']:+} ₽"+(' · '+result['title']+'  '+' '.join(map(label,result['cards'])) if result else ''))
+            lines.append(s['names'][q]+' · '+s['outcomes'][q]+f" · {s['paid'][q]-s['stake']:+}"+(' фишек' if tour else ' ₽')+(' · '+result['title']+'  '+' '.join(map(label,result['cards'])) if result else ''))
     if k=='city':
         lines[0]+=' · '+mapdata(s)['name']
         lines.append('Звания сегодня')
@@ -929,21 +948,28 @@ def settle_club(db,chat,key,s):
         lines.extend(('★ ' if q in s['winners'] else '')+s['names'][q]+' · '+mafia.ROLES[s['_roles'][q]] for q in s['ps'])
     if k=='21':lines.append('Банк · '+str(score21(s,s['_bank'])))
     if k=='durak' and s['loser']:lines.append('Дурак · '+s['names'][s['loser']])
+    if tour:
+        got=s.get('tourPts')
+        lines.append('Очки турнира · '+', '.join(s['names'][q]+' '+str(n) for q,n in sorted(got.items(),key=lambda x:-x[1])) if got else 'Партия закончилась после 23:00 и в зачёт турнира не идёт')
     if not quiet(db,chat,k):
         db.execute('INSERT INTO club_messages(chat,game,room,text) VALUES(?,?,?,?)',(chat,k,key,'\n'.join(lines)[:3800]))
 
 def transition(db,chat,key,s,p,name,a,photo=""):
-    k=s['k'];op=a['op'];ps=s['ps'];money=k in MONEY
+    k=s['k'];op=a['op'];ps=s['ps'];money=paid_table(s)
     cost=s['stake']*s.get('series10',1)
     require(op in legal(s,p),'Действие недоступно. Проверьте очередь.')
     if op=='clear':
         return table(k,s['rev'],s['button'])
     if op=='expire':
-        for q in ps:transfer(db,chat,k,q,s.get('_fees11',{}).get(q,cost))
+        if money:
+            for q in ps:transfer(db,chat,k,q,s.get('_fees11',{}).get(q,cost))
         return table(k,s['rev'],s['button'])
     if op=='rematch':
         nxt=table(k,s['rev'],s['button']+1)
-        nxt.update(ps=ps,names=s['names'],photos=s.get('photos',{}),variant=s['variant'],stake=s.get('stakeHand10',s['stake']))
+        nxt.update(ps=ps,names=s['names'],photos=s.get('photos',{}),variant=s['variant'])
+        stake=s.get('moneyStake') if s.get('tour') else s.get('stakeHand10',s['stake'])
+        if nxt.get('tour'):nxt['moneyStake']=stake
+        else:nxt['stake']=stake
         for field in ('cheat','local','pieces','pack10','teams10','long10','target10','black10','series10','timer10'):
             if field in s:nxt[field]=s[field]
         if k=='city':nxt['fallback']=s.get('mapid','iva')
@@ -952,6 +978,8 @@ def transition(db,chat,key,s,p,name,a,photo=""):
     if op=='again':
         return table(k,s['rev'],s['button']+1)
     if op=='join':
+        # The first player to sit down sets the table: Турнир дня in the evening, the wallet otherwise.
+        if not ps and k in tourney.CHIPS:set_tour(s,tourney.open_now())
         account(db,chat,k,p,name);ps.append(p);s.setdefault('photos',{})[p]=photo;s['names'][p]=name;say(s,name+' за столом')
     elif op=='leave' or op.startswith('kick:'):
         q=p if op=='leave' else op.split(':')[1];ps.remove(q);s.get('ballot',{}).pop(q,None);s.get('photos',{}).pop(q,None);s['ready']=[];say(s,s['names'].pop(q)+' покидает стол')
@@ -966,6 +994,10 @@ def transition(db,chat,key,s,p,name,a,photo=""):
         s.update(stake=a['n'],ready=[])
     elif op=='cheat':
         s.update(cheat=not s.get('cheat'),ready=[])
+    elif op=='tour':
+        require(s.get('tour') or tourney.open_now(),'Турнир дня идёт с 20:00 до 23:00')
+        set_tour(s,not s.get('tour'));s['ready']=[]
+        say(s,'Турнир дня · играем на фишки' if s['tour'] else 'Игра на кошелёк')
     elif op=='piece':
         require(a.get('id') in ('car','sail','star','crown','gem','jet'),'Выбери фишку')
         s.setdefault('pieces',{})[p]=a['id']
@@ -984,8 +1016,12 @@ def transition(db,chat,key,s,p,name,a,photo=""):
             require(not money or wallet(db,chat,k,p)[0]>=cost,'Не хватает ₽ в кошельке. Уменьшите взнос.')
             s['ready'].append(p)
     elif op=='start':
-        for q in ps:transfer(db,chat,k,q,-cost)
-        say(s,'Партия началась')
+        if s.get('tour'):
+            require(tourney.open_now(),'Турнир дня закрыт. Выключите турнирный режим, чтобы играть на кошелёк')
+            s['tourDay']=tourney.day()
+        for q in ps:
+            if money:transfer(db,chat,k,q,-cost)
+        say(s,'Турнир дня · партия на фишки' if s.get('tour') else 'Партия началась')
         if k=='city':s['lockedMap']=chosen(s)
         s['phase']='game';START[k](s)
     elif op=='vote':
@@ -1000,14 +1036,15 @@ def transition(db,chat,key,s,p,name,a,photo=""):
         if p in s['abort']:s['abort'].remove(p)
         else:s['abort'].append(p)
         if set(ps)==set(s['abort']):
-            for q in ps:transfer(db,chat,k,q,s.get('_fees11',{}).get(q,cost))
+            if money:
+                for q in ps:transfer(db,chat,k,q,s.get('_fees11',{}).get(q,cost))
             return table(k,s['rev'],s['button'])
     else:
         if k=='city' and s['votes']:
             s['votes']=[]
             say(s,'Поле изменилось. Для итогов нужно новое голосование')
         if k=='21' and op in ('double','split'):
-            transfer(db,chat,k,p,-cost)
+            if money:transfer(db,chat,k,p,-cost)
             s.setdefault('_fees11',{})[p]=2*cost
         GO[k](s,p,op,a)
     if k=='city' and s['phase'] in ('game','done'):check_festival(s)
@@ -1028,7 +1065,11 @@ def transition(db,chat,key,s,p,name,a,photo=""):
         if score[p]<s.get('target10',1):
             s.update(phase='game');startnard(s);return s
     if s['phase']=='done':
-        rake_table(db,chat,s)
+        if money:rake_table(db,chat,s)
+        if s.get('tour'):
+            got=tourney.record(db,chat,k,s['rev']+1,ps,tourney.club_groups(s),s['names'])
+            s['tourPts']=got
+            if got is None:say(s,'Турнир дня · партия закончилась после 23:00, в зачёт не идёт')
         remember(db,chat,s)
         settle_club(db,chat,key,s)
     return s
@@ -1048,6 +1089,7 @@ def view(db,chat,s,p):
         if '_roles' in s:mafia.view(s,p,v)
     if done and k=='durak':v['fair9']=s.get('_fair9',{})
     if k=='city':v['curve9']=s.get('_curve9',[])
+    if k in tourney.CHIPS:v.update(tour=bool(s.get('tour')),tourOpen=tourney.open_now(),tourCloses=tourney.closes())
     if k in MONEY:
         n,last=wallet(db,chat,k,p)
         v.update(balance=n,unitName=MONEY[k],stakes=stakes(k),skins=[it for it, in db.execute('SELECT item FROM club_skins WHERE chat=? AND uid=? AND game=?',(chat,p,k))])
@@ -1074,7 +1116,7 @@ def view(db,chat,s,p):
             v['bank']=s['_bank'] if done else s['_bank'][:1]
             v['points']=score21(s,v['hand'])
             v['fees11']=s.get('_fees11',{})
-            if n<s['stake']:
+            if n<s['stake'] and not s.get('tour'):
                 v['ops'].pop('double',None);v['ops'].pop('split',None)
             if done:
                 v['splits11']=s.get('_split11',{})
@@ -1098,6 +1140,8 @@ def transact(connect,auth,a):
         if k=='home' and op in ('archive','book','invite','evening'):
             a['key']=key
             return book(db,chat,p,a)
+        if k=='home' and op=='tour':
+            return tourney.info(db,chat,p)
         if k=='home' and op=='quiet':
             game=a.get('game')
             require(game in NOTIFY,'Такой игры нет')
@@ -1117,8 +1161,8 @@ def transact(connect,auth,a):
             bank.ensure(db,chat,p,name)
             bank.daily(db,chat,p,int(time.time()))
             tables=dict((x,json.loads(y)) for x,y in db.execute('SELECT game,body FROM club_tables WHERE chat=?',(chat,)))
-            u=json.loads(row[1]);tables['uno']=dict(ps=u['players'],phase=u['phase'],photos=u.get('avatars',{}),names=u['names'])
-            return dict(economy=bank.economy.summary(db,chat,p,int(time.time())),tables={x:dict(n=len(y['ps']),phase=y['phase'],mine=p in y['ps'],guests=[[y['names'].get(q,''),y.get('photos',{}).get(q,'')] for q in y['ps'][:5]]) for x,y in tables.items()},
+            u=json.loads(row[1]);tables['uno']=dict(ps=u['players'],phase=u['phase'],photos=u.get('avatars',{}),names=u['names'],tour=u.get('tour'))
+            return dict(economy=bank.economy.summary(db,chat,p,int(time.time())),tour=tourney.info(db,chat,p),tables={x:dict(n=len(y['ps']),phase=y['phase'],mine=p in y['ps'],tour=bool(y.get('tour')),guests=[[y['names'].get(q,''),y.get('photos',{}).get(q,'')] for q in y['ps'][:5]]) for x,y in tables.items()},
                         wallets={x:wallet(db,chat,x,p)[0] for x in MONEY},safe=bank.first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',chat,p),equip=bank.persona(db,chat,p),me=p,name=name,photo=photo,admin=is_admin(p))
         row=db.execute('SELECT body FROM club_tables WHERE chat=? AND game=?',(chat,k)).fetchone()
         s=json.loads(row[0]) if row else table(k)
