@@ -38,6 +38,10 @@ def game_page(filename, *, depth=True):
     design = b'<style id="p30-design-system">' + P30_CSS + b"</style>"
     ui = b'<script id="p30-ui">' + P30_UI + b"</script>"
     renderer = b'<script id="p31-uno-renderer">' + P31_RENDERER + b"</script>" if filename == "index.html" else b""
+    if filename in ("business.html","sport.html"):
+        module = Path(__file__).with_name(filename.replace(".html","-world.js")).read_bytes()
+        page = page.replace(b"/* WORLD */", module, 1)
+        design += b"<style>" + Path(__file__).with_name("world.css").read_bytes() + b"</style>"
     return page.replace(end, (DEPTH if depth else b"") + design + renderer + ui + end, 1)
 
 
@@ -1361,13 +1365,14 @@ def release_backup():
     if not Path(DB).is_file() or not Path(DB).stat().st_size:return
     dest=Path(DB).resolve().parent/'p28-backups'
     dest.mkdir(exist_ok=True)
-    name=dest/'before-wallet-13.sqlite'  # taken once, right before the 13.0 wallet move
+    name=dest/'before-city-sport.sqlite'  # dedicated pre-migration snapshot, keep the wallet snapshot
     if name.exists():return
     temp=name.with_suffix('.tmp')
     with closing(connect()) as source,closing(sqlite3.connect(temp)) as copy:
         source.backup(copy,pages=128)
         if copy.execute("PRAGMA quick_check").fetchone()[0]!='ok':raise ValueError("SQLite check")
     temp.replace(name)
+    print("CitySport | pre-migration backup verified",flush=True)
 
 
 async def visual34(request):
@@ -1494,7 +1499,7 @@ COMMANDS11={
 'score':'Таблица Уно','today':'Уно сегодня','yesterday':'Уно вчера','ranks':'Звания в Уно','me':'Рекорды Уно','versus':'Ответь на сообщение соперника',
 'sport':'Футбол','live':'Матчи в эфире','matches':'Расписание','balance':'Счета спорта','bets':'Мои купоны рейтинга','sportme':'Мой спортивный профиль',
 'sporttop':'Прибыль за неделю','sportall':'Прибыль за всё время','sporthistory':'Архив рейтинга','sportstatus':'Состояние SStats',
-'stocks':'Биржа · симулятор','markets':'Прогнозы · Polymarket и свои рынки','business':'Бизнес · кофейня, контора, автоматы, ломбард','start':'Меню группы','monopoly':'Кварталы','nardy':'Нарды'}
+'stocks':'Биржа · симулятор','markets':'Прогнозы · Polymarket и свои рынки','business':'Бизнес · город, холдинги и торги','start':'Меню группы','monopoly':'Кварталы','nardy':'Нарды'}
 def register11():
     try:telegram('setMyCommands',dict(commands=[dict(command=k,description=v) for k,v in COMMANDS11.items()],scope=dict(type='all_group_chats')))
     except Exception:print('P28: group menu not updated',flush=True)
@@ -1638,7 +1643,7 @@ if __name__=="__main__":
         except Exception as e:print("Backup failed",type(e).__name__,flush=True)
     release_backup()
     setup()
-    print("P28 CLUB 13.0 | SQLite",DB,"| Volume",os.getenv("RAILWAY_VOLUME_MOUNT_PATH","not detected"),flush=True)
+    print("CitySport | SQLite",DB,"| Volume",os.getenv("RAILWAY_VOLUME_MOUNT_PATH","not detected"),flush=True)
     threading.Thread(target=bank.rate_worker,args=(connect,),daemon=True).start()
     threading.Thread(target=backups,daemon=True).start()
     if DB!=":memory:":threading.Thread(target=weekly_backups,daemon=True).start()

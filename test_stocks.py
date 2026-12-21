@@ -2,7 +2,7 @@
 from contextlib import closing
 from decimal import Decimal
 from pathlib import Path
-from unittest import TestCase
+from unittest import TestCase, mock
 import json
 import sqlite3
 import tempfile
@@ -28,7 +28,9 @@ class Broker(TestCase):
             bank.log(db, 1, '1', 0, 'award', 1_000_000, 1_000_000, 'test')
         stocks.INST.clear(); stocks.Q.clear()
         self.addCleanup(stocks.Q.clear); self.addCleanup(stocks.INST.clear)
-        stocks.fx = (Decimal('80'), '19.12.2026', time.time())
+        self.clock = int(time.time())
+        self.enterContext(mock.patch.object(stocks, 'now_ts', side_effect=lambda: self.clock))
+        stocks.fx = (Decimal('80'), '19.12.2026', self.clock)
         self.t = int(time.time()) - 600
         self.share('SBER', 300, lot=10)
         self.rev = self.act()['rev']
@@ -36,14 +38,19 @@ class Broker(TestCase):
     def share(self, code, price, lot=1, t=None, cur='RUB', **kw):
         stocks.INST[code] = dict(code=code, name=code, cat='ru' if cur == 'RUB' else 'us', cur=cur, lot=lot, kind=kw.pop('kind', 'share'),
                                  board='TQBR' if cur == 'RUB' else 'US', **kw.pop('info', {}))
-        stocks.publish(code, P(price), t or self.t, P(price), **kw)
+        self.trade(code, P(price), t or self.t, P(price), **kw)
+
+    def trade(self, code, px, t, *args, **kw):
+        # A printed trade must have occurred by the time the feed publishes it.
+        self.clock = max(self.clock, t)
+        stocks.publish(code, px, t, *args, **kw)
 
     def act(self, op='view', **b):
         with closing(self.connect()) as db, db:
             b = dict(b, op=op)
             if op != 'view':
                 b['rev'] = self.rev
-            a = stocks.account(db, 1, '1', 'A', b, int(time.time()))
+            a = stocks.account(db, 1, '1', 'A', b, self.clock)
             self.rev = a['rev']
             return a
 
@@ -70,7 +77,7 @@ class Broker(TestCase):
         self.assertGreater(a['rub_hold'], 0)
         stocks.sweep(self.connect)                                  # no trade after the order yet
         self.assertEqual(self.act()['positions'], {})
-        stocks.publish('SBER', P(310), int(time.time()) + 1)       # the next printed trade
+        self.trade('SBER', P(310), int(time.time()) + 1)       # the next printed trade
         stocks.sweep(self.connect, int(time.time()) + 2)
         a = self.act()
         cost = 100 * 31000
@@ -94,14 +101,14 @@ class Broker(TestCase):
         self.assertEqual(a['rub_hold'], 0)
         self.act('order', code='SBER', side='buy', kind='limit', q=100, target=P(290))
         now = int(time.time())
-        stocks.publish('SBER', P(295), now + 1); stocks.sweep(self.connect, now + 2)
+        self.trade('SBER', P(295), now + 1); stocks.sweep(self.connect, now + 2)
         self.assertEqual(self.act()['positions'], {})
-        stocks.publish('SBER', P(289), now + 3); stocks.sweep(self.connect, now + 4)
+        self.trade('SBER', P(289), now + 3); stocks.sweep(self.connect, now + 4)
         a = self.act()
         self.assertEqual(a['positions']['SBER']['q'], 100)
         a = self.act('order', code='SBER', side='sell', kind='stop', q=100, target=P(280))
         self.assertRaises(ValueError, self.act, 'order', code='SBER', side='sell', kind='market', q=10)  # all shares are in the stop
-        stocks.publish('SBER', P(279), now + 10); stocks.sweep(self.connect, now + 11)
+        self.trade('SBER', P(279), now + 10); stocks.sweep(self.connect, now + 11)
         a = self.act()
         self.assertEqual(a['positions'], {})
         self.assertLess(a['realized'], 0)
@@ -115,7 +122,7 @@ class Broker(TestCase):
         self.assertEqual(a['usd'], 50_000)
         self.assertEqual(a['rub'], 10_000_000 - 4_000_000 - (4_000_000 * 50 // 10000 + 1))
         self.act('order', code='AAPL', side='buy', kind='market', q=2)
-        stocks.publish('AAPL', P(201), int(time.time()) + 1); stocks.sweep(self.connect, int(time.time()) + 2)
+        self.trade('AAPL', P(201), int(time.time()) + 1); stocks.sweep(self.connect, int(time.time()) + 2)
         a = self.act()
         self.assertEqual(a['positions']['AAPL']['q'], 2)
         self.assertEqual(a['usd'], 50_000 - 40_200 - stocks.fee(40_200))
@@ -133,9 +140,10 @@ class Broker(TestCase):
         self.act('deposit', amount=100_000)
         self.act('order', code='SBER', side='buy', kind='market', q=100)
         now = int(time.time())
-        stocks.publish('SBER', P(300), now + 1); stocks.sweep(self.connect, now + 2)
+        self.trade('SBER', P(300), now + 1); stocks.sweep(self.connect, now + 2)
+        self.act()  # Read the revision after the buy filled.
         self.act('order', code='SBER', side='sell', kind='market', q=100)
-        stocks.publish('SBER', P(400), now + 3); stocks.sweep(self.connect, now + 4)
+        self.trade('SBER', P(400), now + 3); stocks.sweep(self.connect, now + 4)
         a = self.act()
         profit = a['tax_base']
         self.assertGreater(profit, 900_000)
@@ -149,7 +157,7 @@ class Broker(TestCase):
         self.act('deposit', amount=100_000)
         self.act('order', code='SU1', side='buy', kind='market', q=10)
         now = int(time.time())
-        stocks.publish('SU1', P(1000), now + 1); stocks.sweep(self.connect, now + 2)
+        self.trade('SU1', P(1000), now + 1); stocks.sweep(self.connect, now + 2)
         self.assertEqual(self.act()['positions']['SU1']['q'], 10)
         with closing(self.connect()) as db, db:
             db.execute("UPDATE inv_pos SET since=since-5*86400")
@@ -169,7 +177,7 @@ class Broker(TestCase):
         self.act('fx', side='buy', usd=100_000)
         self.act('order', code='NVDA', side='buy', kind='market', q=1)
         now = int(time.time())
-        stocks.publish('NVDA', P(500), now + 1); stocks.sweep(self.connect, now + 2)
+        self.trade('NVDA', P(500), now + 1); stocks.sweep(self.connect, now + 2)
         with closing(self.connect()) as db, db:
             db.execute("UPDATE inv_pos SET since=since-5*86400")
             stocks.us_events(db, 'NVDA', {'splits': {'1': dict(date=now - 86400, numerator=10, denominator=1)},

@@ -108,14 +108,14 @@ class Wallet(TestCase):
             casino.schema(db)
         def play(action='view',arg=None,rev=None):
             return casino.transact(self.connect,lambda u: ('room',u,'Player',''),
-                                   dict(auth='1',action=action,arg=arg,rev=rev))
+                                   dict(auth='1',action=action,arg=arg,rev=rev,rules=21))
         self.assertEqual(play()['balance'],31000)   # wallet + daily bonus
         with patch('casino.randbelow',return_value=0):
-            self.assertEqual(play('slots',100,0)['balance'],32100)
+            self.assertEqual(play('slots',100,0)['balance'],32640)
             self.assertRaises(ValueError,play,'slots',100,0)
             play('flight',100,1)
-            self.assertEqual(play('route',2,2)['round']['pay'],240)
-            self.assertEqual(play('take',None,3)['balance'],32240)
+            self.assertEqual(play('route',2,2)['round']['pay'],300)
+            self.assertEqual(play('take',None,3)['balance'],32840)
             play('mine',100,4)
         with patch('casino.randbelow',return_value=5):
             play('dig',2,5)
@@ -123,9 +123,9 @@ class Wallet(TestCase):
             self.assertEqual(play()['round']['path'],[2])
         with patch('casino.randbelow',return_value=0):
             self.assertIsNone(play('dig',0,6)['round'])
-        self.assertEqual(play()['balance'],32140)
+        self.assertEqual(play()['balance'],32740)
         b=self.request('1')
-        self.assertEqual(b['safe'],32140)
+        self.assertEqual(b['safe'],32740)
         self.assertTrue(any(x['label'].startswith('Казино · Слоты') for x in b['history']))
         self.assertRaises(ValueError,play,'slots',100000,9)
 
@@ -135,7 +135,7 @@ class Wallet(TestCase):
             casino.schema(db)
         def play(action='view',arg=None,rev=None):
             return casino.transact(self.connect,lambda u: ('room',u,'Player',''),
-                                   dict(auth='1',action=action,arg=arg,rev=rev))
+                                   dict(auth='1',action=action,arg=arg,rev=rev,rules=21))
         start=play()
         self.assertRaises(ValueError,play,'tower',100,start['rev'])
         # A tower round left open before the update: two floors climbed, 216 on the table.

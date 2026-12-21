@@ -94,7 +94,7 @@ class ActiveUno(unittest.TestCase):
                 r.fulfill(content_type='text/html; charset=utf-8',body=html)
             else:r.abort()
         page.route('**/*',route)
-        page.route_web_socket('**/*',lambda ws:ws.close())
+        page.route_web_socket('**/*',lambda ws:None)
         page.goto('https://p31.test/arena')
         expect(page.locator('#p31-turnbar')).to_be_visible(timeout=10000)
         expect(page.locator('#deck')).to_be_visible()

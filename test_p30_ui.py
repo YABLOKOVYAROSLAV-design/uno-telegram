@@ -93,7 +93,7 @@ class Responsive(unittest.TestCase):
                 r.abort()
 
         page.route("**/*", route)
-        page.route_web_socket("**/*", lambda ws: ws.close())
+        page.route_web_socket("**/*", lambda ws: None)  # intercept offline, no synchronous close during navigation
         page.goto("https://p30.test/" + name)
         page.locator(EXPECTED[name]).first.wait_for(timeout=8000)
         page.evaluate("document.fonts.ready")
