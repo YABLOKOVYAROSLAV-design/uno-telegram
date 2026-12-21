@@ -305,7 +305,8 @@ function preview36(id){
 // Госзаказ: недельные сценарии клуба с закрытыми заявками команд.
 const gov39q=v=>esc(JSON.stringify(v))
 let govTeam39=null
-function govDot39(){return !!S.gov?.contracts?.some(c=>c.status==='open'&&c.teams?.length&&!c.mine?.length)}
+function govDot39(){return !!S.gov?.contracts?.some(c=>c.status==='open'&&(c.teams?.length&&!c.mine?.length||c.asks?.some(a=>a.status==='wait')))}
+const govSubName39={wait:'ждёт подтверждения',yes:'подтвердил',no:'отказался'}
 function govFirm39(id,kind){
  const b=S.club.find(x=>x.id===id)
  const k=kind||b?.kind||''
@@ -317,7 +318,8 @@ function govRules39(){
  <p>Каждый понедельник клуб публикует до двух случайных сценариев. Сценарий появляется, только если его могут взять хотя бы две команды.</p>
  <p>Заявки закрытые до среды 20:00 по Москве. Чужие цены не видны.</p>
  <p>Команда это совместный холдинг или один игрок с компаниями, где он основной владелец вне холдингов.</p>
- <p>В роли ставятся свои бизнесы. Один бизнес занимает одну роль. Роль можно оставить пустой, тогда ${r.missing}% оплаты уходит в фонд клуба.</p>
+ <p>В роли ставятся свои бизнесы или бизнесы других игроков на подряд. Подряд должен подтвердить владелец до конца приёма заявок, иначе роль считается пустой. Бизнес на подряде получает свою часть оплаты в кассу, а дальше она делится по его долям. Цену заявки владелец подряда не видит.</p>
+ <p>Один бизнес занимает одну роль. Роль можно оставить пустой, тогда ${r.missing}% оплаты уходит в фонд клуба.</p>
  <p>Побеждает самая низкая цена. Каждый уровень улучшения участвующих фирм снижает цену в зачёт на ${r.discount}%, максимум на ${r.maxDiscount}%. Если заявка одна, она получит не больше ${r.single}% бюджета.</p>
  <p>Оплата приходит в кассы фирм ${r.parts} равными частями, по одной в день, и делится по долям владельцев. Фирму с активным госзаказом нельзя продать клубу.</p>
  <p>До 3 января открыт только уровень 1. С 4 по 17 января уровни 1 и 2. С 18 января все уровни. Бюджет берётся только из фонда клуба, не больше ${rub(r.cap)}.</p></div></details>`
@@ -328,14 +330,18 @@ function govOpen39(c){
   const team=S.gov.teams.find(t=>t.key===b.team)
   return `<div class="sum"><div class="row"><b>Ваша заявка${team?' · '+esc(team.name):''}</b><b class="gold">${rub(b.price)}</b></div>
   <small>Скидка ${b.discount}% · в зачёт ${rub(Math.round(b.price*(100-b.discount)/100))} · подал ${esc(b.by)}</small>
-  ${c.roles.map((r,i)=>`<div class="row"><small>${esc(r.name)}</small><small>${b.roles[i]?govFirm39(b.roles[i]):'Без исполнителя'}</small></div>`).join('')}
+  ${c.roles.map((r,i)=>{const id=b.roles[i],st=id&&b.subs?.[id]
+   return `<div class="row"><small>${esc(r.name)}</small><small>${id?govFirm39(id):'Без исполнителя'}${st?` · подряд, <span class="${st==='yes'?'up':st==='no'?'down':'gold'}">${govSubName39[st]||''}</span>`:''}</small></div>`}).join('')}
   <div class="acts"><button onclick="govSheet39(${c.id},${gov39q(b.team)})">Изменить</button><button onclick="govCancel39(${c.id},${gov39q(b.team)})">Отозвать</button></div></div>`}).join('')
+ const asks=(c.asks||[]).map(a=>`<div class="sum"><div class="row"><b>Подряд для ${esc(a.teamName)}</b><small class="${a.status==='yes'?'up':a.status==='no'?'down':'gold'}">${a.status==='wait'?'ждёт ответа':a.status==='yes'?'вы подтвердили':'вы отказались'}</small></div>
+  <small>${govFirm39(a.biz,a.kind)} на роль «${esc(a.role)}». Оплата за роль придёт в кассу бизнеса.</small>
+  <div class="acts">${a.status!=='yes'?`<button class="main" onclick="govSub39(${c.id},${gov39q(a.team)},${a.biz},true)">Подтвердить</button>`:''}${a.status!=='no'?`<button onclick="govSub39(${c.id},${gov39q(a.team)},${a.biz},false)">Отказаться</button>`:''}</div></div>`).join('')
  const free=(c.teams||[]).filter(k=>!(c.mine||[]).some(b=>b.team===k))
  const foot=mine+(free.length?`<button class="go main" onclick="govSheet39(${c.id},${gov39q(free[0])})">Подать заявку</button>`:c.mine?.length?'':'<p class="note">Ни один ваш бизнес не подходит под роли этого сценария.</p>')
  return `<div class="card"><div class="row"><b>${esc(c.title)}</b><span class="tag on">Уровень ${c.tier}</span></div>
  <div class="row" style="margin-top:6px"><span>Бюджет</span><b class="gold">${rub(c.budget)}</b></div>
  <small>Заявки до ${dt(c.deadline)} МСК · Заявок: ${c.bids}</small>
- <div style="margin-top:10px">${roles}</div>${foot}</div>`
+ <div style="margin-top:10px">${roles}</div>${asks}${foot}</div>`
 }
 function govDone39(c){
  if(c.status==='void')return `<div class="card"><div class="row"><b>${esc(c.title)}</b><span class="tag">Не состоялся</span></div><small>Заявок не было, бюджет перенесён на следующую неделю.</small></div>`
@@ -346,7 +352,7 @@ function govDone39(c){
  <div class="row"><span>Оплата фирмам</span><b>${rub(c.firmsPay)}</b></div>
  ${c.pay>c.firmsPay?`<small>В фонд за пустые роли ${rub(c.pay-c.firmsPay)}</small>`:''}
  <div style="margin-top:10px"><div class="row"><small>Выплаты ${c.parts}/${parts}${c.start?' · с '+esc(c.start):''}</small><small>${rub(paid)}</small></div><div class="bar"><i style="width:${Math.min(100,c.parts/parts*100)}%"></i></div></div>
- <div style="margin-top:8px">${(c.firms||[]).map(f=>`<div class="row"><small>${esc(f.role)}</small><small>${govFirm39(f.id,f.kind)}${f.gone?' · выбыл':''}</small></div>`).join('')}</div></div>`
+ <div style="margin-top:8px">${(c.firms||[]).map(f=>`<div class="row"><small>${esc(f.role)}</small><small>${govFirm39(f.id,f.kind)}${f.sub?' · подряд':''}${f.gone?' · выбыл':''}</small></div>`).join('')}</div></div>`
 }
 function gov39(){
  const G=S.gov
@@ -372,7 +378,8 @@ function govSheet39(id,team){
  ${c.roles.map((role,i)=>{
   const kinds=role.kinds.map(k=>k.kind),cur=bid?.roles[i]
   const opts=T.firms.filter(f=>kinds.includes(f.kind)&&(!f.busy||f.id===cur))
-  return `<label style="display:block;margin-top:10px"><small>${esc(role.name)}</small><select data-role39="${i}" onchange="govCalc39(${c.id})"><option value="">Без исполнителя (${r.missing}% в фонд)</option>${opts.map(f=>`<option value="${f.id}" ${f.id===cur?'selected':''}>${govFirm39(f.id,f.kind)} · ${f.level} ур.</option>`).join('')}</select></label>`}).join('')}
+  const subs=(S.gov.club||[]).filter(f=>f.team!==T.key&&kinds.includes(f.kind)&&(!f.busy||f.id===cur))
+  return `<label style="display:block;margin-top:10px"><small>${esc(role.name)}</small><select data-role39="${i}" onchange="govCalc39(${c.id})"><option value="">Без исполнителя (${r.missing}% в фонд)</option>${opts.map(f=>`<option value="${f.id}" ${f.id===cur?'selected':''}>${govFirm39(f.id,f.kind)} · ${f.level} ур.</option>`).join('')}${subs.length?`<optgroup label="Подряд, нужно подтверждение владельца">${subs.map(f=>`<option value="${f.id}" ${f.id===cur?'selected':''}>${govFirm39(f.id,f.kind)} · ${f.level} ур. · ${esc(f.teamName)}</option>`).join('')}</optgroup>`:''}</select></label>`}).join('')}
  <label style="display:block;margin-top:10px"><small>Цена, ₽ · до ${rub(c.budget)}</small><input id="price39" type="number" inputmode="numeric" min="1" max="${c.budget}" value="${bid?.price||''}" placeholder="Например, ${Math.round(c.budget*.8)}" oninput="govCalc39(${c.id})"></label>
  <p class="note">Если заявка окажется единственной, оплата составит не больше ${rub(c.single)} (${r.single}% бюджета).</p>
  <div class="sum" id="calc39"></div><div class="err" id="err39"></div>
@@ -383,10 +390,11 @@ function govPick39(){return [...document.querySelectorAll('[data-role39]')].map(
 function govCalc39(id){
  const c=S.gov.contracts.find(x=>x.id===id),T=S.gov.teams.find(t=>t.key===govTeam39),r=S.gov.rules
  const roles=govPick39(),ids=roles.filter(Boolean)
- const levels=ids.reduce((n,i)=>n+Math.max(0,(T.firms.find(f=>f.id===i)?.level||1)-1),0)
+ const levels=ids.reduce((n,i)=>n+Math.max(0,((S.gov.club||[]).find(f=>f.id===i)||T.firms.find(f=>f.id===i))?.level-1||0),0)
+ const outside=ids.filter(i=>!T.firms.some(f=>f.id===i)).length
  const d=Math.min(r.maxDiscount,r.discount*levels),price=parseInt($('price39').value)||0
  const empty=roles.length-ids.length
- $('calc39').innerHTML=`<div class="row"><span>Скидка за уровни</span><b>${d}%</b></div><div class="row"><span>Цена в зачёт</span><b>${price?rub(Math.round(price*(100-d)/100)):'не указана'}</b></div>${empty?`<small>Пустых ролей: ${empty}. В фонд уйдёт ${r.missing}% оплаты.</small>`:''}${price>c.budget?'<small class="down">Цена выше бюджета</small>':''}`
+ $('calc39').innerHTML=`<div class="row"><span>Скидка за уровни</span><b>${d}%</b></div><div class="row"><span>Цена в зачёт</span><b>${price?rub(Math.round(price*(100-d)/100)):'не указана'}</b></div>${empty?`<small>Пустых ролей: ${empty}. В фонд уйдёт ${r.missing}% оплаты за каждую.</small>`:''}${outside?`<small style="display:block">Подряд: ${outside}. Без подтверждения владельца до конца приёма заявок роль будет пустой.</small>`:''}${price>c.budget?'<small class="down">Цена выше бюджета</small>':''}`
  return {roles,ids,price}
 }
 async function sendGov39(id){
@@ -395,6 +403,9 @@ async function sendGov39(id){
  if(new Set(ids).size!==ids.length){err.textContent='Один бизнес может занять только одну роль';return}
  if(price<1||price>c.budget){err.textContent='Укажите цену от 1 ₽ до '+rub(c.budget);return}
  try{await act({op:'govBid',contract:id,team:govTeam39,price,roles},true);closeSheet()}catch(e){err.textContent=e.message}
+}
+function govSub39(id,team,biz,yes){
+ if(confirm(yes?'Подтвердить подряд? Бизнес будет занят этим госзаказом, если команда выиграет.':'Отказаться от подряда?'))act({op:'govSub',contract:id,team,biz,yes})
 }
 function govCancel39(id,team){
  if(confirm('Отозвать заявку на госзаказ?'))act({op:'govCancel',contract:id,team})

@@ -160,7 +160,7 @@ class Gov(unittest.TestCase):
         self.assertRaises(ValueError, bid, '1', 'u2', [self.kiosk, None])
         self.assertRaises(ValueError, bid, '3', 'u1', [self.pizza, None])
         self.assertRaises(ValueError, bid, '1', 'u1', [self.flowers, None])          # wrong kind for the role
-        self.assertRaises(ValueError, bid, '1', 'u1', [self.kiosk, None])            # another team's firm
+        self.assertRaises(ValueError, bid, '1', 'u1', [self.store, None])            # another team's firm of the wrong kind
         self.assertRaises(ValueError, bid, '1', 'u1', [None, None])
         self.assertRaises(ValueError, bid, '1', 'u1', [self.pizza])
         self.assertRaises(ValueError, bid, '1', 'u1', [self.pizza, self.flowers], 20_001)
@@ -261,6 +261,91 @@ class Gov(unittest.TestCase):
         self.act('3', 'view', t=MONDAY + gov.CLOSE)
         g = self.contracts()[0]
         self.assertEqual((g['pay'], g['firms_pay']), (10_000, 7_500))   # own price under the 80% cap, one empty role
+
+
+    def sub(self, cid, team, biz_id):
+        with self.db() as db:
+            r = db.execute('SELECT owner,status FROM gov_sub WHERE contract=? AND team=? AND biz=?', (cid, team, biz_id)).fetchone()
+        return r
+
+    def test_subcontract_confirmed_gets_paid(self):
+        cid = self.make(0, 20_000)    # День города: угощение (pizza, kiosk), оформление (flowers, store)
+        out = self.send('1', 'govBid', contract=cid, team='u1', price=12_000, roles=[self.kiosk, self.flowers])
+        self.assertIn('Ждём подтверждения подряда: 1', out['note'])
+        self.assertEqual(self.sub(cid, 'u1', self.kiosk), ('u2', 'wait'))
+        self.assertIn('зовёт на подряд Боря', self.posts()[-1])
+        asks = next(x for x in self.act('2', 'view')['gov']['contracts'] if x['id'] == cid)['asks']
+        self.assertEqual([(a['team'], a['biz'], a['role'], a['status']) for a in asks], [('u1', self.kiosk, 'угощение', 'wait')])
+        self.assertNotIn('price', asks[0])
+        self.assertRaises(ValueError, self.send, '3', 'govSub', contract=cid, team='u1', biz=self.kiosk, yes=True)
+        self.assertRaises(ValueError, self.send, '1', 'govSub', contract=cid, team='u1', biz=self.kiosk, yes=True)
+        self.send('2', 'govSub', contract=cid, team='u1', biz=self.kiosk, yes=True)
+        self.assertEqual(self.sub(cid, 'u1', self.kiosk), ('u2', 'yes'))
+        mine = next(x for x in self.act('1', 'view')['gov']['contracts'] if x['id'] == cid)['mine'][0]
+        self.assertEqual(mine['subs'], {str(self.kiosk): 'yes'})
+        # changing only the price keeps the confirmation
+        self.send('1', 'govBid', contract=cid, team='u1', price=11_000, roles=[self.kiosk, self.flowers])
+        self.assertEqual(self.sub(cid, 'u1', self.kiosk), ('u2', 'yes'))
+        close = MONDAY + gov.CLOSE
+        self.act('3', 'view', t=close)
+        g = self.contracts()[0]
+        self.assertEqual((g['team'], g['pay'], g['firms_pay']), ('u1', 11_000, 11_000))
+        self.assertIn('Киоск · подряд', self.posts()[-1])
+        for n in range(1, 6):
+            self.act('3', 'view', t=close + n * 86400)
+        with self.db() as db:
+            paid = dict(db.execute('SELECT biz,paid FROM gov_role WHERE contract=?', (cid,)))
+            self.assertEqual(paid, {self.kiosk: 5500, self.flowers: 5500})
+            self.assertEqual(biz.row(db, self.kiosk)['kassa'], 0)    # paid out to the kiosk owner by shares
+        done = next(x for x in self.act('2', 'view', t=close + 5 * 86400)['gov']['contracts'] if x['id'] == cid)
+        self.assertEqual([f['sub'] for f in done['firms']], [True, False])
+
+    def test_unconfirmed_or_declined_subcontract_is_an_empty_role(self):
+        cid = self.make(0, 20_000)
+        self.send('1', 'govBid', contract=cid, team='u1', price=12_000, roles=[self.kiosk, self.flowers])
+        self.send('2', 'govSub', contract=cid, team='u1', biz=self.kiosk, yes=False)
+        self.assertEqual(self.sub(cid, 'u1', self.kiosk), ('u2', 'no'))
+        self.act('3', 'view', t=MONDAY + gov.CLOSE)
+        g = self.contracts()[0]
+        self.assertEqual((g['pay'], g['firms_pay']), (12_000, 9_000))    # one empty role: 25% stays in the fund
+        with self.db() as db:
+            self.assertEqual(dict(db.execute('SELECT biz,share FROM gov_role WHERE contract=?', (cid,))), {self.flowers: 9_000})
+
+    def test_subcontract_only_bid_without_confirmation_is_dropped(self):
+        cid = self.make(0, 20_000)
+        self.send('1', 'govBid', contract=cid, team='u1', price=12_000, roles=[self.kiosk, None])
+        self.act('3', 'view', t=MONDAY + gov.CLOSE)
+        self.assertEqual(self.contracts()[0]['status'], 'void')
+
+    def test_subcontract_one_firm_one_contract(self):
+        a = self.make(0, 20_000)
+        b = self.make(15, 20_000)     # Корпоратив: еда (pizza, coffee), оформление (flowers, store)
+        # an unconfirmed request does not block the owner
+        self.send('1', 'govBid', contract=a, team='u1', price=12_000, roles=[self.pizza, self.store])
+        self.send('2', 'govBid', contract=b, team='u2', price=12_000, roles=[None, self.store])
+        self.assertRaises(ValueError, self.send, '2', 'govSub', contract=a, team='u1', biz=self.store, yes=True)
+        self.send('2', 'govCancel', contract=b, team='u2')
+        self.send('2', 'govSub', contract=a, team='u1', biz=self.store, yes=True)
+        self.assertRaises(ValueError, self.send, '2', 'govBid', contract=b, team='u2', price=12_000, roles=[None, self.store])
+        # dropping the firm from the bid cancels the request
+        self.send('1', 'govBid', contract=a, team='u1', price=12_000, roles=[self.pizza, self.flowers])
+        self.assertIsNone(self.sub(a, 'u1', self.store))
+        self.send('2', 'govBid', contract=b, team='u2', price=12_000, roles=[None, self.store])
+        self.assertRaises(ValueError, self.send, '1', 'govBid', contract=a, team='u1', price=12_000, roles=[self.pizza, self.store])
+        self.send('2', 'govCancel', contract=b, team='u2')
+        self.send('1', 'govBid', contract=a, team='u1', price=12_000, roles=[self.pizza, self.store])
+        self.send('1', 'govCancel', contract=a, team='u1')
+        self.assertIsNone(self.sub(a, 'u1', self.store))
+
+    def test_subcontract_firm_sold_after_confirmation_does_not_count(self):
+        cid = self.make(0, 20_000)
+        self.send('1', 'govBid', contract=cid, team='u1', price=12_000, roles=[self.pizza, self.store])
+        self.send('2', 'govSub', contract=cid, team='u1', biz=self.store, yes=True)
+        with self.db() as db, db:
+            db.execute("UPDATE biz_share SET u='3' WHERE biz=?", (self.store,))
+        self.act('3', 'view', t=MONDAY + gov.CLOSE)
+        with self.db() as db:
+            self.assertEqual(list(dict(db.execute('SELECT biz,share FROM gov_role WHERE contract=?', (cid,)))), [self.pizza])
 
 
 if __name__ == '__main__':
