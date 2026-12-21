@@ -41,6 +41,8 @@ class Club37(unittest.TestCase):
                 db.execute("INSERT INTO inv_pos VALUES(?,'1','test',10,20,?)",(c,T))
                 db.execute("INSERT INTO sp_slip(c,u,w,t,nonce,k,stake,legs) VALUES(?,'1',0,?,'old',1,200,'[]')",(c,T))
                 db.execute("INSERT INTO arcade13 VALUES(?,'2','',0,7,?)",(c,json.dumps(dict(round={'pay':12345}))))
+                db.execute("INSERT INTO jackpot VALUES(?,77777,50000,?)",(c,T))
+                db.execute("INSERT INTO jackpot_day VALUES(?,'2026-01-01',5000)",(c,))
                 business.buy(db,c,'2','store',T-150)
                 db.execute("UPDATE b11_user SET equip=? WHERE c=? AND u='1'",('{"back":"back2"}',c))
             db.execute("DELETE FROM club_messages")
@@ -62,7 +64,7 @@ class Club37(unittest.TestCase):
             self.assertEqual(copy.execute('SELECT min(safe) FROM b11_user').fetchone()[0],795000)
         self.assertEqual(db.execute('SELECT count(*) FROM club_messages').fetchone()[0],2)
         self.assertEqual(bank.persona(db,C,'1'),dict(back='back2'))
-        for table in ('inv_pos','sp_slip','vault_save','biz','biz_log','biz_share'):
+        for table in ('inv_pos','sp_slip','vault_save','biz','biz_log','biz_share','jackpot','jackpot_day'):
             self.assertEqual(db.execute('SELECT count(*) FROM '+table).fetchone()[0],0)
         self.assertEqual(db.execute('SELECT sum(rub) FROM inv_acct').fetchone()[0],0)
         self.assertEqual(db.execute('SELECT min(rev) FROM arcade13').fetchone()[0],8)

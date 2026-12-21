@@ -103,7 +103,8 @@ class Wallet(TestCase):
         self.assertEqual(self.request('3')['vault']['base'],200000-charge)
         self.assertEqual(self.request('2')['vault']['base'],100000)  # a small shortfall is cleared within one week
 
-    def test_arcade(self):
+    @patch('casino.lucky',return_value=False)   # the jackpot draw is tested in test_casino
+    def test_arcade(self,_):
         import casino
         with closing(self.connect()) as db,db:
             casino.schema(db)

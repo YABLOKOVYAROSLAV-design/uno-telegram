@@ -1093,7 +1093,7 @@ def panel_wake(chat,game):
     except Exception:pass
 
 def club_link(username,key,k,text):
-    return {'text':text,'reply_markup':{'inline_keyboard':[[{'text':'Открыть админку' if k=='admin' else 'Открыть клуб' if k=='home' else 'Открыть футбол' if k.startswith('sport') else 'Открыть биржу' if k=='stocks' else 'Открыть прогнозы' if k=='markets' else 'Открыть бизнес' if k=='business' else 'За стол','url':f'https://t.me/{username}?startapp={key}_p28_{k}'}]]}}
+    return {'text':text,'reply_markup':{'inline_keyboard':[[{'text':'Открыть админку' if k=='admin' else 'Открыть клуб' if k=='home' else 'Открыть футбол' if k.startswith('sport') else 'Открыть биржу' if k=='stocks' else 'Открыть прогнозы' if k=='markets' else 'Открыть бизнес' if k=='business' else 'Открыть казино' if k=='casino' else 'За стол','url':f'https://t.me/{username}?startapp={key}_p28_{k}'}]]}}
 
 def report10(db,username,chat,key,k,text):
     m=re.match(r"^\[P28:(\d+)\]",text) if k=='sport' else None
