@@ -566,7 +566,10 @@ body[data-game=mafia]{--glow9:#3a1f45;--ink9:#120b16}
 .purse17 b{font-size:15.5px;white-space:nowrap}.purse17 i{font-style:normal;color:#c9a96a}
 .coin17{width:28px;height:28px;border-radius:50%;flex:none;display:grid;place-items:center;background:repeating-conic-gradient(#d23a4d 0 30deg,#fff1d8 30deg 45deg);box-shadow:0 2px 6px #0008}
 .coin17::after{content:'';width:15px;height:15px;border-radius:50%;background:#b52a3d;border:2px solid #fff1d8}
-.home17{gap:9px}.h17{display:flex;justify-content:space-between;align-items:baseline;margin:8px 2px 0}
+.home17{gap:9px}
+.day41{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;padding:13px 15px;border-radius:18px;border:1px solid #e7b85a55;background:linear-gradient(120deg,#2a1d0c,#141a2c);color:#fff3da}
+.day41 span{display:flex;flex-direction:column;gap:2px;min-width:0}.day41 small{color:#e7c98a;font-size:12px}.day41 b{font-size:18px}.day41 em{font-style:normal;font-size:13px;color:#d7d2c6}
+.day41 strong{font-size:17px;color:#ffd77f;white-space:nowrap}.day41.on41{border-color:#ffd77f;box-shadow:0 0 0 1px #ffd77f33 inset}.lobby41 .tag{flex:none}.h17{display:flex;justify-content:space-between;align-items:baseline;margin:8px 2px 0}
 .h17 b{font:700 11px system-ui;letter-spacing:2.2px;text-transform:uppercase;color:#d8bf8c}.h17 small{color:#8e8aa4}
 .now17{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:18px;text-align:left;color:var(--ivory);min-height:0;
  background:radial-gradient(ellipse at 0 0,#2f7a55aa,transparent 60%),linear-gradient(120deg,#0f4430,#0c2219);border:1px solid #f1c8784d;box-shadow:inset 0 0 0 3px #0003}
@@ -1366,6 +1369,7 @@ function home(){
   return `<button class="now17 ${game?'game':''}" data-a="go:${k}"><span class="mini17">${cover34(k)}</span><span class="clip"><b>${info[k][0]}</b><small>${game?(t.mine?'Вы за столом · ':'')+'идёт игра · '+t.n+' за столом':'<i class="dot17"></i>'+esc(names.slice(0,3).join(', ')||t.n+' за столом')+' '+(t.n===1?'ждёт':'ждут')}</small></span><span class="go17 ${game&&!t.mine?'dark':''}">${game?(t.mine?'Продолжить':'Смотреть'):t.mine?'К столу':'Подсесть'}</span></button>`}
  root.innerHTML=`<div class="stack home17">
  ${wallet37()}
+ ${day41()}
  ${featured20(list,live)}
  ${live.length?`<div class="live34">${live.map(row).join('')}</div>`:''}
  <div class="grid">${list.map(k=>`<button data-a="go:${k}" class="tile${k==='mafia'?' wide17':''}" style="--tone:${info[k][2]}"><span class="tile-label17"><b>${info[k][0]}</b>${status(k,s.tables[k])}</span><span class="tile-visual17" aria-hidden="true">${cover34(k)}</span></button>`).join('')}</div>
@@ -1418,6 +1422,10 @@ function blockInfo10(i){
  return buy?'<small>Останется '+fmt(s.cash[s.me]-c)+' ₽</small>':s.owners[i]?'<strong>'+(s.pledge[i]?'В залоге':'Аренда · '+fmt(s.rents[i])+' ₽')+'</strong>':''
 }
 function tour10(){
+ const day=s.tour&&s.phase==='game'?'<div class="tot10"><b>Турнир дня · фишки</b><small>кошелёк не трогается</small></div>':''
+ return day+series10x()
+}
+function series10x(){
  if(s.series10>1)return '<div class="tot10"><b>Раздача '+Math.min(s.series10,1+(s.hands10?.length||0))+' / '+s.series10+'</b>'+btn('series10','Результаты','tag')+'</div>'
  if(room==='nard'&&s.target10>1)return '<div class="tot10"><b>До '+s.target10+' · '+s.ps.map(q=>s.scores10?.[q]||0).join(' : ')+'</b><small>'+s.ps.map(name).join(' / ')+'</small></div>'
  return ''
@@ -1467,8 +1475,9 @@ function table17(){
 function lobby(){
  const [title,n,b]=info[room],inRoom=s.ps.includes(s.me),host=s.ps[0]===s.me,ready=s.ready.includes(s.me)
  const subtitle=room==='21'&&s.black10?'Блэкджек':room==='nard'&&s.long10?'Длинные нарды':room==='durak'?(s.variant==='pass'?'Переводной':'Подкидной'):{poker:'Техасский холдем','21':'Русское очко',city:'Игра за районы',nard:'Короткие нарды',mafia:'Город против мафии'}[room]
- const need=s.stake*(s.series10||1),short=s.stake&&need>s.balance
- const buy=s.stake?`<div class="buy17"><svg viewBox="0 0 44 44" class="coin17b">${chip17(22,24,18,'#b8243a','P28')}</svg><div><small>${room==='poker'?'Вход':'Взнос'}</small><b>${cash11(need)}</b></div><button class="purse17b" data-a="b11:open:bank"><small>У вас</small><b class="${short?'minus':''}">${cash11(s.balance)}</b></button></div>
+ const need=s.stake*(s.series10||1),short=s.stake&&!s.tour&&need>s.balance
+ const day=s.tour?`<div class="day41 on41 lobby41"><span><small>Бесплатно · кошелёк не трогается</small><b>Турнир дня</b><em>Фишки на партию · ${fmt(need)}. Места дают 5, 3 и 1 очко. Итоги в 23:00.</em></span>${op('tour','tag')}</div>`:s.ops.tour?`<div class="act">${op('tour','tag gold')}</div>`:''
+ const buy=s.tour?day:s.stake?day+`<div class="buy17"><svg viewBox="0 0 44 44" class="coin17b">${chip17(22,24,18,'#b8243a','P28')}</svg><div><small>${room==='poker'?'Вход':'Взнос'}</small><b>${cash11(need)}</b></div><button class="purse17b" data-a="b11:open:bank"><small>У вас</small><b class="${short?'minus':''}">${cash11(s.balance)}</b></button></div>
  ${s.ops.stake?'<div class="chips17">'+s.stakes.map(x=>btn('stake:'+x,fmt(x),x===s.stake?'picked':'soft')).join('')+'</div>':''}
  <small class="note17">Комиссия стола 2% с выигрыша идёт в Фонд клуба</small>${short?'<small class="minus">Не хватает '+cash11(need-s.balance)+'. Выберите взнос меньше или пополните кошелёк.</small>':''}`:''
  const cfg=config10()+(room==='durak'?durakOptions():'')
@@ -1577,10 +1586,26 @@ function propose(){
  <small>Только участки без залога и построек в районе.</small>${btn('propose','Отправить','primary')}`);
  $('who').onchange=()=>$('get').innerHTML=list($('who').value)
 }
+function tourPts41(){
+ if(!s.tour)return ''
+ const p=s.tourPts
+ return '<div class="sheet"><b class="gold">Турнир дня</b>'+(p?Object.entries(p).sort((a,b)=>b[1]-a[1]).map(([q,n])=>'<div class="between"><span>'+name(q)+'</span><b>'+n+' очк.</b></div>').join(''):'<p>Партия закончилась после 23:00 и в зачёт не идёт.</p>')+'<small>Суммы в партии — турнирные фишки. Кошелёк не менялся.</small></div>'
+}
+function day41(){
+ const t=s.tour;if(!t||typeof t!=='object')return ''
+ const me=t.me,state=t.open?'Идёт до 23:00':t.settled?'Итоги подведены':'Сегодня с 20:00 до 23:00'
+ return `<button class="day41${t.open?' on41':''}" data-a="tour41"><span><small>${state}</small><b>Турнир дня</b><em>${me?'У вас '+me.total+' очк.'+(me.eligible?'':' · нужна вторая игра'):'21 · Покер · Дурак · Уно · бесплатно'}</em></span><strong>${cash11(t.prizes.reduce((a,b)=>a+b,0))}</strong></button>`
+}
+function dayModal41(){
+ const t=s.tour,g=t.games
+ const rows=t.rows.map(r=>`<div class="slot"><b>${esc(r.name)}<br><small>${Object.entries(r.best).map(([k,n])=>esc(g[k])+' '+n).join(' · ')} · бонус ${r.bonus}${r.eligible?'':' · нужна вторая игра'}</small></b><span class="gold">${r.total}${t.paid[r.u]?' · +'+cash11(t.paid[r.u]):!t.settled&&t.want[r.u]?' · '+cash11(t.want[r.u]):''}</span></div>`).join('')
+ const rules=`<p>С 20:00 до 23:00 столы 21, Покера, Дурака и Уно играют на турнирные фишки. Кошелёк не трогается.</p><p>Место в партии: 1 место 5 очков, 2 место 3, 3 место 1. В каждой игре считаются ${t.best} лучшие партии. За каждую игру, где сыграна хотя бы одна партия, +${t.variety}.</p><p>В 23:00 бот публикует таблицу в группе и платит из Фонда клуба: ${t.prizes.map(cash11).join(' · ')}. Для приза нужно сыграть минимум в ${t.minGames} разных играх. Равные очки делят призы своих мест.</p>`
+ modal('Турнир дня',`${rows?'<div class="sheet">'+rows+'</div>':'<p>Сегодня партий пока нет.</p>'}${rules}<small>В Фонде клуба · ${cash11(t.fund)}</small>${t.open?'<div class="act">'+['uno','durak','poker','21'].map(k=>btn('tourgo41:'+k,g[k],'tag')).join('')+'</div>':''}`)
+}
 function rake17(v){const n=Object.values(v.rake11||{}).reduce((a,b)=>a+b,0);return n?'<small class="rake17">Комиссия стола 2% · '+cash11(n)+' → Фонд клуба. Суммы выше уже с её учётом.</small>':''}
 function results(){
  const replayButton=s.recordId?btn('rec:'+room+':'+s.recordId,'Повтор партии'):'';
- if(room==='poker')return '<div class="stack">'+tour10()+pokerReport(s)+rake17(s)+outcomeLinks()+replayButton+'</div>';
+ if(room==='poker')return '<div class="stack">'+tour10()+pokerReport(s)+rake17(s)+tourPts41()+outcomeLinks()+replayButton+'</div>';
  const order=s.ps.slice().sort((a,b)=>s.winners.includes(b)-s.winners.includes(a)||s.paid[b]-s.paid[a]||(s.worth?.[b]||0)-(s.worth?.[a]||0)||(room==='city'?s.out.indexOf(b)-s.out.indexOf(a):0));
  return `<div class="stack"><div class="hero" style="--tone:${info[room][2]};${room==='city'?cityScene():''}">${room==='city'?esc(s.edition.name)+' · ':art(room)}<span class="cap gold">Итоги · ${info[room][0]}</span><h1>${room==='mafia'?(s.side==='maf'?'Мафия захватила город':'Город победил'):s.winners.length?s.winners.map(name).join(', '):room==='21'&&s.ps.every(q=>!s.paid[q])?'Победа банка':'Ничья'}</h1>${money()}</div>
  ${room==='21'?`<p>Банк · ${s.bankValue}</p><div class="cards">${cards(s.bank)}</div>`:''}
@@ -1588,7 +1613,7 @@ function results(){
  ${room==='mafia'?'<div class="sheet stack"><b>Хроника</b>'+s.log.filter(x=>/^(Утро|День|Город|Мафия)/.test(x)).map(x=>'<p>'+esc(x)+'</p>').join('')+'</div>':''}
  ${room==='durak'&&s.cheat?'<div class="sheet"><b>Шулерство · прошло / разоблачено игроком</b>'+s.ps.map(q=>'<p>'+name(q)+' · '+(s.fair9?.[q]||[0,0]).join(' / ')+'</p>').join('')+'</div>':''}
  <div class="sheet">${order.map(q=>`<div class="slot">${ava(q)}<b>${name(q)}<br><small>${esc((room==='mafia'?roleName(s.roles?.[q])+(s.dead.includes(q)?' · выбыл':''):'')||s.combos?.[q]||(s.splits11?.[q]?'Две руки':s.totals?.[q])||(room==='city'?(s.out.includes(q)?(s.ps.length-s.out.indexOf(q))+'-е место · ':'')+s.ranking.find(x=>x.id===q)?.title:room==='durak'&&q===s.loser?'Дурак':''))}</small></b><span class="gold">${s.stake?(s.paid[q]>(s.fees11?.[q]||s.stake)?'+':'')+fmt(s.paid[q]-(s.fees11?.[q]||s.stake)):s.worth?.[q]!=null?fmt(s.worth[q])+' ₽':s.winners.includes(q)?'★':''}</span></div>${s.splits11?.[q]?'<p>Первая рука · '+s.sideTotals11[q]+'</p><div class="cards mini">'+cards(s.splits11[q])+'</div><p>Вторая рука · '+s.totals[q]+'</p>':''}${s.show?.[q]?'<div class="cards mini">'+cards(s.show[q])+'</div>':''}`).join('')}</div>
- ${rake17(s)}${tour10()}${s.previous?btn('past','Последние карты'):''}${outcomeLinks()}${replayButton}</div>`
+ ${rake17(s)}${tourPts41()}${tour10()}${s.previous?btn('past','Последние карты'):''}${outcomeLinks()}${replayButton}</div>`
 }
 function motion20(old){
  if(!old||old.phase!=='game'||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
@@ -1684,6 +1709,8 @@ function click(id){
  if(id.startsWith('b11:'))return handle11(id)
  const [k,v]=id.split(':');if(extras(id,k,v))return;
  if(k==='news11')return modal('P28 Club · Кошелёк',s.economy?'<p>Единый кошелёк для игр, футбола, бизнеса и биржи. В понедельник приходит 30 000 ₽. Заходи ежедневно и следи за серией в заданиях.</p>':'<p>Баланс, вклады, история и награды доступны по нажатию на кошелёк.</p>')
+ if(k==='tour41')return dayModal41()
+ if(k==='tourgo41'){dialog.close();return openTable(v)}
  if(k==='cfg')return send('config10',{field:v,n:+id.split(':')[2]})
  if(k==='readonly')return tell('Меняет ведущий')
  if(k==='role16'){show16=!show16;render();return}

@@ -1,5 +1,5 @@
 from datetime import date, timedelta
-import club,sport,bank,admin,markets,panel,stocks,business,economy
+import club,sport,bank,admin,markets,panel,stocks,business,economy,tourney
 import hashlib
 import gzip
 from functools import lru_cache
@@ -359,7 +359,11 @@ def profile(db,chat,q):
 
 
 def record(db, chat, s):
-    bank.finish(db,chat,s['names'],s['players'],s.get('winners') or s['places'][:1],'uno',s['rev']+1)
+    if s.get("tour"):
+        # Турнир дня: a free match, scored by places; no regular win awards.
+        s["tourPts"]=tourney.record(db,chat,"uno",s["rev"]+1,s["players"],tourney.uno_groups(s),s["names"])
+    else:
+        bank.finish(db,chat,s['names'],s['players'],s.get('winners') or s['places'][:1],'uno',s['rev']+1)
     entry = dict(award=s.get("award"),duration=s.get("duration"),moves=s.get("moves"),names=s["names"], places=s["places"], winners=s.get("winners", []),
                  moments=list(s.get("nominees",{}).values()), best=s.get("roundBest",{}), mode=s.get("mode","solo"))
     db.execute("INSERT INTO album VALUES(?,?,?,?)",(chat,s["rev"]+1,s["day"],json.dumps(entry)))
@@ -396,6 +400,9 @@ def queue_result(db, chat, key, s):
             lines.append(f'Новое звание · {s["names"][loser]} — {TITLES[losses]}')
     if s.get("award"):
         db.execute("UPDATE album SET body=json_set(body,'$.award',json(?)) WHERE chat=? AND rev=?",(json.dumps(s["award"]),chat,s["rev"]+1))
+    if s.get("tour"):
+        got=s.get("tourPts")
+        lines.append("Турнир дня · "+(", ".join(f'{s["names"][q]} {n}' for q,n in sorted(got.items(),key=lambda x:-x[1])) if got else "партия закончилась после 23:00, в зачёт не идёт"))
     lines.extend(["", "Звания группы · "+s["day"], *rank_lines(db,chat)])
     if not club.quiet(db, chat, "uno"):
         db.execute("INSERT INTO results(chat,room,rev,body) VALUES(?,?,?,?)",
@@ -494,6 +501,7 @@ def next_round(past, start):
     if start:
         deal(new)
         new["turnSince"]=time.time()
+        new["tour"]=tourney.open_now()
     return new
 
 
@@ -862,6 +870,7 @@ def api(a):
             if paired(s): balance(s)
             for uid in s["players"]:
                 db.execute("INSERT INTO scores VALUES(?,?,?,0,0,?,0) ON CONFLICT(chat,uid) DO UPDATE SET name=excluded.name WHERE name<>excluded.name",(chat,uid,s["names"][uid],day))
+            if was!="game" and s["phase"]=="game":s["tour"]=tourney.open_now()
             if was!="done" or s["phase"]!="done":snapshot(db,chat,s,a["op"],p)
             if was!="done" and s["phase"]=="done":
                 previous=ranks(db,chat)
@@ -886,6 +895,7 @@ def api(a):
         view["excluded"] = p in s.get("expelled", [])
         view["deckSize"]=len(s.get("deck",[]))
         view["date"]=day
+        view["tourOpen"]=tourney.open_now()
         if s["phase"]=="lobby":
             leaders=db.execute("SELECT a.name,sum(r.points) FROM rounds r JOIN scores a USING(chat,uid) WHERE r.chat=? AND r.day=? GROUP BY r.uid ORDER BY 2 DESC LIMIT 1",(chat,day)).fetchone()
             daily=db.execute("SELECT a.name FROM rounds r JOIN scores a USING(chat,uid) WHERE r.chat=? AND r.day=? AND r.win=1 ORDER BY r.rev DESC",(chat,day)).fetchall()
@@ -1132,8 +1142,17 @@ def paper10(db,now):
     db.execute("DELETE FROM paper10 WHERE day<date(?,'-31 day')",(day,))
 
 def extras10():
-    nxt=0
+    nxt=0;cup=0
     while True:
+        try:
+            if time.monotonic()>=cup:
+                # Турнир дня: settle the evening at 23:00 and pay prizes from the club fund.
+                cup=time.monotonic()+30
+                with closing(connect()) as db,db:
+                    db.execute('BEGIN IMMEDIATE')
+                    tourney.tick(db)
+        except Exception as e:
+            print("Tournament:",type(e).__name__,flush=True)
         try:
             if time.monotonic()>=nxt:
                 nxt=time.monotonic()+300
