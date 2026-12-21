@@ -228,3 +228,48 @@ class Migration(TestCase):
             self.assertEqual(db.execute('SELECT sum(balance) FROM club_players').fetchone()[0], 0)
             labels = [x for x, in db.execute("SELECT label FROM b11_tx WHERE kind='merge' AND u='v' ORDER BY id")]
             self.assertEqual(labels, ['Перенос: Фишки 17 210 → 83 290 ₽', 'Перенос: Жетоны 7 000 → 7 000 ₽'])
+
+
+class OldProfit(TestCase):
+    setUp = Wallet.setUp
+
+    def _old_slip(self, db, u, w, stake, own, pay):
+        """A coupon as the old code left it: stake from the wallet back, profit left in the week."""
+        sid = db.execute('INSERT INTO sp_slip(c,u,w,t,nonce,k,stake,legs,pay,done) VALUES(-1,?,?,0,?,1,?,?,?,1)',
+                         (u, w, secrets.token_hex(4), stake, '[]', pay)).lastrowid
+        back = min(own, pay) if pay is not None else 0
+        db.execute('INSERT INTO fund12(id,own,gain,credit,contract,returned) VALUES(?,?,0,0,?,?)', (sid, own, '', back))
+        if own:
+            bank.log(db, -1, u, 0, "award", own, own, "seed"); bank.log(db, -1, u, 0, "stake", own, -own, "stake")
+        if back:
+            bank.log(db, -1, u, 0, 'return', back, back, 'Расчёт купона №%d' % sid)
+        return sid
+
+    def test_old_coupon_profit_paid_once(self):
+        w = bank.week(self.clock.return_value)
+        with closing(self.connect()) as db, db:
+            self._old_slip(db, '1', w, 89550, 0, 0)           # freebet coupon that lost
+            won = self._old_slip(db, '1', w, 20000, 20000, 114880)
+            db.execute('UPDATE sp_slip SET pay=NULL WHERE id=?', (self._old_slip(db, '1', w, 400000, 389550, None),))
+            bank.log(db, -1, '1', 0, 'award', 400000, 400000, 'top up')  # so the wallet can cover the stakes above
+            before = bank.first(db, 'SELECT safe FROM b11_user WHERE c=-1 AND u=?', '1')
+            db.execute('DELETE FROM migrated12 WHERE version=35')
+            bank.schema35(db)
+            after = bank.first(db, 'SELECT safe FROM b11_user WHERE c=-1 AND u=?', '1')
+            self.assertEqual(after - before, 94880)
+            self.assertEqual(bank.first(db, 'SELECT returned FROM fund12 WHERE id=?', won), 114880)
+            db.execute('DELETE FROM migrated12 WHERE version=35')
+            bank.schema35(db)                                  # never paid twice
+            self.assertEqual(bank.first(db, 'SELECT safe FROM b11_user WHERE c=-1 AND u=?', '1'), after)
+
+    def test_old_coupon_profit_minus_what_week_paid(self):
+        w = bank.week(self.clock.return_value)
+        with closing(self.connect()) as db, db:
+            self._old_slip(db, '2', w, 1000, 1000, 3000)         # +2000 profit sat in the week
+            bank.sweep(db, -1, '2', self.clock.return_value)      # the old sweep already paid 2000 of it
+            paid = bank.total(db, -1, '2', w, 'earn')
+            self.assertEqual(paid, 2000)
+            before = bank.first(db, 'SELECT safe FROM b11_user WHERE c=-1 AND u=?', '2')
+            db.execute('DELETE FROM migrated12 WHERE version=35')
+            bank.schema35(db)
+            self.assertEqual(bank.first(db, 'SELECT safe FROM b11_user WHERE c=-1 AND u=?', '2'), before)
