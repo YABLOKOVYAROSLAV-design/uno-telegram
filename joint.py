@@ -162,6 +162,8 @@ def describe(db,c,u,q,t):
                     title=f"Уровень {b['level']+1} за "+biz.money(cost))
     elif op=='sell':
         need(not first(db,"SELECT 1 FROM pawn_loan WHERE biz=? AND status IN ('live','overdue')",bid),'Сначала должны вернуть все займы')
+        import gov
+        need(not gov.busy(db,bid),'Бизнес выполняет госзаказ. Продать клубу можно после последней выплаты')
         pct=80 if bank.economy.started(db,c) else biz.RESALE
         body.update(title='Продать компанию клубу за '+biz.money(b['invested']*pct//100)+' с расчётом кассы')
     elif op=='service':
