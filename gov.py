@@ -33,6 +33,7 @@ SINGLE = 80                          # percent of the budget a lone bid may get 
 MISSING = 25                         # percent of the payment returned to the fund per empty role
 DISCOUNT = 5                         # percent per upgrade level of the participating firms
 MAX_DISCOUNT = 30
+FLOOR = 50                           # percent of the budget a bid must ask at least
 CAP = 800_000
 MIN_TEAMS = 2
 # Tier 1 only for two weeks, then tiers 1–2 for two weeks, then all tiers.
@@ -117,6 +118,7 @@ def schema(db):
     CREATE TABLE IF NOT EXISTS gov_sub(contract INTEGER,team TEXT,biz INTEGER,owner TEXT,status TEXT NOT NULL DEFAULT 'wait',
         u TEXT,t INTEGER,PRIMARY KEY(contract,team,biz));
     CREATE INDEX IF NOT EXISTS gov_role_biz ON gov_role(biz);
+    CREATE TABLE IF NOT EXISTS gov_notice(c INTEGER,v INTEGER,PRIMARY KEY(c,v));
     """)
 
 
@@ -217,7 +219,7 @@ def draw(db, c, t):
             need_ = '; '.join(f"{name} ({' / '.join(biz.KINDS[k]['name'] for k in kinds)})" for name, kinds in roles(g['scenario']))
             lines.append(f"{n}. {SCENARIOS[g['scenario']][1]} · бюджет до {money(g['budget'])}\n   {need_}")
         biz.post(db, c, '🏛 Госзаказы недели\n' + '\n'.join(lines) +
-                 '\nЗакрытые заявки до среды 20:00 в разделе «Бизнес» → «Госзаказ». Побеждает самая низкая цена с учётом уровня бизнесов.')
+                 '\nЗакрытые заявки до среды 20:00 в разделе «Бизнес» → «Госзаказ». Цена от половины бюджета. Побеждает самая низкая цена за весь заказ: пустая роль при сравнении добавляет 25%, уровни бизнесов дают скидку.')
     return made
 
 
@@ -235,8 +237,27 @@ def discount(db, firm_ids):
 
 
 def score(db, bid):
+    """Price for the whole order: each empty role adds back the 25% it will be short, then the level discount."""
     ids = [i for i in bid['roles'] if i]
-    return bid['price'] * (100 - discount(db, ids))
+    empty = len(bid['roles']) - len(ids)
+    return bid['price'] * (100 - discount(db, ids)) * 100 // max(1, 100 - MISSING * empty)
+
+
+def floor(g):
+    return g['budget'] * FLOOR // 100
+
+
+def own_bid(db, cid, team, bid):
+    """True when the team that owns the business already put it into its own bid in this contract."""
+    r = db.execute('SELECT roles FROM gov_bid WHERE contract=? AND team=?', (cid, team)).fetchone()
+    return bool(r and bid in json.loads(r[0]))
+
+
+def lent(db, cid, team, bid):
+    """The other team the owner already confirmed this business to as a subcontractor in this contract, if any."""
+    r = db.execute("SELECT team FROM gov_sub WHERE contract=? AND biz=? AND owner=? AND status='yes' AND team<>?",
+                   (cid, bid, team, team)).fetchone()
+    return r[0] if r else None
 
 
 def bids(db, cid):
@@ -270,7 +291,8 @@ def counts(db, owners, cid, team, bid):
     if owner == team:
         return True
     sub = subcontracts(db, cid, team).get(bid)
-    return bool(sub and sub == (owner, 'yes'))
+    # One business works for one bid of a contract: the owner's own bid comes first.
+    return bool(sub and sub == (owner, 'yes')) and not own_bid(db, cid, owner, bid)
 
 
 def taken(db, owners, c, cid, bid):
@@ -292,7 +314,7 @@ def award(db, g, t):
     owners = teams(db, c)
     for b in offers:
         b['roles'] = [i if counts(db, owners, g['id'], b['team'], i) else None for i in b['roles']]
-    offers = [b for b in offers if any(b['roles'])]
+    offers = [b for b in offers if any(b['roles']) and b['price'] >= floor(g)]
     if not offers:
         db.execute("UPDATE gov_contract SET status='void',bids=0 WHERE id=?", (g['id'],))
         db.execute('INSERT INTO gov_carry VALUES(?,?) ON CONFLICT(c) DO UPDATE SET n=n+excluded.n', (c, g['budget']))
@@ -319,7 +341,7 @@ def award(db, g, t):
     names = ', '.join(biz.KINDS[biz.row(db, i)['kind']]['name'] + (' · подряд' if i in subs else '') for _, i in filled)
     extra = f' · {missing} роль без исполнителя, 25% в фонд' if missing == 1 else f' · ролей без исполнителя: {missing}, {MISSING * missing}% в фонд' if missing else ''
     biz.post(db, c, f'🏛 Госзаказ «{title}» выиграл {team_name} ({names}). Заявок: {len(offers)}. '
-                    f'Оплата {money(firms_pay)} придёт в кассы бизнесов за 5 дней{extra}')
+                    f'Оплата придёт в кассы бизнесов за 5 дней{extra}')
 
 
 def pay_day(db, g, t):
@@ -354,8 +376,44 @@ def pay_day(db, g, t):
     db.execute('UPDATE gov_contract SET parts=?,status=? WHERE id=?', (parts, 'done' if parts >= PARTS else 'active', g['id']))
 
 
+RULES_NOTE = ('🏛 Госзаказ: новые правила\n\n'
+              '1. Сравнивается цена за весь заказ. Раньше побеждала самая низкая цена, даже если у команды закрыта '
+              'только половина ролей: полный состав проигрывал тому, кто взял одну роль и поставил цену пониже. '
+              'Теперь каждая пустая роль при сравнении добавляет к цене 25% — ровно столько у победителя потом '
+              'срезается за неё. Пример: 10 000 ₽ с одной пустой ролью сравниваются как 13 333 ₽, и полная команда '
+              'за 13 000 ₽ выигрывает. Платят по настоящей цене, пересчёт нужен только для сравнения.\n'
+              '2. Один бизнес — одна заявка на госзаказ. Нельзя поставить бизнес в свою заявку и одновременно '
+              'отдать его на подряд другой команде в том же заказе: так можно было увидеть расчёт конкурента и перебить его. '
+              'Если так уже вышло, бизнес работает на заявку своего владельца, а у другой команды роль считается пустой.\n'
+              '3. Цена — от половины бюджета. Заявка за 1 ₽ больше не может сорвать заказ остальным.\n\n'
+              'Заявки можно поменять до среды 20:00 в разделе «Бизнес» → «Госзаказ».')
+
+
+def notice(db, c):
+    """Tell the group once about the rule change, and about bids it already affects."""
+    if not db.execute('INSERT OR IGNORE INTO gov_notice VALUES(?,1)', (c,)).rowcount:
+        return
+    if not first(db, 'SELECT 1 FROM gov_contract WHERE c=?', c):
+        return   # a club that never had contracts learns the rules from the weekly post
+    import business as biz
+    owners = teams(db, c)
+    lines = []
+    for cid, scenario, budget in db.execute("SELECT id,scenario,budget FROM gov_contract WHERE c=? AND status='open'", (c,)).fetchall():
+        title = SCENARIOS[scenario][1]
+        for team, bid, owner in db.execute("SELECT team,biz,owner FROM gov_sub WHERE contract=? AND status='yes'", (cid,)).fetchall():
+            if own_bid(db, cid, owner, bid):
+                f = biz.row(db, bid)
+                lines.append(f"• «{title}»: {biz.KINDS[f['kind']]['name'] if f else 'бизнес'} команды "
+                             f"{owners.get(owner, {}).get('name', '')} стоит и в своей заявке, и на подряде у "
+                             f"{owners.get(team, {}).get('name', '')}. Сейчас бизнес засчитан своему владельцу")
+        if first(db, 'SELECT 1 FROM gov_bid WHERE contract=? AND price<?', cid, budget * FLOOR // 100):
+            lines.append(f'• «{title}»: есть заявки ниже {money(budget * FLOOR // 100)}. Их нужно поднять, иначе они не участвуют')
+    biz.post(db, c, RULES_NOTE + ('\n\nЧто это меняет в заявках этой недели:\n' + '\n'.join(lines) if lines else ''))
+
+
 def tick(db, t):
     for c, in db.execute("SELECT DISTINCT c FROM biz WHERE status='live'").fetchall():
+        notice(db, c)
         draw(db, c, t)
     for cid, in db.execute("SELECT id FROM gov_contract WHERE status='open' AND deadline<=? ORDER BY id", (t,)).fetchall():
         award(db, contract(db, cid), t)
@@ -384,7 +442,7 @@ def place(db, c, u, q, t):
     key = q.get('team')
     team = my_team(db, c, u, key)
     price, chosen = q.get('price'), q.get('roles')
-    need(type(price) is int and 1 <= price <= g['budget'], 'Цена от 1 ₽ до ' + money(g['budget']))
+    need(type(price) is int and floor(g) <= price <= g['budget'], f"Цена от {money(floor(g))} до {money(g['budget'])}")
     need_roles = roles(g['scenario'])
     need(isinstance(chosen, list) and len(chosen) == len(need_roles)
          and all(x is None or type(x) is int for x in chosen), 'Проверьте роли')
@@ -404,6 +462,10 @@ def place(db, c, u, q, t):
         need(not taken(db, owners, c, g['id'], x), 'Бизнес уже заявлен в другом госзаказе')
         if owner != key:
             outside[x] = (owner, name)
+            need(not own_bid(db, g['id'], owner, x), f"{owners[owner]['name']} уже поставили этот бизнес в свою заявку")
+        else:
+            other = lent(db, g['id'], key, x)
+            need(not other, f"Этот бизнес уже на подряде у команды «{owners.get(other, {}).get('name', other)}» в этом госзаказе")
     db.execute('INSERT OR REPLACE INTO gov_bid VALUES(?,?,?,?,?,?)', (g['id'], key, u, price, json.dumps(chosen), t))
     old = subcontracts(db, g['id'], key)
     for x, (owner, st) in old.items():
@@ -446,6 +508,7 @@ def answer(db, c, u, q, t):
     if yes:
         need(not busy(db, bid), 'Бизнес уже выполняет госзаказ')
         need(not taken(db, owners, c, g['id'], bid), 'Бизнес уже заявлен в другом госзаказе')
+        need(not own_bid(db, g['id'], owner, bid), 'Этот бизнес уже в вашей заявке на этот госзаказ. Уберите его оттуда или откажитесь от подряда')
     db.execute('UPDATE gov_sub SET status=?,u=?,t=? WHERE contract=? AND team=? AND biz=?',
                ('yes' if yes else 'no', u, t, g['id'], key, bid))
     return 'Подряд подтверждён' if yes else 'Вы отказались от подряда'
@@ -468,11 +531,12 @@ def info(db, c, u, t):
     mine_ = {k: v for k, v in all_.items() if u in v['members']}
     kname = lambda k: biz.KINDS[k]['name']
     out = []
+    mine_ids = {b['id'] for v in mine_.values() for b in v['firms']}
     for r in db.execute("""SELECT id FROM gov_contract WHERE c=? AND (status IN ('open','active') OR w>=?)
                            ORDER BY w DESC,id LIMIT 6""", (c, bank.week(t) - 7 * DAY)).fetchall():
         g = contract(db, r[0])
         rs = roles(g['scenario'])
-        item = dict(id=g['id'], title=SCENARIOS[g['scenario']][1], tier=g['tier'], budget=g['budget'], carry=g['carry'],
+        item = dict(id=g['id'], title=SCENARIOS[g['scenario']][1], tier=g['tier'], budget=g['budget'], carry=g['carry'], floor=floor(g),
                     deadline=g['deadline'], status=g['status'], single=g['budget'] * SINGLE // 100,
                     roles=[dict(name=n, kinds=[dict(kind=k, name=kname(k)) for k in ks]) for n, ks in rs],
                     bids=first(db, 'SELECT count(*) FROM gov_bid WHERE contract=?', g['id']) if g['status'] == 'open' else g['bids'])
@@ -500,8 +564,13 @@ def info(db, c, u, t):
                 b = biz.row(db, bid)
                 firms.append(dict(role=rs[role][0], id=bid, kind=b['kind'] if b else '', name=kname(b['kind']) if b else '',
                                   share=share, paid=paid, gone=bool(gone), sub=bid in subs))
-            item.update(winner=g['team_name'], price=g['price'], pay=g['pay'], firmsPay=g['firms_pay'], parts=g['parts'],
-                        start=g['start'], firms=firms, ours=g['team'] in mine_)
+            ours = g['team'] in mine_
+            # Bids are sealed: the price stays with the winning team; a subcontractor sees only its own part.
+            for f in firms:
+                if not ours and f['id'] not in mine_ids:
+                    f['share'] = f['paid'] = None
+            item.update(winner=g['team_name'], price=g['price'] if ours else None, pay=g['pay'] if ours else None,
+                        firmsPay=g['firms_pay'] if ours else None, parts=g['parts'], start=g['start'], firms=firms, ours=ours)
         out.append(item)
     my_teams = [dict(key=k, name=v['name'], holding=k.startswith('h'),
                      firms=[dict(id=b['id'], kind=b['kind'], name=kname(b['kind']), level=b['level'], busy=busy(db, b['id']))
@@ -511,4 +580,4 @@ def info(db, c, u, t):
                  busy=busy(db, b['id'])) for k, v in all_.items() for b in v['firms']]
     return dict(contracts=out, teams=my_teams, club=club, tier=tiers(bank.day(t)), close=w + CLOSE, next=w + 7 * DAY,
                 carry=first(db, 'SELECT n FROM gov_carry WHERE c=?', c),
-                rules=dict(parts=PARTS, single=SINGLE, missing=MISSING, discount=DISCOUNT, maxDiscount=MAX_DISCOUNT, cap=CAP))
+                rules=dict(parts=PARTS, single=SINGLE, missing=MISSING, discount=DISCOUNT, maxDiscount=MAX_DISCOUNT, cap=CAP, floor=FLOOR))
