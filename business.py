@@ -51,6 +51,7 @@ LOAN_MAX = 30_000
 LOAN_RATE = 400                     # basis points per week
 LOAN_SHARE = 50                     # percent of the exchange account a loan may reach
 STEP_SECONDS = 60
+UPGRADE_HOURS = 24                  # co-owners have this long to confirm a proposed upgrade
 
 
 def schema(db):
@@ -70,6 +71,10 @@ def schema(db):
     CREATE TABLE IF NOT EXISTS biz_pool(id INTEGER PRIMARY KEY,c INTEGER,kind TEXT,starter TEXT,t INTEGER,status TEXT NOT NULL DEFAULT 'open');
     CREATE TABLE IF NOT EXISTS biz_pledge(pool INTEGER,u TEXT,n INTEGER NOT NULL CHECK(n>0),t INTEGER,PRIMARY KEY(pool,u));
     CREATE TABLE IF NOT EXISTS biz_offer(id INTEGER PRIMARY KEY,biz INTEGER,seller TEXT,buyer TEXT,bp INTEGER,price INTEGER,t INTEGER,status TEXT NOT NULL DEFAULT 'open');
+    CREATE TABLE IF NOT EXISTS biz_upgrade(id INTEGER PRIMARY KEY,biz INTEGER,starter TEXT,level INTEGER,cost INTEGER,owners TEXT,t INTEGER,
+        status TEXT NOT NULL DEFAULT 'open');
+    CREATE INDEX IF NOT EXISTS biz_upgrade_b ON biz_upgrade(biz,status);
+    CREATE TABLE IF NOT EXISTS biz_upgrade_yes(prop INTEGER,u TEXT,t INTEGER,PRIMARY KEY(prop,u));
     CREATE TABLE IF NOT EXISTS pawn_loan(id INTEGER PRIMARY KEY,biz INTEGER,c INTEGER,u TEXT,n INTEGER,owed INTEGER,paid INTEGER NOT NULL DEFAULT 0,
         t INTEGER,due INTEGER,status TEXT NOT NULL DEFAULT 'live');
     """)
@@ -646,6 +651,7 @@ def expire(db, t):
             unpledge(db, c, u, pid, t, 'Складчина не собрана за 3 дня')
         db.execute("UPDATE biz_pool SET status='cancel' WHERE id=?", (pid,))
     db.execute("UPDATE biz_offer SET status='expired' WHERE status='open' AND t<?", (t - OFFER_HOURS * 3600,))
+    db.execute("UPDATE biz_upgrade SET status='expired' WHERE status='open' AND t<?", (t - UPGRADE_HOURS * 3600,))
 
 
 def mine(db, c, u, bid):
@@ -655,22 +661,109 @@ def mine(db, c, u, bid):
     return b
 
 
-def upgrade(db, c, u, bid, t):
-    b = mine(db, c, u, bid)
-    need('revenue' in KINDS[b['kind']], 'Недоступно')
-    need(u == major(db, bid), 'Решение за основным владельцем')
-    need(b['level'] < len(LEVELS), 'Уже максимальный уровень')
-    cost = levels(b['kind'],economy.started(db,c))[b['level']][0]
-    parts = split(cost, holders(db, bid))
+def wallet(db, c, u):
+    return bank.first(db, 'SELECT safe FROM b11_user WHERE c=? AND u=?', c, u)
+
+
+def dm(db, u, text):
+    """A private message from the bot. The player gets it only if they once started a chat with the bot."""
+    try:
+        db.execute('INSERT INTO sp_dm10(u,body) VALUES(?,?)', (u, text[:4000]))
+    except sqlite3.OperationalError:      # a database without the sport tables
+        pass
+
+
+def upgrade_cost(db, c, b):
+    return levels(b['kind'], economy.started(db, c))[b['level']][0]
+
+
+def proposal(db, bid, t):
+    """The open upgrade proposal of a business, or None.
+
+    A proposal stops counting when it is older than UPGRADE_HOURS, the level or the price changed,
+    or anyone bought, sold or left a share since it was made. Such a proposal is closed here."""
+    r = db.execute("SELECT id,starter,level,cost,owners,t FROM biz_upgrade WHERE biz=? AND status='open' ORDER BY id DESC LIMIT 1", (bid,)).fetchone()
+    if not r:
+        return None
+    pid, starter, level, cost, owners, opened = r
+    b = row(db, bid)
+    if opened < t - UPGRADE_HOURS * 3600:
+        status = 'expired'
+    elif (not b or b['status'] != 'live' or b['level'] != level or b['level'] >= len(LEVELS)
+          or json.loads(owners) != holders(db, bid) or upgrade_cost(db, b['c'], b) != cost):
+        status = 'stale'
+    else:
+        yes = {x for x, in db.execute('SELECT u FROM biz_upgrade_yes WHERE prop=?', (pid,))}
+        return dict(id=pid, starter=starter, level=level, cost=cost, t=opened, yes=yes)
+    db.execute('UPDATE biz_upgrade SET status=? WHERE id=?', (status, pid))
+    return None
+
+
+def raise_level(db, c, u, b, cost, t, label=''):
+    """Charge every holder their share of the upgrade and raise the level."""
+    parts = split(cost, holders(db, b['id']))
     for x, n in parts.items():
-        need(bank.first(db, 'SELECT safe FROM b11_user WHERE c=? AND u=?', c, x) >= n, f'У {name_of(db, c, x)} не хватает {money(n)} на свою долю')
+        need(wallet(db, c, x) >= n, f'У {name_of(db, c, x)} не хватает {money(n)} на свою долю')
     for x, n in parts.items():
         if n:
             bank.log(db, c, x, t, 'biz', n, -n, f"{KINDS[b['kind']]['name']} · улучшение до {b['level'] + 1} уровня")
-    db.execute('UPDATE biz SET level=level+1,invested=invested+? WHERE id=?', (cost, bid))
+    db.execute('UPDATE biz SET level=level+1,invested=invested+? WHERE id=?', (cost, b['id']))
     bank.to_fund(db, c, u, t, 'biz', cost, KINDS[b['kind']]['name'] + ' · улучшение')
-    note(db, b, t, 'upgrade', 0, f"Улучшение до {b['level'] + 1} уровня за {money(cost)}")
+    note(db, b, t, 'upgrade', 0, f"Улучшение до {b['level'] + 1} уровня за {money(cost)}{label}")
     return f"Предприятие {b['level'] + 1} уровня"
+
+
+def upgrade(db, c, u, bid, t):
+    """A sole owner upgrades at once. With co-owners it is a proposal that every holder has to confirm."""
+    b = mine(db, c, u, bid)
+    need('revenue' in KINDS[b['kind']], 'Недоступно')
+    need(b['level'] < len(LEVELS), 'Уже максимальный уровень')
+    cost = upgrade_cost(db, c, b)
+    shares = holders(db, bid)
+    if len(shares) == 1:
+        return raise_level(db, c, u, b, cost, t)
+    need(not proposal(db, bid, t), 'Улучшение уже предложено. Подтвердите или отклоните его')
+    mine_part = split(cost, shares)[u]
+    need(wallet(db, c, u) >= mine_part, f'В кошельке не хватает {money(mine_part)} на вашу долю')
+    pid = db.execute('INSERT INTO biz_upgrade(biz,starter,level,cost,owners,t) VALUES(?,?,?,?,?,?)',
+                     (bid, u, b['level'], cost, json.dumps(shares), t)).lastrowid
+    db.execute('INSERT INTO biz_upgrade_yes VALUES(?,?,?)', (pid, u, t))
+    title = f"{KINDS[b['kind']]['name']} №{bid}"
+    who = name_of(db, c, u)
+    note(db, b, t, 'propose', 0, f"{who} предлагает улучшение до {b['level'] + 1} уровня за {money(cost)}")
+    for x, n in split(cost, shares).items():
+        if x != u:
+            dm(db, x, f"🏗 {who} предлагает улучшить {title} до {b['level'] + 1} уровня за {money(cost)}. "
+                      f"Ваша часть {money(n)}. Подтвердите или откажитесь в разделе «Бизнес» за {UPGRADE_HOURS} часа")
+    post(db, c, f"🏗 {who} предлагает улучшить {title} до {b['level'] + 1} уровня. Совладельцы подтверждают в разделе «Бизнес»")
+    return f'Предложение отправлено совладельцам. Деньги спишутся, когда согласятся все, на это есть {UPGRADE_HOURS} часа'
+
+
+def upgrade_answer(db, c, u, bid, pid, yes, t):
+    b = mine(db, c, u, bid)
+    p = proposal(db, bid, t)
+    need(p and p['id'] == pid, 'Предложение уже закрыто')
+    title = f"{KINDS[b['kind']]['name']} №{bid}"
+    if not yes:
+        cancel = u == p['starter']
+        db.execute('UPDATE biz_upgrade SET status=? WHERE id=?', ('cancel' if cancel else 'declined', pid))
+        note(db, b, t, 'propose', 0, f"{name_of(db, c, u)} {'отменил(а)' if cancel else 'отклонил(а)'} улучшение до {p['level'] + 1} уровня")
+        if not cancel:
+            dm(db, p['starter'], f"🏗 {name_of(db, c, u)} отклонил(а) улучшение {title}. Деньги не списаны")
+        return 'Предложение отменено' if cancel else 'Вы отказались от улучшения'
+    need(u not in p['yes'], 'Вы уже согласились. Ждём остальных')
+    shares = holders(db, bid)
+    mine_part = split(p['cost'], shares)[u]
+    need(wallet(db, c, u) >= mine_part, f'В кошельке не хватает {money(mine_part)} на вашу долю')
+    db.execute('INSERT INTO biz_upgrade_yes VALUES(?,?,?)', (pid, u, t))
+    waiting = [x for x in shares if x not in p['yes'] | {u}]
+    if waiting:
+        note(db, b, t, 'propose', 0, f'{name_of(db, c, u)} согласен(на) на улучшение')
+        return 'Вы согласились. Ждём: ' + ', '.join(name_of(db, c, x) for x in waiting)
+    msg = raise_level(db, c, p['starter'], b, p['cost'], t, ' · согласились все владельцы')
+    db.execute("UPDATE biz_upgrade SET status='done' WHERE id=?", (pid,))
+    post(db, c, f"🏗 {title} улучшена до {p['level'] + 1} уровня: согласились все совладельцы")
+    return 'Все согласны. ' + msg
 
 
 def manager(db, c, u, bid, t):
@@ -742,6 +835,7 @@ def answer(db, c, u, oid, yes, t, seen=None):
     if b['kind']=='fc':
         need(not any(x['id']!=bid and buyer in holders(db,x['id']) for x in live(db,c,'fc')), 'У покупателя уже есть клуб')
     db.execute('DELETE FROM city_vote WHERE biz=?',(bid,))
+    db.execute("UPDATE biz_upgrade SET status='stale' WHERE biz=? AND status='open'", (bid,))
     if price:
         pay(db, c, buyer, price, t, f"{KINDS[b['kind']]['name']} · покупка доли {bp // 100}%")
         if mode=='ipo':
@@ -800,7 +894,7 @@ def history(db, bid, days=30):
     return [[(start + timedelta(days=i)).isoformat(), per.get((start + timedelta(days=i)).isoformat(), 0)] for i in range(days)]
 
 
-def card(db, b, u):
+def card(db, b, u, t=None):
     shares = holders(db, b['id'])
     modern=economy.started(db,b['c'])
     spec = spec_for(b['kind'],modern)
@@ -813,6 +907,13 @@ def card(db, b, u):
         lv = LEVELS[b['level'] - 1]
         out.update(revenue=[x * lv[1] // 100 for x in spec['revenue']], cost=spec['cost'] * lv[2] // 100,
                    next=levels(b['kind'],modern)[b['level']] if b['level'] < len(LEVELS) else None)
+        if out['next'] and u in shares:
+            out['part'] = split(out['next'][0], shares)[u]
+        p = proposal(db, b['id'], int(time.time()) if t is None else t)
+        out['upgrade'] = p and dict(id=p['id'], level=p['level'] + 1, cost=p['cost'], part=split(p['cost'], shares).get(u, 0),
+                                    starter=name_of(db, b['c'], p['starter']), mine=p['starter'] == u, agreed=u in p['yes'],
+                                    waiting=[name_of(db, b['c'], x) for x in shares if x not in p['yes']],
+                                    expires=p['t'] + UPGRADE_HOURS * 3600)
     if b['kind'] == 'pawn':
         out['loans'] = [dict(id=i, name=name_of(db, b['c'], x), n=n, owed=o, paid=p, due=d, status=s) for i, x, n, o, p, d, s in db.execute(
             "SELECT id,u,n,owed,paid,due,status FROM pawn_loan WHERE biz=? AND status IN ('live','overdue') ORDER BY due", (b['id'],))]
@@ -835,7 +936,7 @@ def view(db, c, u, t, note_=''):
     offers = [dict(id=i, biz=b, kind=row(db, b)['kind'], seller=name_of(db, c, s), buyer=name_of(db, c, x), out=s == u, pct=bp / 100, price=p, t=tt)
               for i, b, s, x, bp, p, tt in db.execute("SELECT id,biz,seller,buyer,bp,price,t FROM biz_offer WHERE status='open' AND buyer<>'*' AND (seller=? OR buyer=?) AND biz IN (SELECT id FROM biz WHERE c=?)", (u, u, c))]
     assets, owe = capital(db, c, u)
-    mine_cards=[card(db,b,u) for b in all_ if u in holders(db,b['id'])]
+    mine_cards=[card(db,b,u,t) for b in all_ if u in holders(db,b['id'])]
     return dict(city=city.info(db,c,u,t,mine_cards),note=note_, now=t, wallet=bank.first(db, 'SELECT safe FROM b11_user WHERE c=? AND u=?', c, u), me=u,
                 listings=listings(db,c,u,t),catalog=catalog, mine=mine_cards,
                 club=[dict(id=b['id'], plan=city.plan(db,b['id'],b['kind']), kind=b['kind'], name=KINDS[b['kind']]['name'], level=b['level'], week_in=b['week_in'],
@@ -918,6 +1019,8 @@ def act(db, c, u, b, t):
         msg = 'Выплачено ' + money(k) if k > 0 else 'Касса пуста' if not k else 'Расходы покрыты из кошелька'
     elif op == 'upgrade':
         msg = upgrade(db, c, u, b.get('id'), t)
+    elif op in ('upgrade_yes', 'upgrade_no'):
+        msg = upgrade_answer(db, c, u, b.get('id'), b.get('proposal'), op == 'upgrade_yes', t)
     elif op == 'manager':
         msg = manager(db, c, u, b.get('id'), t)
     elif op == 'sell':

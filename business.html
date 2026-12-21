@@ -132,13 +132,13 @@ function render(){
  const opened=[...document.querySelectorAll('details[open]')].map(e=>e.closest('[id^=biz22_]')?.id).filter(Boolean)
 
  $('wallet').textContent='Кошелёк '+rub(S.wallet)
- const inc=S.offers.filter(o=>!o.out)
+ const inc=S.offers.filter(o=>!o.out),ups=S.mine.filter(b=>b.upgrade&&!b.upgrade.agreed)
  $('main').innerHTML=`<section class="card hero">${skyline35()}<small>Капитал бизнеса</small><h1>${rub(S.assets)}</h1><small>${S.pledged?`взносы в складчинах ${rub(S.pledged)}`:`${S.mine.length} предприятий · ${S.listings.length} лотов`}${S.debt?` · <span class="down">долг ломбарду ${rub(S.debt)}</span>`:''}</small></section>
  ${cityBalance37()}
  ${nav36()}
  <section data-space="city">${city22()}${news36()}</section>
  <section data-space="own">
- ${inc.length?`<div class="sec"><h2>Вам предлагают</h2></div>${inc.map(o=>`<div class="card"><b>${esc(o.seller)}</b> продаёт ${o.pct}% · ${esc(name(o.kind))} за <b>${rub(o.price)}</b><div class="acts"><button class="main" onclick="act({op:'accept',offer:${o.id},price:${o.price}})">Купить долю</button><button onclick="act({op:'decline',offer:${o.id},price:${o.price}})">Отказаться</button></div></div>`).join('')}`:''}
+ ${inc.length||ups.length?`<div class="sec"><h2>Вам предлагают</h2></div>${ups.map(b=>`<div class="card"><b>${esc(b.upgrade.starter)}</b> предлагает улучшить ${esc(b.plan?.brand||b.name)} №${b.id} до ${b.upgrade.level} уровня за <b>${rub(b.upgrade.cost)}</b><br><small>Ваша часть ${rub(b.upgrade.part)} · до ${dt(b.upgrade.expires)}</small><div class="acts">${upActs38(b)}</div></div>`).join('')}${inc.map(o=>`<div class="card"><b>${esc(o.seller)}</b> продаёт ${o.pct}% · ${esc(name(o.kind))} за <b>${rub(o.price)}</b><div class="acts"><button class="main" onclick="act({op:'accept',offer:${o.id},price:${o.price}})">Купить долю</button><button onclick="act({op:'decline',offer:${o.id},price:${o.price}})">Отказаться</button></div></div>`).join('')}`:''}
  ${S.mine.length?`<div class="sec" id="mine22"><h2>Мои</h2></div>${S.mine.map(mineCard).join('')}`:''}
  ${!S.mine.length?'<div class=empty>Здесь появятся ваши предприятия. Откройте каталог, чтобы выбрать первое.</div>':''}</section>
  <section data-space="equity">${board22()}</section>
@@ -153,7 +153,7 @@ function render(){
  <p><b>Контора и автоматы</b> получают процент с оборота остальных игроков, ставки владельцев не считаются. В зачёт идут купоны с коэффициентом от ${String(S.rules.min_odds).replace('.',',')} и раунды казино, где можно было выиграть хотя бы ×2. Из нескольких одиночных ставок на один матч считается одна, самая крупная. Ставки с фрибета идут в зачёт на ${S.rules.freebet}%, возвраты и отменённые купоны не идут. У дохода есть потолок на неделю. Касса выплачивается владельцам каждый день сама.</p>
 `}
  <p><b>Ломбард.</b> Из ${rub(250000)} лицензия стоит ${rub(50000)}, а ${rub(200000)} становятся кассой ломбарда и остаются вашими. Займ: до ${rub(S.rules.loan_max)}, до ${S.rules.loan_share}% счёта на Бирже и не больше кассы, ${S.rules.loan_rate/100}% в неделю, на 7 или 14 дней. Если не вернуть в срок, долг спишется из кошелька, а нехватка — продажей бумаг на Бирже.</p>
- <p><b>Складчина.</b> Дорогие бизнесы можно купить вместе. Взнос от ${rub(10000)}, доли и доход делятся по взносам. Если за ${S.rules.pool_hours/24} дня не собрали всю сумму, взносы вернутся. Решения (улучшить, продать клубу) принимает тот, у кого больше всего долей. Долю можно продать другому игроку по своей цене.</p></div></details></section>`
+ <p><b>Складчина.</b> Дорогие бизнесы можно купить вместе. Взнос от ${rub(10000)}, доли и доход делятся по взносам. Если за ${S.rules.pool_hours/24} дня не собрали всю сумму, взносы вернутся. Улучшение общего бизнеса требует согласия всех: один владелец предлагает, остальные подтверждают в течение 24 часов, и каждый платит по своей доле. Продать клубу решает тот, у кого больше всего долей. Долю можно продать другому игроку по своей цене.</p></div></details></section>`
  page36(space36,false)
  $('town22').scrollTo(sx||0,sy||0)
  mount36()
@@ -170,6 +170,10 @@ function businessChart32(b){
  const chart=b.chart||[],max=Math.max(1,...chart.map(x=>Math.abs(x[1]))),net=b.week_in-b.week_cost;
  return `<div class="performance32"><div class="row"><b>Результат недели</b><strong class="${cls(net)}">${sign(net)}</strong></div><div class="cashflow32"><div><small>Выручка</small><b class="up">${rub(b.week_in)}</b></div><div><small>Расходы</small><b class="down">${rub(b.week_cost)}</b></div></div><small>Динамика за ${chart.length} дн.</small><div class="chart32" role="img" aria-label="Доходы и расходы по дням">${chart.map(([d,n])=>`<span title="${esc(d)}: ${rub(n)}"><i class="${n<0?'negative32':'positive32'}" style="height:${Math.max(1,Math.abs(n)/max*46)}%"></i></span>`).join('')}</div></div>`;
 }
+function upActs38(b){const u=b.upgrade,q=`id:${b.id},proposal:${u.id}`
+ return u.mine?`<button onclick="if(confirm('Отменить предложение об улучшении?'))act({op:'upgrade_no',${q}})">Отменить предложение</button>`:u.agreed?'':`<button class="main" onclick="if(confirm('Согласиться на улучшение? Ваша часть ${rub(u.part)} спишется, когда согласятся все'))act({op:'upgrade_yes',${q}})">Согласиться · ${rub(u.part)}</button><button onclick="act({op:'upgrade_no',${q}})">Отказаться</button>`}
+function upgrade38(b){const u=b.upgrade
+ return `<div class="sum"><div class="row"><b>Улучшение до ${u.level} уровня</b><b>${rub(u.cost)}</b></div><small>Предложил(а) ${u.mine?'вы':esc(u.starter)} · ваша часть ${rub(u.part)}<br>${u.waiting.length?'Ждём: '+u.waiting.map(esc).join(', ')+' · ':''}до ${dt(u.expires)}${u.agreed&&!u.mine?'<br>Вы согласились, ждём остальных':''}</small>${u.agreed&&!u.mine?'':`<div class="acts">${upActs38(b)}</div>`}</div>`}
 function mineCard(b){const wk=b.cap?Math.min(100,b.week_in/b.cap*100):0,mx=Math.max(1,...b.chart.map(x=>Math.abs(x[1])))
  return `<div class="card" id="biz22_${b.id}"><div class="biz"><div class="art ${b.kind}">${ART[b.kind]}</div><div><h3>${esc(b.plan?.brand||b.name)}${b.revenue?` · ${b.level} уровень`:''}</h3>
  <small>${esc(b.name)} · №${b.id}${b.revenue&&b.rating?' · ★ '+b.rating+' · филиалов '+b.branches.length:''}</small>
@@ -178,10 +182,10 @@ function mineCard(b){const wk=b.cap?Math.min(100,b.week_in/b.cap*100):0,mx=Math.
  ${b.cap?`<div style="margin-top:10px"><div class="row"><small>Потолок недели</small><small>${rub(b.week_in)} из ${rub(b.cap)}</small></div><div class="bar"><i style="width:${wk}%"></i></div></div>`:''}
  ${b.revenue?`<small style="display:block;margin-top:8px">Выручка ${rub(b.revenue[0])}–${rub(b.revenue[1])} в день, расходы ${rub(b.cost)}</small>`:''}
  <div class="acts">${businessControls36(b)}</div>
- ${ownership32(b)}${businessChart32(b)}${plans22(b)}
+ ${b.upgrade?upgrade38(b):''}${ownership32(b)}${businessChart32(b)}${plans22(b)}
  ${b.kind==='pawn'&&b.loans.length?`<div class="log">${b.loans.map(l=>`<div><span>${esc(l.name)} · ${rub(l.n)}<br><small>вернуть ${rub(l.owed-l.paid)} до ${dt(l.due)}</small></span><b class="${l.status==='overdue'?'down':''}">${l.status==='overdue'?'просрочен':'в займе'}</b></div>`).join('')}</div>`:''}
  <div class="acts">${(!S.rules.modern&&b.kind!=='pawn')||(b.kind==='pawn'&&b.kassa>0)?`<button class="main" onclick="if(${b.kassa}>=0||confirm('Покрыть расходы в размере ${rub(-b.kassa)} из кошельков по долям?'))act({op:'collect',id:${b.id}})">${b.kassa<0?'Покрыть расходы':b.kind==='pawn'?'Забрать кассу':'Собрать'}</button>`:''}
- ${b.revenue&&b.major&&b.next?`<button onclick="if(confirm('Улучшить за ${rub(b.next[0])}?'))act({op:'upgrade',id:${b.id}})">Улучшить · ${rub(b.next[0])}</button>`:''}
+ ${b.revenue&&b.next&&!b.upgrade?(b.owners.length===1?`<button onclick="if(confirm('Улучшить за ${rub(b.next[0])}?'))act({op:'upgrade',id:${b.id}})">Улучшить · ${rub(b.next[0])}</button>`:`<button onclick="if(confirm('Предложить совладельцам улучшение за ${rub(b.next[0])}? Ваша часть ${rub(b.part||0)}. Деньги спишутся, когда согласятся все'))act({op:'upgrade',id:${b.id}})">Предложить улучшение · ${rub(b.next[0])}</button>`):''}
  ${!S.rules.modern&&b.revenue&&b.major&&!b.services?.includes('director')?`<button onclick="act({op:'manager',id:${b.id}})">${(b.manager||b.services?.includes('director'))?'Уволить менеджера':'Менеджер · 15 %'}</button>`:''}
  ${b.revenue&&b.mine===100&&b.next&&b.kassa>=0?`<button onclick="mergeSheet22(${b.id})">Слияние</button>`:''}
  ${b.revenue&&b.kassa<0?`<button onclick="if(confirm('Внести из кошелька ${rub(Math.ceil(-b.kassa/4))} и возобновить работу?'))act({op:'recover',id:${b.id}})">Покрыть ¼ дефицита</button>`:''}

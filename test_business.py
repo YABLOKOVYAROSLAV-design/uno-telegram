@@ -18,7 +18,7 @@ import stocks
 C = -1001
 
 
-class Business(TestCase):
+class Fixture(TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -55,6 +55,8 @@ class Business(TestCase):
                 db.execute('INSERT INTO fund12(id,own,gain,credit,contract) VALUES(?,?,0,0,"")', (sid, own))
             return sid
 
+
+class Business(Fixture):
     def test_coffee_buy_days_and_collect(self):
         self.act('1', 'buy', kind='coffee')
         self.assertEqual(self.safe('1'), 430_000)
@@ -276,3 +278,306 @@ class Business(TestCase):
         with closing(self.connect()) as db,db:
             db.execute('UPDATE biz SET kassa=-200000 WHERE id=?',(dst,))
         self.assertEqual(self.act('1','bankrupt',id=dst)['mine'],[])
+
+
+class Upgrades(Fixture):
+    """Upgrades of a shared business need every holder's consent; each pays their own part."""
+
+    COST = 30_000     # store, level 1 -> 2, before the new economy
+
+    def store(self, *shares):
+        """A store owned by '1', then shares passed on as (buyer, pct) through offer and accept."""
+        bid = self.act('1', 'buy', kind='store')['mine'][0]['id']
+        for buyer, pct in shares:
+            self.share(bid, '1', buyer, pct)
+        return bid
+
+    def share(self, bid, seller, buyer, pct, t=None):
+        self.act(seller, 'offer', id=bid, to=buyer, pct=pct, price=0, t=t)
+        oid = next(o['id'] for o in self.act(buyer, 'view', t=t)['offers'] if o['biz'] == bid)
+        self.act(buyer, 'accept', offer=oid, t=t)
+
+    def card(self, u, bid, t=None):
+        return next(b for b in self.act(u, 'view', t=t)['mine'] if b['id'] == bid)
+
+    def level(self, bid):
+        with closing(self.connect()) as db:
+            return business.row(db, bid)['level']
+
+    def fund(self):
+        with closing(self.connect()) as db:
+            return bank.fund_total(db, C)
+
+    def status(self, pid):
+        with closing(self.connect()) as db:
+            return bank.first(db, 'SELECT status FROM biz_upgrade WHERE id=?', pid)
+
+    def set_safe(self, u, n):
+        with closing(self.connect()) as db, db:
+            db.execute('UPDATE b11_user SET safe=? WHERE c=? AND u=?', (n, C, u))
+
+    def propose(self, u, bid, t=None):
+        self.act(u, 'upgrade', id=bid, t=t)
+        return self.card(u, bid, t)['upgrade']['id']
+
+    def wallets(self, *us):
+        return tuple(self.safe(u) for u in us)
+
+    def test_sole_owner_upgrades_at_once(self):
+        bid = self.store()
+        before, fund = self.safe('1'), self.fund()
+        self.act('1', 'upgrade', id=bid)
+        self.assertEqual(self.level(bid), 2)
+        self.assertEqual(before - self.safe('1'), self.COST)
+        self.assertEqual(self.fund() - fund, self.COST)
+        with closing(self.connect()) as db:
+            self.assertEqual(bank.first(db, 'SELECT count(*) FROM biz_upgrade'), 0)
+        self.assertIsNone(self.card('1', bid)['upgrade'])
+
+    def test_non_holder_cannot_upgrade_or_answer(self):
+        bid = self.store(('2', 50))
+        self.assertRaises(ValueError, self.act, '3', 'upgrade', id=bid)
+        pid = self.propose('2', bid)
+        self.assertRaises(ValueError, self.act, '3', 'upgrade_yes', id=bid, proposal=pid)
+        self.assertRaises(ValueError, self.act, '3', 'upgrade_no', id=bid, proposal=pid)
+        self.assertEqual(self.status(pid), 'open')
+
+    def test_partner_proposes_major_agrees(self):
+        bid = self.store(('2', 40))                 # 60/40, '1' is the major holder
+        start, fund = self.wallets('1', '2'), self.fund()
+        msg = self.act('2', 'upgrade', id=bid)['note']
+        self.assertIn('совладельцам', msg)
+        self.assertEqual(self.wallets('1', '2'), start)          # nothing charged yet
+        self.assertEqual(self.level(bid), 1)
+        self.assertEqual(self.fund(), fund)
+        pid = self.card('2', bid)['upgrade']['id']
+        r = self.act('1', 'upgrade_yes', id=bid, proposal=pid)
+        self.assertIn('Все согласны', r['note'])
+        self.assertEqual(self.level(bid), 2)
+        self.assertEqual(start[0] - self.safe('1'), 18_000)
+        self.assertEqual(start[1] - self.safe('2'), 12_000)
+        self.assertEqual(self.fund() - fund, self.COST)
+        self.assertEqual(self.status(pid), 'done')
+        c = self.card('1', bid)
+        self.assertIsNone(c['upgrade'])
+        self.assertEqual(c['level'], 2)
+        with closing(self.connect()) as db:
+            self.assertEqual(business.row(db, bid)['invested'], 105_000 + self.COST)
+            labels = [l for l, in db.execute('SELECT label FROM biz_log WHERE biz=? ORDER BY id', (bid,))]
+        self.assertTrue(any('согласились все' in l for l in labels))
+
+    def test_fifty_fifty_major_proposes(self):
+        bid = self.store(('2', 50))
+        start = self.wallets('1', '2')
+        pid = self.propose('1', bid)
+        self.act('2', 'upgrade_yes', id=bid, proposal=pid)
+        self.assertEqual(self.level(bid), 2)
+        self.assertEqual((start[0] - self.safe('1'), start[1] - self.safe('2')), (15_000, 15_000))
+
+    def test_refusals(self):
+        bid = self.store(('2', 50))
+        pid = self.propose('2', bid)
+        self.assertRaises(ValueError, self.act, '2', 'upgrade', id=bid)       # already proposed
+        self.assertRaises(ValueError, self.act, '1', 'upgrade', id=bid)       # by anyone
+        self.assertRaises(ValueError, self.act, '2', 'upgrade_yes', id=bid, proposal=pid)   # proposer agreed already
+        self.assertRaises(ValueError, self.act, '1', 'upgrade_yes', id=bid, proposal=pid + 1)
+        self.assertRaises(ValueError, self.act, '1', 'upgrade_yes', id=bid, proposal=None)
+        self.assertRaises(ValueError, self.act, '1', 'upgrade_yes', id=bid + 1, proposal=pid)
+        self.assertEqual(self.level(bid), 1)
+        self.assertEqual(self.status(pid), 'open')
+
+    def test_agreeing_twice_refused(self):
+        bid = self.store(('2', 40), ('3', 30))       # 30/40/30
+        pid = self.propose('1', bid)
+        self.act('2', 'upgrade_yes', id=bid, proposal=pid)
+        self.assertRaises(ValueError, self.act, '2', 'upgrade_yes', id=bid, proposal=pid)
+        self.assertEqual(self.level(bid), 1)
+
+    def test_decline_closes_without_charge(self):
+        bid = self.store(('2', 50))
+        start = self.wallets('1', '2')
+        pid = self.propose('2', bid)
+        self.act('1', 'upgrade_no', id=bid, proposal=pid)
+        self.assertEqual(self.status(pid), 'declined')
+        self.assertEqual(self.wallets('1', '2'), start)
+        self.assertEqual(self.level(bid), 1)
+        self.assertIsNone(self.card('2', bid)['upgrade'])
+        self.assertRaises(ValueError, self.act, '1', 'upgrade_yes', id=bid, proposal=pid)
+        with closing(self.connect()) as db:
+            dms = [b for b, in db.execute("SELECT body FROM sp_dm10 WHERE u='2' ORDER BY id")]
+        self.assertTrue(any('отклонил' in b for b in dms))
+        pid2 = self.propose('1', bid)                  # a new one is possible
+        self.assertNotEqual(pid2, pid)
+        self.act('2', 'upgrade_yes', id=bid, proposal=pid2)
+        self.assertEqual(self.level(bid), 2)
+
+    def test_proposer_cancels(self):
+        bid = self.store(('2', 50))
+        start = self.wallets('1', '2')
+        pid = self.propose('2', bid)
+        self.assertEqual(self.act('2', 'upgrade_no', id=bid, proposal=pid)['note'], 'Предложение отменено')
+        self.assertEqual(self.status(pid), 'cancel')
+        self.assertEqual(self.wallets('1', '2'), start)
+        self.assertRaises(ValueError, self.act, '1', 'upgrade_yes', id=bid, proposal=pid)
+        pid2 = self.propose('2', bid)
+        self.assertEqual(self.status(pid2), 'open')
+
+    def test_expires_lazily(self):
+        bid = self.store(('2', 50))
+        pid = self.propose('2', bid)
+        late = self.t + business.UPGRADE_HOURS * 3600
+        self.assertEqual(self.card('1', bid, late)['upgrade']['id'], pid)    # still on time at exactly 24h
+        self.assertEqual(self.card('1', bid, late)['upgrade']['expires'], late)
+        self.assertRaises(ValueError, self.act, '1', 'upgrade_yes', id=bid, proposal=pid, t=late + 1)
+        self.assertEqual(self.status(pid), 'open')        # the refusal rolled back with its transaction
+        self.assertIsNone(self.card('1', bid, late + 1)['upgrade'])
+        self.assertEqual(self.status(pid), 'expired')
+        self.assertEqual(self.level(bid), 1)
+        self.assertEqual(self.propose('1', bid, late + 1), pid + 1)
+
+    def test_expires_in_worker(self):
+        bid = self.store(('2', 50))
+        pid = self.propose('2', bid)
+        with closing(self.connect()) as db, db:
+            business.expire(db, self.t + business.UPGRADE_HOURS * 3600)
+        self.assertEqual(self.status(pid), 'open')
+        with closing(self.connect()) as db, db:
+            business.expire(db, self.t + business.UPGRADE_HOURS * 3600 + 1)
+        self.assertEqual(self.status(pid), 'expired')
+
+    def test_share_change_between_holders_makes_it_stale(self):
+        bid = self.store(('2', 50))
+        pid = self.propose('2', bid)
+        self.share(bid, '1', '2', 10)                  # now 40/60
+        self.assertEqual(self.status(pid), 'stale')
+        self.assertRaises(ValueError, self.act, '1', 'upgrade_yes', id=bid, proposal=pid)
+        self.assertEqual(self.level(bid), 1)
+        self.assertIsNone(self.card('1', bid)['upgrade'])
+
+    def test_share_to_newcomer_makes_it_stale(self):
+        bid = self.store(('2', 50))
+        start = self.wallets('1', '2')
+        pid = self.propose('1', bid)
+        self.share(bid, '2', '3', 20)
+        self.assertRaises(ValueError, self.act, '2', 'upgrade_yes', id=bid, proposal=pid)
+        self.assertEqual(self.status(pid), 'stale')
+        self.assertEqual(self.wallets('1', '2'), start)
+        # A new proposal goes to all three holders.
+        pid2 = self.propose('3', bid)
+        self.assertEqual(self.card('3', bid)['upgrade']['waiting'], ['Аня', 'Боря'])
+
+    def test_stale_on_shares_changed_outside_answer(self):
+        bid = self.store(('2', 50))
+        pid = self.propose('2', bid)
+        with closing(self.connect()) as db, db:
+            db.execute("UPDATE biz_share SET bp=6000 WHERE biz=? AND u='1'", (bid,))
+            db.execute("UPDATE biz_share SET bp=4000 WHERE biz=? AND u='2'", (bid,))
+        self.assertRaises(ValueError, self.act, '1', 'upgrade_yes', id=bid, proposal=pid)
+        self.assertIsNone(self.card('1', bid)['upgrade'])
+        self.assertEqual(self.status(pid), 'stale')
+
+    def test_stale_on_level_change(self):
+        bid = self.store(('2', 50))
+        pid = self.propose('2', bid)
+        with closing(self.connect()) as db, db:
+            db.execute('UPDATE biz SET level=2 WHERE id=?', (bid,))
+        self.assertIsNone(self.card('1', bid)['upgrade'])
+        self.assertEqual(self.status(pid), 'stale')
+
+    def test_poor_partner_cannot_agree(self):
+        bid = self.store(('2', 40))
+        pid = self.propose('1', bid)
+        self.set_safe('2', 11_999)
+        self.assertRaises(ValueError, self.act, '2', 'upgrade_yes', id=bid, proposal=pid)
+        self.assertEqual(self.level(bid), 1)
+        self.assertEqual(self.status(pid), 'open')
+        self.assertFalse(self.card('2', bid)['upgrade']['agreed'])
+        self.set_safe('2', 12_000)
+        self.act('2', 'upgrade_yes', id=bid, proposal=pid)
+        self.assertEqual(self.safe('2'), 0)
+        self.assertEqual(self.level(bid), 2)
+
+    def test_poor_proposer_cannot_propose(self):
+        bid = self.store(('2', 40))
+        self.set_safe('2', 11_999)
+        self.assertRaises(ValueError, self.act, '2', 'upgrade', id=bid)
+        with closing(self.connect()) as db:
+            self.assertEqual(bank.first(db, 'SELECT count(*) FROM biz_upgrade'), 0)
+
+    def test_final_charge_checks_everyone(self):
+        bid = self.store(('2', 40))
+        pid = self.propose('2', bid)
+        self.set_safe('2', 100)                    # the proposer spent the money meanwhile
+        before = self.safe('1')
+        self.assertRaises(ValueError, self.act, '1', 'upgrade_yes', id=bid, proposal=pid)
+        self.assertEqual(self.safe('1'), before)
+        self.assertEqual(self.level(bid), 1)
+        self.assertEqual(self.status(pid), 'open')
+        self.assertFalse(self.card('1', bid)['upgrade']['agreed'])    # the yes was rolled back too
+        self.set_safe('2', 12_000)
+        self.act('1', 'upgrade_yes', id=bid, proposal=pid)
+        self.assertEqual(self.level(bid), 2)
+        self.assertEqual((before - self.safe('1'), self.safe('2')), (18_000, 0))
+
+    def test_three_owners_need_everyone(self):
+        bid = self.store(('2', 30), ('3', 30))         # 40/30/30
+        start, fund = self.wallets('1', '2', '3'), self.fund()
+        pid = self.propose('3', bid)
+        self.assertEqual(self.card('1', bid)['upgrade']['waiting'], ['Аня', 'Боря'])
+        r = self.act('1', 'upgrade_yes', id=bid, proposal=pid)
+        self.assertIn('Боря', r['note'])
+        self.assertEqual(self.level(bid), 1)
+        self.assertEqual(self.wallets('1', '2', '3'), start)
+        self.assertEqual(self.card('2', bid)['upgrade']['waiting'], ['Боря'])
+        self.act('2', 'upgrade_yes', id=bid, proposal=pid)
+        self.assertEqual(self.level(bid), 2)
+        self.assertEqual(tuple(a - b for a, b in zip(start, self.wallets('1', '2', '3'))), (12_000, 9_000, 9_000))
+        self.assertEqual(self.fund() - fund, self.COST)
+        self.assertEqual(self.status(pid), 'done')
+
+    def test_three_owners_one_declines_after_another_agreed(self):
+        bid = self.store(('2', 30), ('3', 30))
+        start = self.wallets('1', '2', '3')
+        pid = self.propose('1', bid)
+        self.act('2', 'upgrade_yes', id=bid, proposal=pid)
+        self.act('3', 'upgrade_no', id=bid, proposal=pid)
+        self.assertEqual(self.status(pid), 'declined')
+        self.assertEqual(self.wallets('1', '2', '3'), start)
+        self.assertEqual(self.level(bid), 1)
+
+    def test_card_fields(self):
+        bid = self.store(('2', 40))                     # 60/40
+        c1, c2 = self.card('1', bid), self.card('2', bid)
+        self.assertEqual((c1['part'], c2['part']), (18_000, 12_000))
+        self.assertIsNone(c1['upgrade'])
+        pid = self.propose('2', bid)
+        u1, u2 = self.card('1', bid)['upgrade'], self.card('2', bid)['upgrade']
+        common = dict(id=pid, level=2, cost=self.COST, starter='Боря', expires=self.t + business.UPGRADE_HOURS * 3600,
+                      waiting=['Аня'])
+        self.assertEqual(u1, dict(common, part=18_000, mine=False, agreed=False))
+        self.assertEqual(u2, dict(common, part=12_000, mine=True, agreed=True))
+
+    def test_card_at_top_level_has_no_part(self):
+        bid = self.store()
+        with closing(self.connect()) as db, db:
+            db.execute('UPDATE biz SET level=? WHERE id=?', (len(business.LEVELS), bid))
+        c = self.card('1', bid)
+        self.assertIsNone(c['next'])
+        self.assertNotIn('part', c)
+        self.assertIsNone(c['upgrade'])
+        self.assertRaises(ValueError, self.act, '1', 'upgrade', id=bid)
+
+    def test_proposal_notifies_co_owners(self):
+        bid = self.store(('2', 30), ('3', 30))
+        with closing(self.connect()) as db:
+            before = bank.first(db, 'SELECT coalesce(max(id),0) FROM sp_dm10')
+            posts = bank.first(db, "SELECT count(*) FROM club_messages WHERE game='business'")
+        self.propose('2', bid)
+        with closing(self.connect()) as db:
+            dms = db.execute('SELECT u,body FROM sp_dm10 WHERE id>? ORDER BY id', (before,)).fetchall()
+            self.assertEqual(bank.first(db, "SELECT count(*) FROM club_messages WHERE game='business'"), posts + 1)
+        self.assertEqual(sorted(u for u, _ in dms), ['1', '3'])
+        body = dict(dms)
+        self.assertIn('Боря', body['1'])
+        self.assertIn(business.money(12_000), body['1'])
+        self.assertIn(business.money(9_000), body['3'])
