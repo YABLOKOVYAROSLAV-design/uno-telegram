@@ -6,6 +6,8 @@ Week (Moscow time)
   only from the tiers open on that date, and only if the club fund can pay its budget.
 - Until Wednesday 20:00 a team (a joint holding, or one player with the firms they mainly own outside holdings)
   submits a sealed price up to the budget and puts its own businesses into the roles. A team can change its bid.
+  Подряд: a role can also go to another team's business. That team confirms before the bids close,
+  otherwise the role counts as empty. The subcontractor's business is paid its part like the team's own businesses.
 - Wednesday 20:00: the lowest price wins after a 5% discount per upgrade level of the participating firms
   (sum of levels above 1, at most 30%). A single bid is paid at most 80% of the budget.
   Every empty role sends 25% of the payment back to the fund. No bids: the budget is added to next week's first contract.
@@ -112,6 +114,8 @@ def schema(db):
     CREATE TABLE IF NOT EXISTS gov_bid(contract INTEGER,team TEXT,u TEXT,price INTEGER,roles TEXT,t INTEGER,PRIMARY KEY(contract,team));
     CREATE TABLE IF NOT EXISTS gov_role(contract INTEGER,role INTEGER,biz INTEGER,share INTEGER,paid INTEGER NOT NULL DEFAULT 0,
         gone INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(contract,role));
+    CREATE TABLE IF NOT EXISTS gov_sub(contract INTEGER,team TEXT,biz INTEGER,owner TEXT,status TEXT NOT NULL DEFAULT 'wait',
+        u TEXT,t INTEGER,PRIMARY KEY(contract,team,biz));
     CREATE INDEX IF NOT EXISTS gov_role_biz ON gov_role(biz);
     """)
 
@@ -241,8 +245,42 @@ def bids(db, cid):
     for r in db.execute('SELECT team,u,price,roles,t FROM gov_bid WHERE contract=? ORDER BY t,rowid', (cid,)):
         b = dict(zip(cols, r))
         b['roles'] = json.loads(b['roles'])
+        b['team_name'] = b['team']
         out.append(b)
     return out
+
+
+def owner_of(owners, bid):
+    return next((k for k, v in owners.items() if any(b['id'] == bid for b in v['firms'])), None)
+
+
+def subcontracts(db, cid, team, status=None):
+    """{business id: (owner team, status)} the team asked other teams for in this contract."""
+    sql = 'SELECT biz,owner,status FROM gov_sub WHERE contract=? AND team=?' + (' AND status=?' if status else '')
+    return {b: (o, st) for b, o, st in db.execute(sql, (cid, team, status) if status else (cid, team))}
+
+
+def counts(db, owners, cid, team, bid):
+    """True when the business will really work for this team: its own, or a confirmed subcontract of the team that still owns it."""
+    if not bid or busy(db, bid):
+        return False
+    owner = owner_of(owners, bid)
+    if owner is None:
+        return False
+    if owner == team:
+        return True
+    sub = subcontracts(db, cid, team).get(bid)
+    return bool(sub and sub == (owner, 'yes'))
+
+
+def taken(db, owners, c, cid, bid):
+    """True when the business already works for a bid in another open contract of the club."""
+    owner = owner_of(owners, bid)
+    for other, team, raw in db.execute("""SELECT b.contract,b.team,b.roles FROM gov_bid b JOIN gov_contract g ON g.id=b.contract
+                                       WHERE g.c=? AND g.status='open' AND b.contract<>?""", (c, cid)).fetchall():
+        if bid in json.loads(raw) and (team == owner or subcontracts(db, other, team).get(bid) == (owner, 'yes')):
+            return True
+    return False
 
 
 def award(db, g, t):
@@ -253,8 +291,7 @@ def award(db, g, t):
     # Firms that left the team, closed, or already work on another contract count as empty roles.
     owners = teams(db, c)
     for b in offers:
-        mine_ = {x['id'] for x in owners.get(b['team'], {}).get('firms', [])}
-        b['roles'] = [i if i in mine_ and not busy(db, i) else None for i in b['roles']]
+        b['roles'] = [i if counts(db, owners, g['id'], b['team'], i) else None for i in b['roles']]
     offers = [b for b in offers if any(b['roles'])]
     if not offers:
         db.execute("UPDATE gov_contract SET status='void',bids=0 WHERE id=?", (g['id'],))
@@ -275,10 +312,11 @@ def award(db, g, t):
     for k, (n, i) in enumerate(filled):
         share = each + (firms_pay - each * len(filled) if k == 0 else 0)
         db.execute('INSERT INTO gov_role(contract,role,biz,share) VALUES(?,?,?,?)', (g['id'], n, i, share))
-    team_name = owners[win['team']]['name']
+    team_name = owners.get(win['team'], {}).get('name') or win['team_name']
     db.execute("""UPDATE gov_contract SET status='active',team=?,team_name=?,price=?,pay=?,firms_pay=?,bids=?,start=? WHERE id=?""",
                (win['team'], team_name, win['price'], pay, firms_pay, len(offers), bank.day(t + DAY), g['id']))
-    names = ', '.join(biz.KINDS[biz.row(db, i)['kind']]['name'] for _, i in filled)
+    subs = set(subcontracts(db, g['id'], win['team'], 'yes'))
+    names = ', '.join(biz.KINDS[biz.row(db, i)['kind']]['name'] + (' · подряд' if i in subs else '') for _, i in filled)
     extra = f' · {missing} роль без исполнителя, 25% в фонд' if missing == 1 else f' · ролей без исполнителя: {missing}, {MISSING * missing}% в фонд' if missing else ''
     biz.post(db, c, f'🏛 Госзаказ «{title}» выиграл {team_name} ({names}). Заявок: {len(offers)}. '
                     f'Оплата {money(firms_pay)} придёт в кассы бизнесов за 5 дней{extra}')
@@ -341,6 +379,7 @@ def my_team(db, c, u, key):
 
 
 def place(db, c, u, q, t):
+    import business as biz
     g = open_contract(db, c, q.get('contract'), t)
     key = q.get('team')
     team = my_team(db, c, u, key)
@@ -352,17 +391,36 @@ def place(db, c, u, q, t):
     ids = [x for x in chosen if x]
     need(ids, 'Поставьте бизнес хотя бы в одну роль')
     need(len(ids) == len(set(ids)), 'Один бизнес занимает только одну роль')
-    firms = {b['id']: b for b in team['firms']}
+    owners = teams(db, c)
+    outside = {}
     for x, (name, kinds) in zip(chosen, need_roles):
         if x is None:
             continue
-        need(x in firms, 'Этот бизнес не в вашей команде')
-        need(firms[x]['kind'] in kinds, f'В роль «{name}» подходит другой бизнес')
+        owner = owner_of(owners, x)
+        need(owner, 'Бизнес не найден')
+        firm = next(b for b in owners[owner]['firms'] if b['id'] == x)
+        need(firm['kind'] in kinds, f'В роль «{name}» подходит другой бизнес')
         need(not busy(db, x), 'Бизнес уже выполняет госзаказ')
-        for other in db.execute("""SELECT b.roles FROM gov_bid b JOIN gov_contract g ON g.id=b.contract
-                                   WHERE g.c=? AND g.status='open' AND b.contract<>?""", (c, g['id'])).fetchall():
-            need(x not in json.loads(other[0]), 'Бизнес уже заявлен в другом госзаказе')
+        need(not taken(db, owners, c, g['id'], x), 'Бизнес уже заявлен в другом госзаказе')
+        if owner != key:
+            outside[x] = (owner, name)
     db.execute('INSERT OR REPLACE INTO gov_bid VALUES(?,?,?,?,?,?)', (g['id'], key, u, price, json.dumps(chosen), t))
+    old = subcontracts(db, g['id'], key)
+    for x, (owner, st) in old.items():
+        if outside.get(x, (None,))[0] != owner:
+            db.execute('DELETE FROM gov_sub WHERE contract=? AND team=? AND biz=?', (g['id'], key, x))
+    asked = []
+    for x, (owner, name) in outside.items():
+        if old.get(x, (None,))[0] != owner:
+            db.execute('INSERT INTO gov_sub(contract,team,biz,owner,t) VALUES(?,?,?,?,?)', (g['id'], key, x, owner, t))
+            firm = biz.row(db, x)
+            asked.append(f"{owners[owner]['name']} ({biz.KINDS[firm['kind']]['name']} на роль «{name}»)")
+    if asked:
+        biz.post(db, c, f"🤝 Госзаказ «{SCENARIOS[g['scenario']][1]}»: {team['name']} зовёт на подряд " + ', '.join(asked) +
+                 '. Подтвердить можно до среды 20:00 в разделе «Бизнес» → «Госзаказ»')
+    waiting = sum(1 for x in outside if subcontracts(db, g['id'], key).get(x, (0, ''))[1] != 'yes')
+    if waiting:
+        return f'Заявка принята. Ждём подтверждения подряда: {waiting}. Без него роль считается пустой'
     return 'Заявка принята. Цену видите только вы и ваша команда'
 
 
@@ -371,14 +429,37 @@ def withdraw(db, c, u, q, t):
     key = q.get('team')
     my_team(db, c, u, key)
     need(db.execute('DELETE FROM gov_bid WHERE contract=? AND team=?', (g['id'], key)).rowcount, 'Заявки нет')
+    db.execute('DELETE FROM gov_sub WHERE contract=? AND team=?', (g['id'], key))
     return 'Заявка отозвана'
 
 
-ACTIONS = ('govBid', 'govCancel')
+def answer(db, c, u, q, t):
+    """The owner team of a business confirms or declines a subcontract."""
+    g = open_contract(db, c, q.get('contract'), t)
+    key, bid, yes = q.get('team'), q.get('biz'), q.get('yes')
+    need(isinstance(key, str) and type(bid) is int and type(yes) is bool, 'Выберите подряд')
+    r = db.execute('SELECT owner FROM gov_sub WHERE contract=? AND team=? AND biz=?', (g['id'], key, bid)).fetchone()
+    need(r, 'Подряд уже отменён')
+    owners = teams(db, c)
+    owner = owner_of(owners, bid)
+    need(owner == r[0] and u in owners[owner]['members'], 'Подтвердить может только команда, которой принадлежит бизнес')
+    if yes:
+        need(not busy(db, bid), 'Бизнес уже выполняет госзаказ')
+        need(not taken(db, owners, c, g['id'], bid), 'Бизнес уже заявлен в другом госзаказе')
+    db.execute('UPDATE gov_sub SET status=?,u=?,t=? WHERE contract=? AND team=? AND biz=?',
+               ('yes' if yes else 'no', u, t, g['id'], key, bid))
+    return 'Подряд подтверждён' if yes else 'Вы отказались от подряда'
+
+
+ACTIONS = ('govBid', 'govCancel', 'govSub')
 
 
 def action(db, c, u, q, t):
-    return place(db, c, u, q, t) if q['op'] == 'govBid' else withdraw(db, c, u, q, t)
+    if q['op'] == 'govBid':
+        return place(db, c, u, q, t)
+    if q['op'] == 'govSub':
+        return answer(db, c, u, q, t)
+    return withdraw(db, c, u, q, t)
 
 
 def info(db, c, u, t):
@@ -396,19 +477,29 @@ def info(db, c, u, t):
                     roles=[dict(name=n, kinds=[dict(kind=k, name=kname(k)) for k in ks]) for n, ks in rs],
                     bids=first(db, 'SELECT count(*) FROM gov_bid WHERE contract=?', g['id']) if g['status'] == 'open' else g['bids'])
         if g['status'] == 'open':
-            item['mine'] = []
+            item['mine'], item['asks'] = [], []
             for b in bids(db, g['id']):
+                subs = subcontracts(db, g['id'], b['team'])
                 if b['team'] in mine_:
                     item['mine'].append(dict(team=b['team'], price=b['price'], roles=b['roles'],
+                                             subs={str(k): st for k, (_, st) in subs.items()},
                                              discount=discount(db, [i for i in b['roles'] if i]), by=biz.name_of(db, c, b['u'])))
-            item['teams'] = [k for k, v in mine_.items() if fits(v, g['scenario'])]
+                for bid, (owner, st) in subs.items():
+                    if owner in mine_ and bid in b['roles']:
+                        f = biz.row(db, bid)
+                        item['asks'].append(dict(team=b['team'], teamName=all_.get(b['team'], {}).get('name', ''), owner=owner,
+                                                 biz=bid, kind=f['kind'], name=kname(f['kind']), status=st,
+                                                 role=rs[b['roles'].index(bid)][0]))
+            anyone = any(fits(v, g['scenario']) for v in all_.values())
+            item['teams'] = [k for k, v in mine_.items() if anyone]
         else:
             firms = []
+            subs = subcontracts(db, g['id'], g['team'] or '', 'yes')
             for role, bid, share, paid, gone in db.execute(
                     'SELECT role,biz,share,paid,gone FROM gov_role WHERE contract=? ORDER BY role', (g['id'],)):
                 b = biz.row(db, bid)
                 firms.append(dict(role=rs[role][0], id=bid, kind=b['kind'] if b else '', name=kname(b['kind']) if b else '',
-                                  share=share, paid=paid, gone=bool(gone)))
+                                  share=share, paid=paid, gone=bool(gone), sub=bid in subs))
             item.update(winner=g['team_name'], price=g['price'], pay=g['pay'], firmsPay=g['firms_pay'], parts=g['parts'],
                         start=g['start'], firms=firms, ours=g['team'] in mine_)
         out.append(item)
@@ -416,6 +507,8 @@ def info(db, c, u, t):
                      firms=[dict(id=b['id'], kind=b['kind'], name=kname(b['kind']), level=b['level'], busy=busy(db, b['id']))
                             for b in v['firms']]) for k, v in mine_.items()]
     w = bank.week(t)
-    return dict(contracts=out, teams=my_teams, tier=tiers(bank.day(t)), close=w + CLOSE, next=w + 7 * DAY,
+    club = [dict(id=b['id'], kind=b['kind'], name=kname(b['kind']), level=b['level'], team=k, teamName=v['name'],
+                 busy=busy(db, b['id'])) for k, v in all_.items() for b in v['firms']]
+    return dict(contracts=out, teams=my_teams, club=club, tier=tiers(bank.day(t)), close=w + CLOSE, next=w + 7 * DAY,
                 carry=first(db, 'SELECT n FROM gov_carry WHERE c=?', c),
                 rules=dict(parts=PARTS, single=SINGLE, missing=MISSING, discount=DISCOUNT, maxDiscount=MAX_DISCOUNT, cap=CAP))
