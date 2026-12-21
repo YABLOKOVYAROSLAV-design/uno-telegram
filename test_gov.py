@@ -4,6 +4,7 @@ from datetime import datetime
 from time import time_ns
 from unittest import mock
 import unittest
+import json
 
 import bank
 import business as biz
@@ -346,6 +347,71 @@ class Gov(unittest.TestCase):
         self.act('3', 'view', t=MONDAY + gov.CLOSE)
         with self.db() as db:
             self.assertEqual(list(dict(db.execute('SELECT biz,share FROM gov_role WHERE contract=?', (cid,)))), [self.pizza])
+
+
+    def award_now(self):
+        self.act('3', 'view', t=MONDAY + gov.CLOSE)
+        return self.contracts()[0]
+
+    def test_full_team_beats_cheaper_half_team(self):
+        cid = self.make(0, 22_000)   # День города: угощение (pizza, kiosk), оформление (flowers, store)
+        self.send('1', 'govBid', contract=cid, team='u1', price=21_999, roles=[self.pizza, self.flowers])
+        self.send('2', 'govBid', contract=cid, team='u2', price=17_000, roles=[self.kiosk, None])   # counts as 22 666
+        g = self.award_now()
+        self.assertEqual((g['team'], g['pay'], g['firms_pay']), ('u1', 21_999, 21_999))
+
+    def test_half_team_still_wins_when_really_cheaper(self):
+        cid = self.make(0, 22_000)
+        self.send('1', 'govBid', contract=cid, team='u1', price=21_999, roles=[self.pizza, self.flowers])
+        self.send('2', 'govBid', contract=cid, team='u2', price=16_000, roles=[self.kiosk, None])   # counts as 21 333
+        g = self.award_now()
+        self.assertEqual((g['team'], g['pay'], g['firms_pay']), ('u2', 16_000, 12_000))
+
+    def test_price_floor_is_half_the_budget(self):
+        cid = self.make(0, 22_000)
+        with self.assertRaisesRegex(ValueError, '11 000'):
+            self.send('1', 'govBid', contract=cid, team='u1', price=10_999, roles=[self.pizza, self.flowers])
+        self.send('1', 'govBid', contract=cid, team='u1', price=11_000, roles=[self.pizza, self.flowers])
+        with self.db() as db, db:   # an old bid below the floor no longer takes part
+            db.execute('UPDATE gov_bid SET price=1 WHERE contract=?', (cid,))
+        self.assertEqual(self.award_now()['status'], 'void')
+
+    def test_one_business_one_bid_per_contract(self):
+        cid = self.make(0, 22_000)
+        self.send('2', 'govBid', contract=cid, team='u2', price=20_000, roles=[self.kiosk, None])
+        with self.assertRaisesRegex(ValueError, 'уже поставили'):
+            self.send('1', 'govBid', contract=cid, team='u1', price=20_000, roles=[self.kiosk, self.flowers])
+        self.send('2', 'govCancel', contract=cid, team='u2')
+        self.send('1', 'govBid', contract=cid, team='u1', price=20_000, roles=[self.kiosk, self.flowers])
+        self.send('2', 'govSub', contract=cid, team='u1', biz=self.kiosk, yes=True)
+        with self.assertRaisesRegex(ValueError, 'на подряде'):
+            self.send('2', 'govBid', contract=cid, team='u2', price=15_000, roles=[self.kiosk, None])
+
+    def test_cannot_confirm_a_business_already_in_own_bid(self):
+        cid = self.make(0, 22_000)
+        self.send('1', 'govBid', contract=cid, team='u1', price=20_000, roles=[self.kiosk, self.flowers])   # waits for u2
+        self.send('2', 'govBid', contract=cid, team='u2', price=15_000, roles=[self.kiosk, None])
+        with self.assertRaisesRegex(ValueError, 'уже в вашей заявке'):
+            self.send('2', 'govSub', contract=cid, team='u1', biz=self.kiosk, yes=True)
+
+    def test_existing_double_use_counts_for_the_owner_and_is_announced(self):
+        cid = self.make(0, 22_000)
+        self.send('1', 'govBid', contract=cid, team='u1', price=15_000, roles=[self.kiosk, self.flowers])
+        self.send('2', 'govSub', contract=cid, team='u1', biz=self.kiosk, yes=True)
+        with self.db() as db, db:   # what the old rules allowed: the owner also bids with the same business
+            db.execute('INSERT INTO gov_bid VALUES(?,?,?,?,?,?)', (cid, 'u2', '2', 16_000, json.dumps([self.kiosk, None]), self.t))
+            db.execute('DELETE FROM gov_notice')
+            db.execute('DELETE FROM club_messages')
+        self.act('3', 'view')
+        notes = [p for p in self.posts() if 'новые правила' in p]
+        self.assertEqual(len(notes), 1)
+        self.assertIn('засчитан своему владельцу', notes[0])
+        self.act('3', 'view')
+        self.assertEqual(len([p for p in self.posts() if 'новые правила' in p]), 1)   # once
+        g = self.award_now()   # the kiosk stays with its owner: u1 counts 15 000 / 0.75 = 20 000, u2 16 000 / 0.75 = 21 333
+        self.assertEqual(g['team'], 'u1')
+        with self.db() as db:
+            self.assertEqual([b for b, in db.execute('SELECT biz FROM gov_role WHERE contract=?', (cid,))], [self.flowers])
 
 
 if __name__ == '__main__':

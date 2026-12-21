@@ -320,7 +320,7 @@ function govRules39(){
  <p>Команда это совместный холдинг или один игрок с компаниями, где он основной владелец вне холдингов.</p>
  <p>В роли ставятся свои бизнесы или бизнесы других игроков на подряд. Подряд должен подтвердить владелец до конца приёма заявок, иначе роль считается пустой. Бизнес на подряде получает свою часть оплаты в кассу, а дальше она делится по его долям. Цену заявки владелец подряда не видит.</p>
  <p>Один бизнес занимает одну роль. Роль можно оставить пустой, тогда ${r.missing}% оплаты уходит в фонд клуба.</p>
- <p>Побеждает самая низкая цена. Каждый уровень улучшения участвующих фирм снижает цену в зачёт на ${r.discount}%, максимум на ${r.maxDiscount}%. Если заявка одна, она получит не больше ${r.single}% бюджета.</p>
+ <p>Цена от ${r.floor}% бюджета. Побеждает самая низкая цена за весь заказ: каждая пустая роль при сравнении добавляет ${r.missing}%, каждый уровень улучшения участвующих фирм снижает цену в зачёт на ${r.discount}%, максимум на ${r.maxDiscount}%. Один бизнес работает только на одну заявку госзаказа. Если заявка одна, она получит не больше ${r.single}% бюджета.</p>
  <p>Оплата приходит в кассы фирм ${r.parts} равными частями, по одной в день, и делится по долям владельцев. Фирму с активным госзаказом нельзя продать клубу.</p>
  <p>До 3 января открыт только уровень 1. С 4 по 17 января уровни 1 и 2. С 18 января все уровни. Бюджет берётся только из фонда клуба, не больше ${rub(r.cap)}.</p></div></details>`
 }
@@ -380,7 +380,7 @@ function govSheet39(id,team){
   const opts=T.firms.filter(f=>kinds.includes(f.kind)&&(!f.busy||f.id===cur))
   const subs=(S.gov.club||[]).filter(f=>f.team!==T.key&&kinds.includes(f.kind)&&(!f.busy||f.id===cur))
   return `<label style="display:block;margin-top:10px"><small>${esc(role.name)}</small><select data-role39="${i}" onchange="govCalc39(${c.id})"><option value="">Без исполнителя (${r.missing}% в фонд)</option>${opts.map(f=>`<option value="${f.id}" ${f.id===cur?'selected':''}>${govFirm39(f.id,f.kind)} · ${f.level} ур.</option>`).join('')}${subs.length?`<optgroup label="Подряд, нужно подтверждение владельца">${subs.map(f=>`<option value="${f.id}" ${f.id===cur?'selected':''}>${govFirm39(f.id,f.kind)} · ${f.level} ур. · ${esc(f.teamName)}</option>`).join('')}</optgroup>`:''}</select></label>`}).join('')}
- <label style="display:block;margin-top:10px"><small>Цена, ₽ · до ${rub(c.budget)}</small><input id="price39" type="number" inputmode="numeric" min="1" max="${c.budget}" value="${bid?.price||''}" placeholder="Например, ${Math.round(c.budget*.8)}" oninput="govCalc39(${c.id})"></label>
+ <label style="display:block;margin-top:10px"><small>Цена, ₽ · от ${rub(c.floor)} до ${rub(c.budget)}</small><input id="price39" type="number" inputmode="numeric" min="${c.floor}" max="${c.budget}" value="${bid?.price||''}" placeholder="Например, ${Math.round(c.budget*.8)}" oninput="govCalc39(${c.id})"></label>
  <p class="note">Если заявка окажется единственной, оплата составит не больше ${rub(c.single)} (${r.single}% бюджета).</p>
  <div class="sum" id="calc39"></div><div class="err" id="err39"></div>
  <button class="go main" onclick="sendGov39(${c.id})">Отправить заявку</button>`)
@@ -394,7 +394,7 @@ function govCalc39(id){
  const outside=ids.filter(i=>!T.firms.some(f=>f.id===i)).length
  const d=Math.min(r.maxDiscount,r.discount*levels),price=parseInt($('price39').value)||0
  const empty=roles.length-ids.length
- $('calc39').innerHTML=`<div class="row"><span>Скидка за уровни</span><b>${d}%</b></div><div class="row"><span>Цена в зачёт</span><b>${price?rub(Math.round(price*(100-d)/100)):'не указана'}</b></div>${empty?`<small>Пустых ролей: ${empty}. В фонд уйдёт ${r.missing}% оплаты за каждую.</small>`:''}${outside?`<small style="display:block">Подряд: ${outside}. Без подтверждения владельца до конца приёма заявок роль будет пустой.</small>`:''}${price>c.budget?'<small class="down">Цена выше бюджета</small>':''}`
+ $('calc39').innerHTML=`<div class="row"><span>Скидка за уровни</span><b>${d}%</b></div><div class="row"><span>Цена в зачёт</span><b>${price?rub(Math.round(price*(100-d)/(100-r.missing*empty))):'не указана'}</b></div>${empty?`<small>Пустых ролей: ${empty}. В фонд уйдёт ${r.missing}% оплаты за каждую.</small>`:''}${outside?`<small style="display:block">Подряд: ${outside}. Без подтверждения владельца до конца приёма заявок роль будет пустой.</small>`:''}${price>c.budget?'<small class="down">Цена выше бюджета</small>':''}`
  return {roles,ids,price}
 }
 async function sendGov39(id){
