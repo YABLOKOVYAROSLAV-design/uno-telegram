@@ -1,0 +1,267 @@
+"""Госзаказ: weekly city contracts. Run with python -m unittest test_gov."""
+from contextlib import closing
+from datetime import datetime
+from time import time_ns
+from unittest import mock
+import unittest
+
+import bank
+import business as biz
+import city
+import gov
+import test_business
+from test_business import C
+
+MONDAY = int(datetime(2026, 12, 21, tzinfo=bank.MSK).timestamp())
+HOUR = 3600
+
+
+class Scenarios(unittest.TestCase):
+    def test_list_and_kinds(self):
+        self.assertEqual(len(gov.SCENARIOS), 50)
+        self.assertEqual([sum(s[0] == x for s in gov.SCENARIOS) for x in (1, 2, 3)], [20, 18, 12])
+        for i, (tier, title, lo, hi, _) in enumerate(gov.SCENARIOS):
+            self.assertTrue(1 <= lo <= hi and hi * 1000 <= gov.CAP, title)
+            rs = gov.roles(i)
+            self.assertTrue(2 <= len(rs) <= 4, title)
+            for name, kinds in rs:
+                self.assertTrue(name and kinds)
+                for k in kinds:
+                    self.assertIn(k, biz.KINDS, title)
+        self.assertEqual(gov.SCENARIOS[49][1:4], ('Чемпионат мира', 650, 800))
+
+    def test_tier_schedule(self):
+        self.assertEqual(gov.START, '2026-12-21')
+        for d, tier in [('2026-12-21', 1), ('2027-01-03', 1), ('2027-01-04', 2), ('2027-01-17', 2), ('2027-01-18', 3), ('2027-06-01', 3)]:
+            self.assertEqual(gov.tiers(d), tier, d)
+
+
+class Gov(unittest.TestCase):
+    act = test_business.Business.act
+    safe = test_business.Business.safe
+
+    def setUp(self):
+        test_business.Business.setUp(self)
+        self.t = MONDAY + 10 * HOUR
+        with closing(self.connect()) as db, db:
+            db.execute('INSERT INTO economy37(c,started,last_week) VALUES(?,?,?)', (C, self.t, bank.week(self.t)))
+            self.pizza = biz.found(db, C, 'pizza', {'1': 10000}, self.t)
+            self.flowers = biz.found(db, C, 'flowers', {'1': 10000}, self.t)
+            self.kiosk = biz.found(db, C, 'kiosk', {'2': 10000}, self.t)
+            self.store = biz.found(db, C, 'store', {'2': 10000}, self.t)
+            db.execute("DELETE FROM club_messages")
+
+    def db(self):
+        return closing(self.connect())
+
+    def send(self, u, op, t=None, **kw):
+        kw.setdefault('requestId', str(time_ns()))
+        return self.act(u, op, t=t or self.t, **kw)
+
+    def fund(self):
+        with self.db() as db:
+            return bank.fund_total(db, C)
+
+    def contracts(self, status=None):
+        with self.db() as db:
+            ids = [i for i, in db.execute('SELECT id FROM gov_contract WHERE c=?' + (' AND status=?' if status else '') + ' ORDER BY id',
+                                          (C, status) if status else (C,))]
+            return [gov.contract(db, i) for i in ids]
+
+    def make(self, scenario, budget, t=None):
+        """Put one known contract on the board instead of the weekly draw."""
+        t = t or self.t
+        w = bank.week(t)
+        with self.db() as db, db:
+            db.execute('INSERT OR IGNORE INTO gov_week VALUES(?,?)', (C, w))
+            return db.execute('INSERT INTO gov_contract(c,w,scenario,tier,budget,deadline,t) VALUES(?,?,?,?,?,?,?)',
+                              (C, w, scenario, gov.SCENARIOS[scenario][0], budget, w + gov.CLOSE, t)).lastrowid
+
+    def posts(self):
+        with self.db() as db:
+            return [x for x, in db.execute("SELECT text FROM club_messages WHERE game='business' ORDER BY rowid")]
+
+    def test_teams_holdings_and_solo(self):
+        with self.db() as db, db:
+            shared = biz.found(db, C, 'gas', {'1': 6000, '3': 4000}, self.t)
+            all_ = gov.teams(db, C)
+            self.assertEqual(set(all_), {'u1', 'u2'})
+            self.assertEqual(sorted(b['id'] for b in all_['u1']['firms']), sorted([self.pizza, self.flowers, shared]))
+            h = db.execute("INSERT INTO joint38(c,name,badge) VALUES(?,'Маяк','◆')", (C,)).lastrowid
+            db.executemany('INSERT INTO joint_firm38 VALUES(?,?)', [(self.pizza, h), (self.kiosk, h)])
+            db.executemany('INSERT INTO joint_member38(h,u) VALUES(?,?)', [(h, '1'), (h, '2')])
+            all_ = gov.teams(db, C)
+            self.assertEqual(sorted(b['id'] for b in all_['h' + str(h)]['firms']), sorted([self.pizza, self.kiosk]))
+            self.assertEqual(all_['h' + str(h)]['members'], {'1', '2'})
+            self.assertNotIn(self.pizza, [b['id'] for b in all_['u1']['firms']])
+
+    def test_monday_draw_tier_one_and_two_teams(self):
+        before = self.fund()
+        self.act('1', 'view')
+        drawn = self.contracts()
+        self.assertEqual(len(drawn), 2)
+        self.assertEqual(len({g['scenario'] for g in drawn}), 2)
+        with self.db() as db:
+            all_ = gov.teams(db, C)
+            for g in drawn:
+                tier, title, lo, hi, _ = gov.SCENARIOS[g['scenario']]
+                self.assertEqual(tier, 1)
+                self.assertTrue(lo * 1000 <= g['budget'] <= hi * 1000 and g['budget'] % 1000 == 0)
+                self.assertGreaterEqual(sum(gov.fits(x, g['scenario']) for x in all_.values()), 2)
+                self.assertEqual(g['deadline'], MONDAY + 2 * 86400 + 20 * HOUR)
+        self.assertLessEqual(sum(g['budget'] for g in drawn), before)
+        self.assertEqual(self.fund(), before)
+        self.assertIn('Госзаказы недели', self.posts()[0])
+        self.act('1', 'view', t=self.t + HOUR)
+        self.assertEqual(len(self.contracts()), 2)
+        self.assertEqual(len(self.posts()), 1)
+        view = self.act('2', 'view')['gov']
+        self.assertEqual(len(view['contracts']), 2)
+        self.assertEqual(view['tier'], 1)
+        self.assertEqual([x['key'] for x in view['teams']], ['u2'])
+
+    def test_no_draw_for_one_team_or_late_week(self):
+        with self.db() as db, db:
+            db.execute("UPDATE biz SET status='sold' WHERE id IN (?,?)", (self.kiosk, self.store))
+        self.act('1', 'view')
+        self.assertEqual(self.contracts(), [])
+        with self.db() as db, db:
+            db.execute("UPDATE biz SET status='live' WHERE id IN (?,?)", (self.kiosk, self.store))
+        self.act('1', 'view', t=MONDAY + 7 * 86400 + 2 * 86400 + 21 * HOUR)    # next week, after Wednesday 20:00
+        self.assertEqual(self.contracts(), [])
+        self.act('1', 'view', t=MONDAY + 14 * 86400 + HOUR)
+        self.assertEqual(len(self.contracts()), 2)
+
+    def test_tier_two_opens_on_january_4(self):
+        with self.db() as db, db:
+            bar = biz.found(db, C, 'bar', {'1': 10000}, self.t)
+            book = biz.found(db, C, 'book', {'2': 10000}, self.t)
+            slots = biz.found(db, C, 'slots', {'1': 10000}, self.t)
+            club = biz.found(db, C, 'club', {'2': 10000}, self.t)
+            for b in (self.pizza, self.flowers, self.kiosk, self.store):
+                db.execute("UPDATE biz SET status='sold' WHERE id=?", (b,))
+            jan4 = int(datetime(2027, 1, 4, 9, tzinfo=bank.MSK).timestamp())
+            self.assertEqual(gov.eligible(db, C, gov.tiers(bank.day(self.t))), [])
+            self.assertIn(20, gov.eligible(db, C, gov.tiers(bank.day(jan4))))   # Футбольный вечер
+
+    def test_fund_limits_budget(self):
+        with self.db() as db, db:
+            db.execute("INSERT INTO b11_fund(c,u,t,kind,n,label) VALUES(?,'',?,'admin',?,'test')", (C, self.t, -self.fund() + 15_000))
+        with mock.patch.object(gov, 'randbelow', return_value=0):
+            self.act('1', 'view')
+        drawn = self.contracts()
+        self.assertEqual(len(drawn), 1)
+        self.assertLessEqual(drawn[0]['budget'], 15_000)
+        self.assertEqual(self.fund(), 15_000)
+
+    def test_bid_rules(self):
+        cid = self.make(0, 20_000)    # День города: угощение (pizza, kiosk), оформление (flowers, store)
+        bid = lambda u, team, roles, price=15_000: self.send(u, 'govBid', contract=cid, team=team, price=price, roles=roles)
+        self.assertRaises(ValueError, bid, '1', 'u2', [self.kiosk, None])
+        self.assertRaises(ValueError, bid, '3', 'u1', [self.pizza, None])
+        self.assertRaises(ValueError, bid, '1', 'u1', [self.flowers, None])          # wrong kind for the role
+        self.assertRaises(ValueError, bid, '1', 'u1', [self.kiosk, None])            # another team's firm
+        self.assertRaises(ValueError, bid, '1', 'u1', [None, None])
+        self.assertRaises(ValueError, bid, '1', 'u1', [self.pizza])
+        self.assertRaises(ValueError, bid, '1', 'u1', [self.pizza, self.flowers], 20_001)
+        self.assertRaises(ValueError, bid, '1', 'u1', [self.pizza, self.flowers], 0)
+        bid('1', 'u1', [self.pizza, self.flowers])
+        bid('1', 'u1', [self.pizza, self.flowers], 14_000)
+        other = self.make(15, 20_000)    # Корпоратив: еда (pizza, coffee), оформление (flowers, store)
+        self.assertRaises(ValueError, self.send, '1', 'govBid', contract=other, team='u1', price=1000, roles=[self.pizza, None])
+        mine = self.act('1', 'view')['gov']['contracts']
+        g = next(x for x in mine if x['id'] == cid)
+        self.assertEqual(g['bids'], 1)
+        self.assertEqual(g['mine'][0]['price'], 14_000)
+        theirs = next(x for x in self.act('2', 'view')['gov']['contracts'] if x['id'] == cid)
+        self.assertEqual(theirs['mine'], [])
+        self.assertEqual(theirs['bids'], 1)
+        self.send('1', 'govCancel', contract=cid, team='u1')
+        self.assertRaises(ValueError, self.send, '1', 'govCancel', contract=cid, team='u1')
+        late = MONDAY + gov.CLOSE
+        self.assertRaises(ValueError, self.send, '1', 'govBid', t=late, contract=cid, team='u1', price=1000, roles=[self.pizza, None])
+
+    def test_lowest_score_wins_with_levels_and_payment(self):
+        cid = self.make(0, 20_000)
+        with self.db() as db, db:
+            db.execute('UPDATE biz SET level=3 WHERE id=?', (self.pizza,))     # 2 upgrades: −10%
+        self.send('1', 'govBid', contract=cid, team='u1', price=16_000, roles=[self.pizza, self.flowers])   # 14 400 in the count
+        self.send('2', 'govBid', contract=cid, team='u2', price=15_000, roles=[self.kiosk, self.store])
+        fund = self.fund()
+        close = MONDAY + gov.CLOSE
+        self.act('3', 'view', t=close)
+        g = self.contracts()[0]
+        self.assertEqual((g['status'], g['team'], g['price'], g['pay'], g['firms_pay'], g['bids']), ('active', 'u1', 16_000, 16_000, 16_000, 2))
+        self.assertEqual(self.fund(), fund - 16_000)
+        self.assertIn('выиграл Аня', self.posts()[-1])
+        with self.db() as db, db:
+            self.assertTrue(gov.busy(db, self.pizza))
+        self.assertRaises(ValueError, self.send, '1', 'sell', t=close, id=self.pizza)
+        day = 86400
+        for n in range(1, 6):
+            self.act('3', 'view', t=close + n * day)
+        with self.db() as db:
+            paid = [r for r in db.execute('SELECT biz,share,paid FROM gov_role WHERE contract=?', (cid,))]
+            self.assertEqual(sorted(paid), sorted([(self.pizza, 8000, 8000), (self.flowers, 8000, 8000)]))
+            gov_log = db.execute("SELECT count(*),sum(n) FROM biz_log WHERE label LIKE 'Госзаказ%'").fetchone()
+            self.assertEqual(gov_log, (10, 16_000))
+            self.assertFalse(gov.busy(db, self.pizza))
+        self.assertEqual(self.contracts()[0]['status'], 'done')
+        with self.db() as db:
+            self.assertEqual(biz.row(db, self.pizza)['kassa'], 0)    # paid out to the owner with the daily collection
+            got = bank.first(db, "SELECT coalesce(sum(delta),0) FROM b11_tx WHERE c=? AND u='1' AND kind='biz' AND t>?", C, close)
+        self.assertGreaterEqual(got, 16_000)
+        self.send('1', 'sell', t=close + 6 * day, id=self.pizza)
+
+    def test_single_bid_cap_and_empty_role(self):
+        cid = self.make(0, 20_000)
+        self.send('2', 'govBid', contract=cid, team='u2', price=19_000, roles=[self.kiosk, None])
+        fund = self.fund()
+        self.act('3', 'view', t=MONDAY + gov.CLOSE)
+        g = self.contracts()[0]
+        self.assertEqual((g['pay'], g['firms_pay'], g['bids']), (16_000, 12_000, 1))   # 80% of the budget, 25% stays in the fund
+        self.assertEqual(self.fund(), fund - 12_000)
+        self.assertIn('25% в фонд', self.posts()[-1])
+
+    def test_no_bids_roll_over(self):
+        cid = self.make(0, 20_000)
+        self.act('3', 'view', t=MONDAY + gov.CLOSE)
+        self.assertEqual(self.contracts()[0]['status'], 'void')
+        self.assertIn('переходит на следующую неделю', self.posts()[-1])
+        with self.db() as db:
+            self.assertEqual(bank.first(db, 'SELECT n FROM gov_carry WHERE c=?', C), 20_000)
+        self.act('3', 'view', t=MONDAY + 7 * 86400 + HOUR)
+        new = self.contracts('open')
+        self.assertEqual(new[0]['carry'], 20_000)
+        lo, hi = gov.SCENARIOS[new[0]['scenario']][2:4]
+        self.assertTrue(lo * 1000 + 20_000 <= new[0]['budget'] <= hi * 1000 + 20_000)
+        with self.db() as db:
+            self.assertEqual(bank.first(db, 'SELECT n FROM gov_carry WHERE c=?', C), 0)
+
+    def test_firm_that_leaves_returns_its_parts(self):
+        cid = self.make(0, 20_000)
+        self.send('1', 'govBid', contract=cid, team='u1', price=10_000, roles=[self.pizza, self.flowers])
+        close = MONDAY + gov.CLOSE
+        self.act('3', 'view', t=close)
+        self.act('3', 'view', t=close + 86400)
+        fund = self.fund()
+        with self.db() as db, db:
+            db.execute("UPDATE biz SET status='merged' WHERE id=?", (self.flowers,))
+        self.act('3', 'view', t=close + 5 * 86400)
+        self.assertEqual(self.fund(), fund + 4000)
+        with self.db() as db:
+            rows = dict((b, (p, g)) for b, p, g in db.execute('SELECT biz,paid,gone FROM gov_role WHERE contract=?', (cid,)))
+        self.assertEqual(rows, {self.pizza: (5000, 0), self.flowers: (1000, 1)})
+
+    def test_award_skips_firms_that_left_the_team(self):
+        cid = self.make(0, 20_000)
+        self.send('1', 'govBid', contract=cid, team='u1', price=10_000, roles=[self.pizza, self.flowers])
+        with self.db() as db, db:
+            db.execute("UPDATE biz_share SET u='3' WHERE biz=?", (self.flowers,))
+        self.act('3', 'view', t=MONDAY + gov.CLOSE)
+        g = self.contracts()[0]
+        self.assertEqual((g['pay'], g['firms_pay']), (10_000, 7_500))   # own price under the 80% cap, one empty role
+
+
+if __name__ == '__main__':
+    unittest.main()

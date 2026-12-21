@@ -155,7 +155,7 @@ function render(){
  <section data-space="equity">${board22()}</section>
  <section data-space="shop">
  <div class="sec" id="shop22"><h2>Купить</h2><small>${S.rules.modern?'Втроём дешевле на 10%':'цена уходит в фонд клуба'}</small></div><div id="catalog35">${catalog35()}</div>
- </section><section data-space="group">${group36()}${pawnBlock()}
+ </section><section data-space="gov">${gov39()}</section><section data-space="group">${group36()}${pawnBlock()}
  ${S.club.length?`<div class="sec"><h2>Бизнесы клуба</h2></div><div class="card">${S.club.map(b=>`<div class="row" style="padding:7px 0"><span>${ART[b.kind]} <b>${esc(b.name)}</b>${b.kind==='coffee'?` · ${b.level} ур.`:''}<br><small>${b.owners.map(o=>esc(o.name)+' '+o.pct+'%').join(', ')}</small></span><small>${rub(b.week_in)} за неделю</small></div>`).join('')}</div>`:''}
  <details class="card"><summary>Как это работает</summary><div class="note">
  ${S.rules.modern?`<p><b>Каждую полночь по Москве</b> прибыль распределяется по долям автоматически. По выходным выручка выше на 20%. Вероятность поломки 5%, с охраной 2%. Управляющий не нужен.</p>
@@ -167,7 +167,7 @@ function render(){
  <p><b>Складчина.</b> Дорогие бизнесы можно купить вместе. Взнос от ${rub(10000)}, доли и доход делятся по взносам. Если за ${S.rules.pool_hours/24} дня не собрали всю сумму, взносы вернутся. Свою долю можно продать другому игроку по своей цене.</p>
  <p><b>Совладельцы.</b> Каждый владелец может управлять компанией. За тариф нужно больше 50% голосов по долям. Улучшения, услуги, поставки и продажу всей компании одобряют все владельцы в разделе «Холдинг».</p>
  <p><b>Совместный холдинг.</b> Выберите две или больше компаний, где у вас есть доля. Проценты могут отличаться. У всех партнёров есть 72 часа на согласование. Доход каждой компании по-прежнему делится по долям.</p></div></details></section>`
- page36(space36,false)
+ page36(space36==='gov'&&!S.gov?'city':space36,false)
  $('town22').scrollTo(sx||0,sy||0)
  mount36()
  for(const id of opened){const d=$(id)?.querySelector('.plans22');if(d)d.open=true}

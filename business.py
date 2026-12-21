@@ -21,6 +21,7 @@ import time
 import bank
 import economy
 import city
+import gov
 import joint
 from bank import MSK, need
 
@@ -74,6 +75,7 @@ def schema(db):
     CREATE TABLE IF NOT EXISTS pawn_loan(id INTEGER PRIMARY KEY,biz INTEGER,c INTEGER,u TEXT,n INTEGER,owed INTEGER,paid INTEGER NOT NULL DEFAULT 0,
         t INTEGER,due INTEGER,status TEXT NOT NULL DEFAULT 'live');
     """)
+    gov.schema(db)
 
 
 def money(n):
@@ -318,6 +320,7 @@ def tick(db, t):
             collect(db, b, t, auto=True)
     overdue(db, t)
     weekly_post(db, t)
+    gov.tick(db, t)
 
 
 def weekly_post(db, t):
@@ -695,6 +698,7 @@ def sell(db, c, u, bid, t, *, approved=False):
     need(approved or (u==major(db,bid) and not needs_consent(db,c,bid)),
          'Нужно согласие совладельцев')
     need(not db.execute("SELECT 1 FROM pawn_loan WHERE biz=? AND status IN ('live','overdue')", (bid,)).fetchone(), 'Сначала должны вернуть все займы')
+    need(not gov.busy(db, bid), 'Бизнес выполняет госзаказ. Продать клубу можно после последней выплаты')
     collect(db, b, t)
     b = row(db, bid)
     back = b['invested'] * (80 if economy.started(db,b['c']) else RESALE) // 100 + max(0, b['kassa'])
@@ -846,7 +850,7 @@ def view(db, c, u, t, note_=''):
               for i, b, s, x, bp, p, tt in db.execute("SELECT id,biz,seller,buyer,bp,price,t FROM biz_offer WHERE status='open' AND buyer<>'*' AND (seller=? OR buyer=?) AND biz IN (SELECT id FROM biz WHERE c=?)", (u, u, c))]
     assets, owe = capital(db, c, u)
     mine_cards=[card(db,b,u) for b in all_ if u in holders(db,b['id'])]
-    return dict(city=city.info(db,c,u,t,mine_cards),note=note_, now=t, wallet=bank.first(db, 'SELECT safe FROM b11_user WHERE c=? AND u=?', c, u), me=u,
+    return dict(city=city.info(db,c,u,t,mine_cards),gov=gov.info(db,c,u,t),note=note_, now=t, wallet=bank.first(db, 'SELECT safe FROM b11_user WHERE c=? AND u=?', c, u), me=u,
                 listings=listings(db,c,u,t),catalog=catalog, mine=mine_cards,
                 club=[dict(id=b['id'], plan=city.plan(db,b['id'],b['kind']), kind=b['kind'], name=KINDS[b['kind']]['name'], level=b['level'], week_in=b['week_in'],
                            owners=[dict(name=name_of(db, c, x), pct=bp / 100) for x, bp in holders(db, b['id']).items()]) for b in all_],
@@ -858,6 +862,7 @@ def view(db, c, u, t, note_=''):
 def merge22(db,c,u,target,source,t):
     need(type(target) is int and type(source) is int and source!=target,'Выберите два предприятия')
     dst,src=[mine(db,c,u,i) for i in (target,source)]
+    need(not gov.busy(db,source),'Бизнес выполняет госзаказ. Присоединить его можно после последней выплаты')
     for b in (dst,src):
         need('revenue' in KINDS[b['kind']] and holders(db,b['id'])=={u:10000},'Нужны два полностью собственных производственных предприятия')
         need(b['kassa']>=0,'Сначала погасите дефицит кассы')
@@ -876,6 +881,7 @@ def recover22(db,c,u,bid,t,close=False):
     need('revenue' in KINDS[b['kind']] and b['kassa']<0,'Нет дефицита кассы')
     if close:
         need(holders(db,bid)=={u:10000} and worth(db,b)<=0,'Банкротство доступно единственному владельцу при неположительной оценке')
+        need(not gov.busy(db,bid),'Бизнес выполняет госзаказ')
         db.execute("UPDATE biz SET status='bankrupt',kassa=0 WHERE id=?",(bid,))
         db.execute("UPDATE biz_offer SET status='cancel' WHERE biz=? AND status='open'",(bid,))
         joint.ownership_changed(db,c,bid,t,[u])
@@ -921,6 +927,9 @@ def act(db, c, u, b, t):
     if op in joint.ACTIONS:
         need(nonce is not None,'Обновите страницу')
         msg=joint.action(db,c,u,b,t)
+    elif op in gov.ACTIONS:
+        need(nonce is not None,'Обновите страницу')
+        msg=gov.action(db,c,u,b,t)
     elif op in joint.DECISIONS:
         bid=b.get('id')
         need(type(bid) is int,'Выберите предприятие')
