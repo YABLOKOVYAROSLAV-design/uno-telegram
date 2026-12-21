@@ -1,7 +1,7 @@
 """P28. Group-scoped play balances, never redeemable for real money.
 Mutations run inside the caller's SQLite write transaction.
 """
-import json, re, time, secrets, hashlib
+import json, re, sqlite3, time, secrets, hashlib
 from datetime import datetime, timezone, timedelta
 from collections import Counter
 MSK=timezone(timedelta(hours=3))
@@ -62,6 +62,32 @@ def schema(db):
     CREATE TABLE IF NOT EXISTS b11_taxweek(c INTEGER,w INTEGER,PRIMARY KEY(c,w));
     """)
     db.execute('INSERT INTO b11_epoch SELECT ? WHERE NOT EXISTS(SELECT 1 FROM b11_epoch)',(week(time.time()),))
+    schema35(db)
+def schema35(db):
+    """Coupons settled before the profit on the wallet part was paid at once got only their stake back;
+    the profit stayed in the week's account, where freebet losses and open coupons could eat it.
+    Pay that profit now, minus whatever of it the week already paid out as 'earn'."""
+    try:
+        rows=db.execute("""SELECT b.id,b.c,b.u,b.w,b.stake,b.pay,f.own FROM sp_slip b JOIN fund12 f ON f.id=b.id
+            WHERE b.pay>b.stake AND f.own>0 AND coalesce(f.legacy,0)=0 AND f.returned=min(f.own,b.pay)
+            AND NOT EXISTS(SELECT 1 FROM b11_tx x WHERE x.c=b.c AND x.u=b.u AND x.label IN ('Прибыль купона №'||b.id,'Прибыль купона №'||b.id||' · доплата'))
+            ORDER BY b.id""").fetchall()
+    except sqlite3.OperationalError:
+        return   # football tables are not there yet: try again on the next start
+    if not db.execute('INSERT OR IGNORE INTO migrated12 VALUES(35)').rowcount:
+        return
+    t=int(time.time())
+    paid={}
+    for sid,c,u,w,s,pay,own in rows:
+        gain=(pay-s)*own//s
+        k=(c,u,w)
+        if k not in paid:paid[k]=total(db,c,u,w,'earn')
+        rest=weekly(db,c,u,w)-base(db,c,u,w)+paid[k]   # the week's result before anything was swept
+        covered=max(0,paid[k]-max(0,rest-gain))         # 'earn' that already came out of this profit
+        paid[k]-=covered
+        db.execute('UPDATE fund12 SET returned=returned+? WHERE id=?',(gain,sid))
+        if gain>covered:
+            log(db,c,u,t,'return',gain-covered,gain-covered,'Прибыль купона №'+str(sid)+' · доплата')
 def ensure(db,c,u,n):
     db.execute('INSERT INTO b11_user(c,u,n,card) VALUES(?,?,?,?) ON CONFLICT(c,u) DO UPDATE SET n=excluded.n WHERE n<>excluded.n',(c,u,' '.join(n.split())[:40] or 'Игрок',secrets.token_hex(5).upper()))
 def first(db,sql,*params):
