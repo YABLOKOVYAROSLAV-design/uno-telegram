@@ -578,9 +578,20 @@ def weekly(db,c,u,w):
     return base(db,c,u,w)+n-total(db,c,u,w,'earn')
 
 def sweep(db,c,u,t):
-    w=week(t)
-    surplus=weekly(db,c,u,w)-base(db,c,u,w)
-    if surplus>0:log(db,c,u,t,'earn',surplus,surplus,'Прибыль со ставок')
+    """Move football profit into the wallet as soon as it exists.
+
+    Every week of coupons keeps its own account. The current week and every
+    earlier week that still has an open coupon are swept the same way, so a
+    coupon placed on Sunday and settled on Monday pays its profit at once
+    instead of waiting for the rest of its week. Open coupons keep their
+    freebet part held back, exactly as within the current week."""
+    now=week(t)
+    weeks=[now]+[w for (w,) in db.execute("""SELECT DISTINCT b.w FROM sp_slip b WHERE b.c=? AND b.u=? AND b.w<?
+        AND b.w>=(SELECT coalesce(min(w),0) FROM b11_epoch)
+        AND NOT EXISTS(SELECT 1 FROM b11_settled a WHERE a.c=b.c AND a.u=b.u AND a.w=b.w)""",(c,u,now))]
+    for w in weeks:
+        surplus=weekly(db,c,u,w)-base(db,c,u,w)
+        if surplus>0:log(db,c,u,t,'earn',surplus,surplus,'Прибыль со ставок'+('' if w==now else ' · неделя '+day(w)),w=w)
 
 def fund(db,c,u,w,t,sid):
     own=max(0,-weekly(db,c,u,w))
@@ -591,16 +602,26 @@ def fund(db,c,u,w,t,sid):
     db.execute('INSERT INTO fund12(id,own,gain,credit,contract) VALUES(?,?,?,?,?)',(sid,own,g-a,k-b,contract(db,c,u)[0]))
 
 def refund(db,sid,pay,t):
+    who=db.execute('SELECT c,u FROM sp_slip WHERE id=?',(sid,)).fetchone()
+    settle_wallet(db,sid,pay,t)
+    if who:sweep(db,*who,t)   # the profit reaches the wallet with the settlement, not on the next visit
+
+def settle_wallet(db,sid,pay,t):
     row=db.execute("""SELECT c,u,stake,own,gain,credit,contract,legacy FROM fund12 JOIN sp_slip USING(id)
         WHERE id=? AND returned=0""",(sid,)).fetchone()
     if not row or not pay:return
     c,u,s,own,g,k,key,legacy=row
-    r=pay if legacy else min(own,pay)
+    back=pay if legacy else min(own,pay)
+    # The profit on the wallet part of the stake is the player's own money: it goes straight to the wallet.
+    # Only the profit on the freebet part stays in the week's football account (swept right after).
+    gain=0 if legacy else max(0,pay-s)*own//s
+    r=back+gain
     db.execute('UPDATE fund12 SET returned=? WHERE id=?',(r,sid))
-    log(db,c,u,t,'return',r,r,'Расчёт купона №'+str(sid))
-    if not legacy and pay>s and own:
+    log(db,c,u,t,'return',back,back,'Расчёт купона №'+str(sid))
+    if gain:log(db,c,u,t,'return',gain,gain,'Прибыль купона №'+str(sid))
+    if gain:
         # The commission is charged on the profit of the wallet part of the stake only; the freebet part is free.
-        fee=min(r,(pay-s)*own//s*SPORT_FEE//100)
+        fee=gain*SPORT_FEE//100
         if fee:
             log(db,c,u,t,'sportfee',fee,-fee,'Комиссия '+str(SPORT_FEE)+' % с выигрыша · купон №'+str(sid))
             to_fund(db,c,u,t,'sportfee',fee,'Комиссия с выигрыша · купон №'+str(sid))
