@@ -63,6 +63,50 @@ def schema(db):
     """)
     db.execute('INSERT INTO b11_epoch SELECT ? WHERE NOT EXISTS(SELECT 1 FROM b11_epoch)',(week(time.time()),))
     schema35(db)
+    schema36(db)
+def schema36(db):
+    """The 35 top-up took any football profit the week had already paid as if it came from the old coupons.
+    That shorted players whose week paid out before those coupons settled and overpaid those whose did not.
+    Replay each such week under the current rule (wallet-part profit straight to the wallet, the freebet part
+    through the week's account, swept at the moments it really was) and settle the difference once."""
+    try:
+        weeks=db.execute("""SELECT DISTINCT b.c,b.u,b.w FROM b11_tx x JOIN sp_slip b
+            ON x.c=b.c AND x.u=b.u AND x.label='Прибыль купона №'||b.id||' · доплата'""").fetchall()
+    except sqlite3.OperationalError:
+        return
+    if not db.execute('INSERT OR IGNORE INTO migrated12 VALUES(36)').rowcount:
+        return
+    t=int(time.time())
+    for c,u,w in weeks:
+        d=replay_gap(db,c,u,w,t)
+        if d>0:
+            log(db,c,u,t,'return',d,d,FIXED[0],w=w)
+        elif d<0:
+            n=min(-d,first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,u))
+            if n:log(db,c,u,t,'return',n,-n,FIXED[1],w=w)
+FIXED=('Прибыль купонов · исправление доплаты','Исправление доплаты · прибыль уже была выплачена')
+def replay_gap(db,c,u,w,now):
+    """What the player should have received for the week's coupons minus what they did receive."""
+    slips=db.execute("""SELECT b.id,b.t,b.done,b.stake,b.pay,coalesce(f.own,0),coalesce(f.legacy,0) FROM sp_slip b
+        LEFT JOIN fund12 f ON f.id=b.id WHERE b.c=? AND b.u=? AND b.w=?""",(c,u,w)).fetchall()
+    def gain(s,pay,own,legacy):return 0 if legacy else max(0,pay-s)*own//s
+    def account(at):
+        n=0
+        for i,placed,done,s,pay,own,legacy in slips:
+            if placed>at:continue
+            if pay is not None and done is not None and done<=at:
+                n+=pay-s+own-((pay if legacy else min(own,pay))+gain(s,pay,own,legacy))
+            else:n+=own-s
+        return n
+    earns=db.execute("SELECT t,n FROM b11_tx WHERE c=? AND u=? AND w=? AND kind='earn' ORDER BY t",(c,u,w)).fetchall()
+    swept=0
+    for at in [x for x,_ in earns]+[now]:
+        swept+=max(0,account(at)-swept)
+    owed=swept+sum(gain(s,pay,own,legacy) for i,placed,done,s,pay,own,legacy in slips if pay is not None)
+    got=sum(n for _,n in earns)+first(db,"""SELECT coalesce(sum(x.delta),0) FROM b11_tx x JOIN sp_slip b ON x.c=b.c AND x.u=b.u
+        AND x.label IN ('Прибыль купона №'||b.id,'Прибыль купона №'||b.id||' · доплата') WHERE b.c=? AND b.u=? AND b.w=?""",c,u,w)
+    got+=first(db,'SELECT coalesce(sum(delta),0) FROM b11_tx WHERE c=? AND u=? AND w=? AND label IN (?,?)',c,u,w,*FIXED)
+    return owed-got
 def schema35(db):
     """Coupons settled before the profit on the wallet part was paid at once got only their stake back;
     the profit stayed in the week's account, where freebet losses and open coupons could eat it.

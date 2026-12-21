@@ -273,3 +273,28 @@ class OldProfit(TestCase):
             db.execute('DELETE FROM migrated12 WHERE version=35')
             bank.schema35(db)
             self.assertEqual(bank.first(db, 'SELECT safe FROM b11_user WHERE c=-1 AND u=?', '2'), before)
+
+    def test_replay_fixes_the_top_up(self):
+        w = bank.week(self.clock.return_value)
+        with closing(self.connect()) as db, db:
+            # Player 1: the week paid 5 000 of freebet profit first, the wallet coupon won later.
+            free = self._old_slip(db, '1', w, 5000, 0, 10000)
+            db.execute('UPDATE sp_slip SET t=1, done=2 WHERE id=?', (free,))
+            bank.log(db, -1, '1', 3, 'earn', 5000, 5000, 'Прибыль со ставок', w=w)
+            late = self._old_slip(db, '1', w, 1000, 1000, 3000)
+            db.execute('UPDATE sp_slip SET t=4, done=5 WHERE id=?', (late,))
+            # Player 2: the wallet coupon won first and the week already paid its 2 000 profit.
+            early = self._old_slip(db, '2', w, 1000, 1000, 3000)
+            db.execute('UPDATE sp_slip SET t=1, done=2 WHERE id=?', (early,))
+            bank.log(db, -1, '2', 3, 'earn', 2000, 2000, 'Прибыль со ставок', w=w)
+            for u, sid in (('1', late), ('2', early)):   # what the faulty top-up did: paid both in full
+                db.execute('UPDATE fund12 SET returned=returned+2000 WHERE id=?', (sid,))
+                bank.log(db, -1, u, 6, 'return', 2000, 2000, 'Прибыль купона №%d · доплата' % sid)
+            self.assertEqual(bank.replay_gap(db, -1, '1', w, 7), 0)     # 5 000 + 2 000: right
+            self.assertEqual(bank.replay_gap(db, -1, '2', w, 7), -2000)  # the 2 000 came twice
+            safe = lambda u: bank.first(db, 'SELECT safe FROM b11_user WHERE c=-1 AND u=?', u)
+            before = safe('2')
+            db.execute('DELETE FROM migrated12 WHERE version=36')
+            bank.schema36(db)
+            self.assertEqual(safe('2'), before - 2000)
+            self.assertEqual(bank.replay_gap(db, -1, '2', w, 7), 0)
