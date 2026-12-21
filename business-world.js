@@ -5,7 +5,7 @@ const hour36=new Date(Date.now()+10800000).getUTCHours()
 let night22=hour36<7||hour36>=19, mapZone36=-1
 function nav36(){
  return '<nav id="bizNav">'+[['city','Город','tables'],['own','Мои','service'],['shop','Купить','economy'],['equity','Доли','rank'],['group','Холдинг','players']].map(([key,title,icon])=>
- `<button data-go="${key}" onclick="page36('${key}')">${window.navIcon34?.(icon)||''}${title}${key==='own'&&S.offers.some(x=>!x.out)?' •':''}</button>`).join('')+'</nav>'
+ `<button data-go="${key}" onclick="page36('${key}')">${window.navIcon34?.(icon)||''}${title}${key==='own'&&S.offers.some(x=>!x.out)||key==='group'&&S.city?.joint?.decisions.some(x=>!x.agreed)?' •':''}</button>`).join('')+'</nav>'
 }
 function page36(key,scroll=true){
  space36=key
@@ -124,13 +124,112 @@ function bid36(){
  const a=S.city.auction
  sheet(`<h2>${esc(a.title)}</h2><p>Деньги резервируются в кошельке. Если вашу цену перебьют, они вернутся автоматически. После победы сумма уходит в фонд клуба.</p><input type="number" inputmode="numeric" id="bid36" value="${Math.max(10000,a.price+1000)}"><button class="go main" onclick="if(confirm('Зарезервировать '+rub(+$('bid36').value)+'?'))act({op:'bid',n:+$('bid36').value,week:${a.w}})">Участвовать</button>`)
 }
+const pct38=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:2})+'%'
+function available38(){
+ const held=new Set((S.city?.joint?.decisions||[]).filter(p=>p.op==='joint').flatMap(p=>p.companies.map(b=>b.id)))
+ return S.mine.filter(b=>b.mine>0&&!b.jointId&&!held.has(b.id))
+}
+function jointPanel38(){
+ const j=S.city.joint
+ if(!j)return ''
+ const eligible=available38(),can=eligible.length>=2&&eligible.some(b=>b.owners.length>1)
+ return `<section class="council38">
+ <div class="row"><b>Совместные холдинги</b><button onclick="load()" aria-label="Обновить решения"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 5v6h-6M20 11a8 8 0 1 0-1 6"/></svg></button></div>
+ ${j.decisions.map(decision38).join('')}
+ ${j.groups.map(holding38).join('')}
+ ${can?`<article class="invite38"><span class="kicker36">ПАРТНЁРСТВО</span><h2>Объедините компании</h2>
+ <p>Подойдёт любая доля. Прибыль останется у владельцев в прежних пропорциях.</p>
+ <button class="main go" onclick="create38()">Создать совместный холдинг</button></article>`:!j.groups.length&&!j.decisions.some(p=>p.op==='joint')?`<div class="rights38">Для общего холдинга нужны доли хотя бы в двух компаниях. Минимум в одной должен быть совладелец. Проценты могут отличаться.</div>`:''}</section>`
+}
+function company38(b,control){
+ const label=`<span class="mark38">${ART[b.kind]||'◆'}</span><span>${esc(b.name)}<small>№${b.id} · ${b.mine?'Ваша доля '+pct38(b.mine):'Компания партнёра'}</small></span>`
+ return control&&b.mine?`<button class="firm38" onclick="manage36(${b.id})" aria-label="Управлять · ${esc(b.name)}">${label}<b>›</b></button>`:`<div class="firm38">${label}</div>`
+}
+function stakes38(companies){
+ return `<details><summary>Доли по компаниям</summary>${companies.map(b=>{
+  const owners=S.club.find(x=>x.id===b.id)?.owners||[]
+  return `<p><b>${esc(b.name)} · №${b.id}</b><br>${owners.map(o=>esc(o.name)+' '+pct38(o.pct)).join(' · ')}</p>`
+ }).join('')}</details>`
+}
+function create38(){
+ const options=available38()
+ sheet(`<span class="kicker36">СОВМЕСТНЫЙ ХОЛДИНГ</span><h2>Выберите компании</h2>
+ <label>Название<input id="jointName38" maxlength="30" placeholder="Например, Север"></label>
+ <div class="badges38">${['◆','▲','✦','◉','⬢'].map((k,i)=>`<button aria-label="Эмблема ${i+1}" aria-pressed="${!i}" onclick="badge38(this)">${k}</button>`).join('')}</div>
+ <div id="pick38">${options.map(b=>`<button class="firm38" data-firm="${b.id}" aria-pressed="true" onclick="this.setAttribute('aria-pressed',this.getAttribute('aria-pressed')!=='true');selection38()"><span class="mark38">${ART[b.kind]||'◆'}</span><span>${esc(b.plan.brand||b.name)}<small>Ваша доля ${pct38(b.mine)} · №${b.id}</small></span><i></i></button>`).join('')}</div>
+ <div class="rights38" id="partners38"></div><p>Все совладельцы должны подтвердить приглашение в разделе «Холдинг» в течение 72 часов. Доли и деньги останутся у владельцев.</p>
+ <button id="submit38" class="main go" onclick="sendJoint38()">Пригласить партнёров</button>`)
+ selection38()
+}
+function badge38(el){
+ for(const b of document.querySelectorAll('.badges38 button'))b.setAttribute('aria-pressed',b===el)
+}
+function selection38(){
+ const ids=Array.from(document.querySelectorAll('#pick38 [aria-pressed=true]'),b=>+b.dataset.firm)
+ const names=new Map(ids.flatMap(i=>myBiz36(i).owners.filter(o=>o.id!==S.me).map(o=>[o.id,o.name])))
+ $('submit38').disabled=ids.length<2||!names.size
+ $('partners38').textContent=ids.length<2?'Выберите минимум две компании':names.size?'Приглашение получат · '+[...names.values()].join(', '):'Добавьте компанию с совладельцем'
+ return ids
+}
+function sendJoint38(){
+ const name=$('jointName38').value.trim()
+ if(!name){$('jointName38').focus();$('jointName38').placeholder='Укажите название';return}
+ const ids=selection38()
+ const shares=Object.fromEntries(ids.map(i=>[i,Object.fromEntries(myBiz36(i).owners.map(o=>[o.id,Math.round(o.pct*100)]))]))
+ act({op:'joint',ids,shares,badge:document.querySelector('.badges38 [aria-pressed=true]').textContent,name})
+}
+function decision38(p){
+ const approvals=p.voters.filter(v=>v.yes).length
+ const cost=p.voters.find(v=>v.me)?.cost
+ return `<article class="invite38" data-proposal="${p.id}">
+ <span class="kicker36">${p.agreed?'ЖДЁМ ПАРТНЁРОВ':'НУЖЕН ВАШ ОТВЕТ'} · ${approvals}/${p.voters.length}</span>
+ <h2>${esc(p.title)}</h2><small>${esc(p.author)} · до ${dt(p.expires)} МСК</small>
+ ${p.companies.map(b=>company38(b,false)).join('')}${p.op==='joint'?stakes38(p.companies):''}
+ <div class="voters38">${p.voters.map(v=>`<span class="${v.yes?'up':''}">${v.yes?'✓':'○'} ${v.me?'Вы':esc(v.name)}${v.cost?' · '+rub(v.cost):''}</span>`).join('')}</div>
+ ${cost?`<p>После согласия всех спишется ${rub(cost)} ${p.op==='jointSponsor'?'из вашего взноса':'из вашего кошелька'}.</p>`:''}
+ <div class="acts">${p.agreed?'':`<button class="main" onclick="answer38(${p.id},true)">${p.op==='joint'?'Вступить':'Согласиться'}</button>`}
+ <button onclick="answer38(${p.id},false)">${p.agreed?'Отменить предложение':'Отклонить'}</button></div></article>`
+}
+function answer38(proposal,yes){
+ const p=S.city.joint.decisions.find(x=>x.id===proposal)
+ if((yes&&p.op==='joint')||confirm(yes?'Подтвердить решение «'+p.title+'»?':'Закрыть предложение для всех участников?'))act({op:'resolve',proposal,yes})
+}
+function holding38(g){
+ const total=g.companies.reduce((x,b)=>x+b.profit,0)
+ const sponsorship=g.sponsor&&g.sponsor>=S.city.news[0].day
+ const waiting=S.city.joint.decisions.some(p=>p.h===g.id)
+ return `<article class="joint38" data-joint="${g.id}">
+ <div class="brand38"><span>${esc(g.badge)}</span><div><small>КОМПАНИЙ · ${g.companies.length}　 ПАРТНЁРОВ · ${g.members.length}</small><h2>${esc(g.name)}</h2></div></div>
+ <section class="tally38"><div><small>Итог недели</small><b class="${cls(total)}">${sign(total)}</b></div><div><small>Общий резерв</small><b>${rub(g.balance)}</b></div></section>
+ ${g.companies.map(b=>company38(b,true)).join('')}${stakes38(g.companies)}
+ <details><summary>Партнёры · ваш взнос ${rub(g.own)}</summary>
+ ${g.members.map(m=>`<div class="row"><span>${esc(m.name)}${m.me?' · вы':''}</span><b>${rub(m.amount)}</b></div>`).join('')}
+ <p>Вывести можно только свой взнос. При смене состава собственников компания выйдет из холдинга. Если останется меньше двух компаний или партнёров, взносы вернутся автоматически.</p></details>
+ <div class="acts"><button onclick="reserve38(${g.id},true)">Пополнить</button><button ${g.own?'':'disabled'} onclick="reserve38(${g.id},false)">Вывести</button></div>
+ <details><summary>Совместные решения</summary>
+ ${sponsorship?`<p>Спонсор Кубка до ${esc(g.sponsor)}</p>`:`<p>Спонсорство на 28 дней даст +6 к спросу. Расход делится пропорционально взносам. Изменение резерва отменит заявку.</p>
+ <button class="go" ${g.balance<50000||waiting?'disabled':''} onclick="sponsor38(${g.id})">Спонсорство · 50 000 ₽</button>`}
+ <button class="go" ${waiting?'disabled':''} onclick="if(confirm('Предложить закрыть холдинг и вернуть взносы? Компании останутся у владельцев.'))act({op:'jointClose',h:${g.id}})">Предложить закрытие</button></details></article>`
+}
+function sponsor38(h){
+ const g=S.city.joint.groups.find(x=>x.id===h)
+ const maxCost=Math.ceil(50000*g.own/g.balance)
+ if(confirm('Предложить спонсорство? Из вашего взноса после согласования спишется до '+rub(maxCost)+'.'))act({op:'jointSponsor',h,maxCost})
+}
+function reserve38(h,deposit){
+ const g=S.city.joint.groups.find(x=>x.id===h),op=deposit?'jointIn':'jointOut',max=deposit?S.wallet:g.own
+ sheet(`<span class="kicker36">${esc(g.name)}</span><h2>${deposit?'Внести в резерв':'Вернуть в кошелёк'}</h2>
+ <p>${deposit?'В кошельке':'Ваш взнос'} · ${rub(max)}</p>
+ <label>Сумма, ₽<input type="number" inputmode="numeric" id="cash38" min="1" max="${max}" required></label>
+ <button class="main go" onclick="if($('cash38').reportValidity()&&confirm('Перевести '+rub(+$('cash38').value)+'?'))act({op:'${op}',h:${h},n:+$('cash38').value})">Перевести</button>`)
+}
 function group36(){
  if(!S.city)return ''
- const g=S.city.group,controlled=S.mine.filter(b=>b.major),a=S.city.auction
+ const g=S.city.group,controlled=S.mine.filter(b=>b.major&&!b.jointId),a=S.city.auction
  const teamName=id=>esc(id?S.club.find(x=>x.id===id)?.plan?.brand||'Клуб №'+id:'Сборная города')
  const l=S.city.league
- return `<section class="card"><span class="kicker36">ХОЛДИНГ</span><h2>${g?esc(g.badge+' '+g.name):'Объедините компании'}</h2>
- <p>В холдинг входят предприятия, которыми вы управляете. Доли и кассы остаются у их владельцев.</p>
+ return `${jointPanel38()}<section class="card" ${!g&&controlled.length<2?'hidden':''}><span class="kicker36">ЛИЧНЫЙ ХОЛДИНГ</span><h2>${g?esc(g.badge+' '+g.name):'Личный холдинг'}</h2>
+ <p>Личный резерв доступен только вам. В списке компании, где вы основной владелец, вне совместных холдингов.</p>
  ${controlled.map(x=>`<div class="row"><span>${esc(x.plan.brand||x.name)}</span><b>${sign(x.week_in-x.week_cost)}</b></div>`).join('')}
  <p>Результат компаний за неделю · <b>${sign(controlled.reduce((n,x)=>n+x.week_in-x.week_cost,0))}</b></p>
  ${controlled.length>=2?`<button onclick="groupSheet36()">${g?'Название и эмблема':'Создать холдинг'}</button>`:'<small>Для создания нужны два предприятия под вашим управлением.</small>'}
@@ -152,7 +251,7 @@ function reserve36(op){
  sheet(`<h2>${verb}</h2><small>Кошелёк ${rub(S.wallet)} · Резерв ${rub(S.city.group.balance)}</small><input type="number" inputmode="numeric" id="amount36" placeholder="Сумма, ₽"><button class="go main" onclick="if(confirm('${verb} · '+rub(+$('amount36').value)+'?'))act({op:'${op}',n:+$('amount36').value})">Перевести</button>`)
 }
 function businessControls36(b){
- return !b.plan?'':`${b.major?`<button class="main" onclick="manage36(${b.id})">Управлять</button>`:''}<button onclick="report36(${b.id})">Отчёт</button>${b.owners.length>1&&b.revenue?`<button onclick="vote36(${b.id})">Голосование</button>`:''}`
+ return !b.plan?'':`${b.canManage??b.major?`<button class="main" onclick="manage36(${b.id})">Управлять</button>`:''}<button onclick="report36(${b.id})">Отчёт</button>${b.owners.length>1&&b.revenue?`<button onclick="vote36(${b.id})">Голосование</button>`:''}`
 }
 const myBiz36=id=>S.mine.find(x=>x.id===id)
 function report36(id){
@@ -171,10 +270,10 @@ function vote36(id){
  ${Object.entries(S.city.prices).map(([k,[label]])=>`<button class="go" onclick="act({op:'vote',id:${id},tariff:'${k}'})">${esc(label)} · ${(b.vote.find(x=>x[0]===k)?.[1]||0)/100}%</button>`).join('')}`)
 }
 function branches36(b){
- if(!b.revenue||b.kind==='fc'||b.mine!==100)return ''
+ if(!b.revenue||b.kind==='fc'||!b.mine)return ''
  const cost=Math.floor(S.catalog.find(c=>c.kind===b.kind).price/3)
  return `<h3>Филиалы · ${b.branches.length}/3</h3><small>${b.branches.map(z=>esc(S.city.zones[z])).join(' · ')}</small>
- ${b.branches.length<3?`<p>Филиал добавляет четверть спроса своего района и пятую часть затрат на содержание. Расчёт общий с основной точкой.</p>
+ ${b.branches.length<3?`<p>Открытие оплачиваете вы. Доли не меняются. Филиал добавит 25% спроса района и 20% затрат на содержание.</p>
  <select aria-label="Район филиала" id="branch36">${S.city.zones.map((v,i)=>b.branches.includes(i)||b.plan.zone===i?'':`<option value="${i}">${esc(v)}</option>`).join('')}</select>
  <button onclick="if(confirm('Открыть филиал за ${rub(cost)} из кошелька?'))act({op:'branch',id:${b.id},zone:+$('branch36').value,n:${cost}})">Открыть за ${rub(cost)}</button>`:''}`
 }
@@ -182,6 +281,7 @@ function manage36(id){
  const b=myBiz36(id),p=b.plan,C=S.city,cost=Math.max(1500,Math.floor(b.invested/40))
  const sellers=S.club.filter(x=>x.plan.ask>0&&C.supply[x.kind]?.includes(b.kind))
  sheet(`<span class="kicker36">${esc(b.name)} · №${id}</span><h2>Управление</h2>
+ ${b.owners.length>1?`<div class="rights38">Ваша доля ${pct38(b.mine)} · Совладелец<br>Вывеска и район доступны сразу. Тариф меняется голосованием. Улучшения, услуги, поставки и продажу компании согласуют все владельцы.</div>`:''}
  <label>Вывеска<input id="brand36" maxlength="30" value="${esc(p.brand||b.name)}"></label>
  <label>Район<select id="zone36" onchange="preview36(${id})">${C.zones.map((v,i)=>`<option value="${i}" ${p.zone===i?'selected':''}>${esc(v)}</option>`).join('')}</select></label>
  <label ${b.revenue?'':'hidden'}>Цены<select id="tariff36" onchange="preview36(${id})" ${b.owners.length>1?'disabled':''}>${Object.entries(C.prices).map(([k,[label,price,visit]])=>`<option value="${k}" ${k===p.tariff?'selected':''}>${label} · цена ${price}%</option>`).join('')}</select></label>
@@ -191,7 +291,7 @@ function manage36(id){
  ${b.revenue?`<h3>Команда · ${p.quality} из 3</h3><p>Каждый уровень добавляет 3 пункта спроса. Со второго уровня премиальные цены меньше снижают посещаемость.</p>
  ${p.quality<3?`<button onclick="if(confirm('Обучить команду за ${rub(cost)} из кошелька?'))act({op:'train',id:${id},level:${p.quality},cost:${cost}})">Обучить · ${rub(cost)}</button>`:''}${plans22(b)}`:''}
  ${branches36(b)}
- ${b.delivery?`<p>Поставка от №${b.delivery[0]} до ${esc(b.delivery[2])}</p>`:sellers.length?`<h3>Поставки на 7 дней</h3><small>+14 к спросу. ${S.rules.modern?'Поставщику также идёт 5% выручки. ':''}Оплата из вашего кошелька в кассу поставщика.</small>${sellers.map(x=>`<button class="go" onclick="if(confirm('Заказать поставку за ${rub(x.plan.ask)}?'))act({op:'supply',id:${id},seller:${x.id},n:${x.plan.ask}})">${esc(x.plan.brand||x.name)} · ${rub(x.plan.ask)}</button>`).join('')}`:''}
+ ${b.delivery?`<p>Поставка от №${b.delivery[0]} до ${esc(b.delivery[2])}</p>`:sellers.length?`<h3>Поставки на 7 дней</h3><small>+14 к спросу. ${S.rules.modern?'Поставщику также идёт 5% выручки. ':''}Оплата из вашего кошелька в кассу поставщика.</small>${sellers.map(x=>`<button class="go" onclick="if(confirm('${b.owners.length>1?'Согласовать поставку? После согласия всех с вашего счёта спишется ':'Заказать поставку за '}${rub(x.plan.ask)}?'))act({op:'supply',id:${id},seller:${x.id},n:${x.plan.ask}})">${esc(x.plan.brand||x.name)} · ${rub(x.plan.ask)}</button>`).join('')}`:''}
  ${b.kind==='bar'?'<h3>Бронь на трансляцию · +20 к спросу</h3>'+(C.broadcasts.map(x=>`<button class="go" onclick="act({op:'broadcast',id:${id},match:${x.id}})">${p.broadcast===x.id?'✓ ':''}${esc(x.title)}</button>`).join('')||'<p>В линии нет предстоящих матчей на сегодня</p>'):''}
  ${b.team?`<h3>Состав и инфраструктура</h3><p>Усиление стоит 50 000 ₽. Стадион добавляет 4 пункта спроса за уровень. Игроки, академия и тренер влияют на результат. Победа добавляет 20 пунктов спроса, поражение снимает 8.</p>
  ${b.team.map((n,i)=>`<div class="row"><span>${C.roles[i]} · ${n}/5</span>${n<5?`<button onclick="if(confirm('Потратить 50 000 ₽ из кошелька?'))act({op:'team',id:${id},role:${i},level:${n}})">+</button>`:''}${i>=3&&n?`<button onclick="if(confirm('Продать игрока за 25 000 ₽?'))act({op:'team',id:${id},role:${i},level:${n},sell:true})">Продать</button>`:''}</div>`).join('')}`:''}`)

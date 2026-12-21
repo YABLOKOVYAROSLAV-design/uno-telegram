@@ -21,6 +21,7 @@ import time
 import bank
 import economy
 import city
+import joint
 from bank import MSK, need
 
 KINDS = {
@@ -129,7 +130,7 @@ def week_of(db, b, t):
 
 # ---------------------------------------------------------------- daily life
 
-# Optional recurring services. Only the controlling holder can change them.
+# Optional recurring services use the co-owner decision flow below.
 SERVICES = {'ads': ('Маркетолог', 350), 'audit': ('Бухгалтер', 160), 'cover': ('Страховка', 240)}
 
 
@@ -286,6 +287,7 @@ def collect(db, b, t, auto=False):
 
 
 def tick(db, t):
+    joint.expire(db,t)
     d = today(t)
     city.finish_bids(db,t)
     for last, in db.execute("SELECT DISTINCT tick FROM biz WHERE status='live' AND kind='fc' AND tick<?", (d,)).fetchall():
@@ -655,10 +657,15 @@ def mine(db, c, u, bid):
     return b
 
 
-def upgrade(db, c, u, bid, t):
+def needs_consent(db, c, bid):
+    return len(holders(db,bid)) > 1 and (economy.started(db,c) or joint.holding(db,bid))
+
+
+def upgrade(db, c, u, bid, t, *, approved=False):
     b = mine(db, c, u, bid)
     need('revenue' in KINDS[b['kind']], 'Недоступно')
-    need(u == major(db, bid), 'Решение за основным владельцем')
+    need(approved or (u==major(db,bid) and not needs_consent(db,c,bid)),
+         'Нужно согласие совладельцев')
     need(b['level'] < len(LEVELS), 'Уже максимальный уровень')
     cost = levels(b['kind'],economy.started(db,c))[b['level']][0]
     parts = split(cost, holders(db, bid))
@@ -683,9 +690,10 @@ def manager(db, c, u, bid, t):
     return 'Управляющий уволен' if b['manager'] else f'Управляющий нанят за {MANAGER}% выручки'
 
 
-def sell(db, c, u, bid, t):
+def sell(db, c, u, bid, t, *, approved=False):
     b = mine(db, c, u, bid)
-    need(u == major(db, bid), 'Решение за основным владельцем')
+    need(approved or (u==major(db,bid) and not needs_consent(db,c,bid)),
+         'Нужно согласие совладельцев')
     need(not db.execute("SELECT 1 FROM pawn_loan WHERE biz=? AND status IN ('live','overdue')", (bid,)).fetchone(), 'Сначала должны вернуть все займы')
     collect(db, b, t)
     b = row(db, bid)
@@ -694,6 +702,7 @@ def sell(db, c, u, bid, t):
         if n:
             bank.log(db, c, x, t, 'biz', n, n, KINDS[b['kind']]['name'] + ' · продажа клубу')
     db.execute("UPDATE biz SET status='sold',kassa=0 WHERE id=?", (bid,))
+    joint.ownership_changed(db,c,bid,t,holders(db,bid))
     db.execute("UPDATE biz_offer SET status='cancel' WHERE biz=? AND status='open'", (bid,))
     note(db, b, t, 'sold', back, 'Продано клубу за ' + money(back))
     post(db, c, f"🏢 {KINDS[b['kind']]['name']} продана клубу за {money(back)}")
@@ -757,6 +766,7 @@ def answer(db, c, u, oid, yes, t, seen=None):
     db.execute('INSERT INTO biz_share VALUES(?,?,?) ON CONFLICT(biz,u) DO UPDATE SET bp=bp+excluded.bp', (bid, buyer, bp))
     db.execute("UPDATE biz_offer SET status='done',buyer=?,price=? WHERE id=?", (buyer,price,oid))
     db.execute("UPDATE biz_offer SET status='cancel' WHERE biz=? AND seller=? AND status='open' AND bp>?",(bid,seller,holders(db,bid).get(seller,0)))
+    joint.ownership_changed(db,c,bid,t,shares)
     note(db, b, t, 'share', price, f'{name_of(db, c, seller)} → {name_of(db, c, buyer)}: {bp // 100}% за {money(price)}')
     post(db, c, f"🤝 {name_of(db, c, buyer)} купил(а) {bp // 100}% · {KINDS[b['kind']]['name']} у {name_of(db, c, seller)} за {money(price)}")
     return f'Доля {bp // 100}% теперь ваша'
@@ -805,7 +815,7 @@ def card(db, b, u):
     modern=economy.started(db,b['c'])
     spec = spec_for(b['kind'],modern)
     out = dict(b, plan=city.plan(db,b['id'],b['kind']), name=spec['name'], owners=[dict(id=x, name=name_of(db, b['c'], x), pct=bp / 100) for x, bp in shares.items()],
-               mine=shares.get(u, 0) / 100, major=next(iter(shares), None) == u, worth=worth(db, b), cap=spec.get('cap'),
+               mine=shares.get(u, 0) / 100, canManage=u in shares, jointId=joint.holding(db,b['id']), major=next(iter(shares), None) == u, worth=worth(db, b), cap=spec.get('cap'),
                log=[dict(t=t, n=n, label=l) for t, n, l in db.execute('SELECT t,n,label FROM biz_log WHERE biz=? ORDER BY id DESC LIMIT 40', (b['id'],))],
                chart=history(db, b['id']))
     if 'revenue' in spec:
@@ -856,6 +866,7 @@ def merge22(db,c,u,target,source,t):
     need(src['invested']>=levels(dst['kind'],economy.started(db,c))[dst['level']][0],'Вложений второго предприятия не хватит на следующий уровень')
     db.execute('UPDATE biz SET level=level+1,invested=invested+?,kassa=kassa+? WHERE id=?',(src['invested'],src['kassa'],target))
     db.execute("UPDATE biz SET status='merged',kassa=0 WHERE id=?",(source,))
+    joint.ownership_changed(db,c,source,t,[u])
     note(db,dst,t,'merge',0,f"Присоединено предприятие №{source} · уровень +1")
     return 'Слияние завершено'
 
@@ -867,6 +878,7 @@ def recover22(db,c,u,bid,t,close=False):
         need(holders(db,bid)=={u:10000} and worth(db,b)<=0,'Банкротство доступно единственному владельцу при неположительной оценке')
         db.execute("UPDATE biz SET status='bankrupt',kassa=0 WHERE id=?",(bid,))
         db.execute("UPDATE biz_offer SET status='cancel' WHERE biz=? AND status='open'",(bid,))
+        joint.ownership_changed(db,c,bid,t,[u])
         note(db,b,t,'close',0,'Банкротство без выплаты')
         return 'Компания закрыта без выплаты'
     n=(-b['kassa']+3)//4
@@ -874,6 +886,27 @@ def recover22(db,c,u,bid,t,close=False):
     db.execute('UPDATE biz SET kassa=kassa+?,idle=0 WHERE id=?',(n,bid))
     note(db,b,t,'recover',n,'Взнос владельца · возобновление работы')
     return 'Внесено '+money(n)+' · работа возобновлена'
+
+
+def company_decision(db,c,u,b,t,*,approved):
+    # 'approved' is internal. It cannot be supplied in the client payload.
+    op=b['op']
+    if op=='sell':return sell(db,c,u,b.get('id'),t,approved=approved)
+    if op=='upgrade':return upgrade(db,c,u,b.get('id'),t,approved=approved)
+    if op=='supply':return city.action(db,c,u,b,t)
+    if op=='service':
+        bid,kind,on=b.get('id'),b.get('kind'),b.get('on')
+        company=mine(db,c,u,bid)
+        need('revenue' in KINDS[company['kind']] and (approved or major(db,bid)==u),'Только для владельца')
+        need(kind!='director' or not economy.started(db,c),'Автосбор уже включён')
+        need(isinstance(kind,str) and kind in SERVICES and type(on) is bool,'Выбери услугу')
+        db.execute('INSERT OR IGNORE INTO biz_service VALUES(?,?)' if on else 'DELETE FROM biz_service WHERE biz=? AND kind=?',(bid,kind))
+        if kind=='director' and on:
+            db.execute('UPDATE biz SET manager=0 WHERE id=?',(bid,))
+        msg=SERVICES[kind][0]+(' · подключено' if on else ' · отключено')
+        note(db,company,t,'service',0,msg)
+        return msg
+    raise ValueError('Неизвестное решение')
 
 
 def act(db, c, u, b, t):
@@ -885,7 +918,24 @@ def act(db, c, u, b, t):
         need(isinstance(nonce,str) and 12<=len(nonce)<=80,'Обновите страницу')
         if not db.execute('INSERT OR IGNORE INTO city_action VALUES(?,?,?,?)',(c,u,nonce,t)).rowcount:
             return view(db,c,u,t,'Уже обработано')
-    if op in ('group','deposit','withdraw','sponsor','bid','vote','branch','configure','train','supply','broadcast','team'):
+    if op in joint.ACTIONS:
+        need(nonce is not None,'Обновите страницу')
+        msg=joint.action(db,c,u,b,t)
+    elif op in joint.DECISIONS:
+        bid=b.get('id')
+        need(type(bid) is int,'Выберите предприятие')
+        company=mine(db,c,u,bid)
+        if op=='upgrade' and 'level' in b:
+            need(type(b['level']) is int and b['level']==company['level'],'Уровень уже изменился. Обновите страницу')
+        if 'myBp' in b:
+            need(type(b['myBp']) is int and b['myBp']==holders(db,bid)[u],'Ваша доля изменилась. Обновите страницу')
+        if needs_consent(db,c,bid) or (nonce is not None and len(holders(db,bid))>1):
+            need(nonce is not None,'Обновите страницу')
+            msg=joint.propose(db,c,u,b,t)
+        else:
+            if op=='supply':need(nonce is not None,'Обновите страницу')
+            msg=company_decision(db,c,u,b,t,approved=False)
+    elif op in ('group','deposit','withdraw','sponsor','bid','vote','branch','configure','train','broadcast','team'):
         need(nonce is not None,'Обновите страницу')
         msg=city.action(db,c,u,b,t)
     elif op == 'merge':
@@ -894,17 +944,6 @@ def act(db, c, u, b, t):
         msg=recover22(db,c,u,b.get('id'),t,op=='bankrupt')
     elif op == 'publish':
         msg = publish_share(db,c,u,b,t)
-    elif op == 'service':
-        bid,kind,on=b.get('id'),b.get('kind'),b.get('on')
-        company=mine(db,c,u,bid)
-        need('revenue' in KINDS[company['kind']] and major(db,bid)==u,'Только для владельца')
-        need(kind!='director' or not economy.started(db,c),'Автосбор уже включён')
-        need(isinstance(kind,str) and kind in SERVICES and type(on) is bool,'Выбери услугу')
-        db.execute('INSERT OR IGNORE INTO biz_service VALUES(?,?)' if on else 'DELETE FROM biz_service WHERE biz=? AND kind=?',(bid,kind))
-        if kind=='director' and on:
-            db.execute('UPDATE biz SET manager=0 WHERE id=?',(bid,))
-        msg=SERVICES[kind][0]+(' · подключено' if on else ' · отключено')
-        note(db,company,t,'service',0,msg)
     elif op == 'buy':
         msg = buy(db, c, u, b.get('kind'), t)
     elif op == 'pool':
@@ -916,12 +955,8 @@ def act(db, c, u, b, t):
     elif op == 'collect':
         k = collect(db, mine(db, c, u, b.get('id')), t)
         msg = 'Выплачено ' + money(k) if k > 0 else 'Касса пуста' if not k else 'Расходы покрыты из кошелька'
-    elif op == 'upgrade':
-        msg = upgrade(db, c, u, b.get('id'), t)
     elif op == 'manager':
         msg = manager(db, c, u, b.get('id'), t)
-    elif op == 'sell':
-        msg = sell(db, c, u, b.get('id'), t)
     elif op == 'offer':
         msg = offer(db, c, u, b.get('id'), str(b.get('to')), b.get('pct'), b.get('price'), t)
     elif op in ('accept', 'decline'):

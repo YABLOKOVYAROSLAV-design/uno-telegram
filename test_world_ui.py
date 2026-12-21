@@ -21,6 +21,58 @@ class WorldUI(unittest.TestCase):
         self.b.setUp()
         self.addCleanup(self.b.doCleanups)
 
+    def test_joint_mobile_owners(self):
+        import test_joint
+        with closing(self.b.connect()) as db,db:
+            test_joint.seed(db,self.b.t)
+
+        def screen(owner,width):
+            def change(route):
+                q=route.request.post_data_json
+                with closing(self.b.connect()) as db,db:
+                    db.execute('BEGIN IMMEDIATE')
+                    out=business.act(db,fixtures.C,owner,q,self.b.t)
+                route.fulfill(json=out)
+            with patch.dict(ui.FIXTURES['business'],self.b.act(owner,'view')):
+                p,errors=self.open('business',width,'reduce')
+            p.set_default_timeout(5000)
+            p.route('**/business-api',change)
+            return p,errors
+
+        p,e=screen('2',390)
+        p.locator('[data-go="own"]').click()
+        self.assertEqual(p.get_by_role('button',name='Управлять',exact=True).count(),3)
+        p.locator('#biz22_3').get_by_role('button',name='Управлять',exact=True).click()
+        self.assertIn('49,99%',p.locator('#dlg .rights38').inner_text())
+        p.locator('#brand36').fill('Заправка')
+        p.get_by_role('button',name='Сохранить настройки').click()
+        p.locator('#biz22_3 h3').filter(has_text='Заправка').wait_for()
+        p.locator('#biz22_1 .jointLink38').click()
+        p.get_by_role('button',name='Создать совместный холдинг').click()
+        p.locator('#jointName38').fill('Север и Юг')
+        p.locator('[data-firm="2"]').click()
+        p.locator('[data-firm="3"]').click()
+        self.assertTrue(p.locator('#submit38').is_disabled())
+        p.locator('[data-firm="2"]').click()
+        p.locator('[data-firm="3"]').click()
+        p.get_by_role('button',name='Пригласить партнёров').click()
+        p.locator('[data-proposal]').wait_for()
+        other,ee=screen('1',320)
+        other.locator('[data-go="group"]').click()
+        other.get_by_role('button',name='Вступить').click()
+        other.locator('[data-joint]').wait_for()
+        p.get_by_role('button',name='Обновить решения').click()
+        p.locator('[data-joint]').wait_for()
+        for page in [p,other]:
+            self.assertEqual(page.locator('[data-joint] button.firm38').count(),3)
+            self.assertIn('Север и Юг',page.locator('[data-joint]').inner_text())
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth+1"))
+        p.locator('[data-joint]').get_by_text('Доли по компаниям').click()
+        self.assertIn('50,01%',p.locator('[data-joint] details[open]').inner_text())
+        p.locator('[data-joint] button.firm38').last.click()
+        self.assertEqual(p.locator('#brand36').input_value(),'Заправка')
+        self.assertFalse(e+ee)
+
     def test_mobile_city(self):
         v=self.b.act('1','buy',kind='coffee')
         v=self.b.act('1','buy',kind='kiosk')

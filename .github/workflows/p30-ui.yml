@@ -11,6 +11,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install playwright
+      - run: pip install playwright "aiohttp>=3.13,<4" Pillow
       - run: python -m playwright install --with-deps chromium
-      - run: python -m unittest -v test_p30_static test_p30_ui test_p31_ui
+      - run: python -m unittest -v test_p30_static test_p30_ui test_p31_ui test_world_ui

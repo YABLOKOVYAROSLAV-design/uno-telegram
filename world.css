@@ -127,3 +127,41 @@ html[data-p30-page=sport] #tally37{display:grid;position:relative;grid-template-
 #sheet .receipt37 div b{text-align:right;font-size:14px;font-variant-numeric:tabular-nums}
 #sheet .receipt37 div small{color:#bbd7da;font-size:12px}
 #sheet .receipt37 div:last-child{border-top:1px dashed #7cc9c75c;padding-top:10px;color:#9af7c0}
+
+/* Shared holdings and owner approvals */
+#main .council38{display:grid;gap:12px;margin:12px 0;min-width:0;grid-template-columns:minmax(0,1fr)}
+#main .council38>.row>b{font-size:clamp(16px,4.7vw,21px);letter-spacing:-.03em}
+#main .council38>.row button{min-width:44px;padding:8px;display:grid;place-items:center}
+.council38 :is(h2,span,small,p,summary,b),#dlg .firm38 span,.rights38{overflow-wrap:anywhere;white-space:normal;min-width:0}
+#main .council38 :is(h2,p){margin:7px 0 10px}
+#main .council38 :is(.joint38,.invite38){padding:16px;border-radius:22px;border:1px solid #65dcc45e;min-width:0;background:linear-gradient(145deg,#13433f,#132c34 55%,#0f222f)}
+#main .council38 .invite38{background:radial-gradient(ellipse at 115% -40%,#83755388,transparent 65%),linear-gradient(135deg,#203645,#192636);border-color:#f7ce8c54}
+.council38 .kicker36{font-size:11px;letter-spacing:.085em}
+#main .joint38 .brand38{display:flex;align-items:center;gap:12px}
+#main .brand38>span{display:grid;place-items:center;width:48px;height:48px;flex-shrink:0;border-radius:16px;background:linear-gradient(130deg,#fff1bc,#efad59);color:#403321;font-size:26px}
+#main .brand38>div{min-width:0}
+#main .brand38 small{font-size:10px;font-weight:bold;color:#98e9d8;letter-spacing:.05em}
+#main .brand38 h2{margin:2px 0;line-height:1.15}
+#main .joint38 .tally38{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:15px 0}
+#main .tally38>div{display:grid;gap:5px;border-radius:14px;background:#06172299;padding:10px}
+#main .tally38 b{font-size:clamp(13px,3.8vw,18px)}
+#main .council38 small,#dlgIn #pick38 small{color:#bbd6dd}
+#main .firm38,#dlgIn #pick38 .firm38{width:100%;display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 6px;text-align:left;background:#071e2b55;border:1px solid #adf9ee1f;box-shadow:none;border-radius:14px;margin:7px 0;font-weight:650;font-size:14px}
+#main .firm38 small,#dlgIn .firm38 small{display:block;font-size:12px;font-weight:500;margin-top:3px}
+#main .firm38 b{font-size:24px;color:#a9f6da;padding-right:6px}
+.mark38{display:grid;place-items:center;background:#b9ffdf12;font-size:22px;width:36px;height:36px;border-radius:12px}
+#main .council38 details{padding-top:8px;font-size:13px;border:0}
+#main .council38 summary{padding:10px 0;cursor:pointer;min-height:44px;color:#dbf3ee}
+#main .voters38{display:flex;gap:6px;flex-wrap:wrap;margin:13px 0}
+#main .voters38 span{font-size:12px;background:#06192688;padding:6px 9px;border-radius:12px}
+#main button.jointLink38{display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:8px;background:#0e3639;color:#abf9dc;border:1px solid #68d4bf33;padding:10px 13px;font-size:13px}
+#dlgIn .rights38,#main .rights38{border-radius:14px;background:#164442;color:#c6f7e4;padding:12px;font-size:13px;line-height:1.5;margin:10px 0}
+#dlgIn .badges38{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:12px 0}
+#dlgIn .badges38 button{font-size:20px;padding:6px}
+#dlgIn .badges38 button[aria-pressed=true]{color:#102a29!important;background:#8bf2cc!important}
+#dlgIn #pick38 .firm38[aria-pressed=true]{border:1px solid #6be4bd99;background:#143d3b}
+#dlgIn #pick38 .firm38 i{margin-right:5px;border:1px solid #729ba2;border-radius:8px;width:23px;height:23px}
+#dlgIn #pick38 [aria-pressed=true] i:after{display:grid;place-items:center;content:"✓";width:23px;height:23px;background:#8bf2cc;color:#102a29;font-weight:bold;font-style:normal;border-radius:8px}
+html[data-p30-page=business] body[data-space36=group] #main>section.hero,html[data-p30-page=business] body[data-space36=group] #main>.ledger37{display:none!important}
+#main .council38 button.go{white-space:normal;line-height:1.35}
+#main [data-space=group]>section[hidden]{display:none!important}

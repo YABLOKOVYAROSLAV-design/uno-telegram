@@ -2,6 +2,7 @@
 from datetime import date, datetime, timedelta
 
 import bank
+import joint
 from bank import need, first
 
 DAY = 86400
@@ -57,6 +58,7 @@ ROLES = ['Академия', 'Тренерский штаб', 'Стадион', 
 
 
 def schema(db):
+    joint.schema(db)
     db.executescript("""
     CREATE TABLE IF NOT EXISTS city_branch(biz INTEGER,zone INTEGER,cost INTEGER,PRIMARY KEY(biz,zone));
     CREATE TABLE IF NOT EXISTS city_plan(biz INTEGER PRIMARY KEY,brand TEXT,zone INTEGER,tariff TEXT,
@@ -165,7 +167,9 @@ def effect(db, b, d, plans):
             traffic+=20 if diff>0 else -8 if diff<0 else 0
         traffic+=team(db,bid)[2]*4
     owner = major(db,bid)
-    if first(db,'SELECT 1 FROM city_group WHERE c=? AND u=? AND sponsor>=?',c,owner,d):
+    if (first(db,'SELECT 1 FROM city_group WHERE c=? AND u=? AND sponsor>=?',c,owner,d)
+        or first(db,'''SELECT 1 FROM joint38 g JOIN joint_firm38 f ON f.h=g.id
+                        WHERE g.c=? AND f.biz=? AND g.sponsor>=?''',c,bid,d)):
         traffic+=6
     if first(db,'SELECT 1 FROM city_bid WHERE c=? AND u=? AND closed=1 AND w>=? AND w<?',c,owner,
              int(datetime.fromisoformat(d).replace(tzinfo=bank.MSK).timestamp())-10*DAY,
@@ -212,7 +216,7 @@ def finish_bids(db,t):
 
 
 def capital(db,c,u):
-    return first(db,'SELECT balance FROM city_group WHERE c=? AND u=?',c,u) + first(db,
+    return joint.reserve(db,c,u) + first(db,'SELECT balance FROM city_group WHERE c=? AND u=?',c,u) + first(db,
         'SELECT coalesce(sum(n),0) FROM city_bid WHERE c=? AND u=? AND closed=0',c,u)
 
 
@@ -223,7 +227,7 @@ def brand(s):
 
 def controlled(db,c,u):
     from business import live,major
-    return [b for b in live(db,c) if major(db,b['id'])==u]
+    return [b for b in live(db,c) if major(db,b['id'])==u and not joint.holding(db,b['id'])]
 
 
 def action(db,c,u,q,t):
@@ -278,7 +282,7 @@ def action(db,c,u,q,t):
         db.execute('DELETE FROM city_vote WHERE biz=?',(bid,))
         db.execute('INSERT INTO city_plan(biz,brand,zone,tariff) VALUES(?,?,?,?) ON CONFLICT(biz) DO UPDATE SET tariff=excluded.tariff',(bid,'',DEFAULT[kind],tariff))
         return 'Тариф принят большинством'
-    need(u==biz.major(db,bid),'Решение за основным владельцем')
+    # mine() above checks live membership in this chat. Every positive share grants management.
     p = plan(db,bid,kind)
     if op=='configure':
         zone,tariff=q.get('zone'),q.get('tariff')
@@ -294,10 +298,10 @@ def action(db,c,u,q,t):
     elif op=='branch':
         zone=q.get('zone')
         zones=branch_zones(db,bid)
-        need('revenue' in biz.KINDS[kind] and kind!='fc' and len(zones)<3 and len(shares)==1,'Доступно единоличному владельцу до трёх филиалов')
+        need('revenue' in biz.KINDS[kind] and kind!='fc' and len(zones)<3,'Доступно до трёх филиалов')
         need(type(zone) is int and 0<=zone<len(ZONES) and zone!=p['zone'] and zone not in zones,'Выберите свободный район')
         cost=biz.KINDS[kind]['price']//3
-        need(n==cost,'Цена изменилась')
+        need(type(n) is int and n==cost,'Цена изменилась')
         biz.pay(db,c,u,n,t,'Открытие филиала')
         bank.to_fund(db,c,u,t,'biz',n,'Открытие филиала')
         db.execute('INSERT INTO city_branch VALUES(?,?,?)',(bid,zone,n))
@@ -342,7 +346,8 @@ def action(db,c,u,q,t):
         need(q.get('level')==level and (idx>=3 and level>0 if selling else level<5),'Состав уже изменился')
         amount=50000
         if selling:
-            bank.log(db,c,u,t,'biz',25000,25000,'Трансфер · '+ROLES[idx])
+            for owner,part in biz.split(25000,shares).items():
+                if part:bank.log(db,c,owner,t,'biz',part,part,'Трансфер · '+ROLES[idx])
         else:
             biz.pay(db,c,u,amount,t,ROLES[idx])
             bank.to_fund(db,c,u,t,'biz',amount,ROLES[idx])
@@ -356,7 +361,9 @@ def action(db,c,u,q,t):
 
 def sponsors(db,c,t):
     return [badge+' '+name for name,badge in db.execute(
-        'SELECT name,badge FROM city_group WHERE c=? AND sponsor>? ORDER BY sponsor DESC,u LIMIT 12',(c,bank.day(t)))]
+        '''SELECT name,badge FROM (SELECT name,badge,sponsor FROM city_group WHERE c=?
+            UNION ALL SELECT name,badge,sponsor FROM joint38 WHERE c=?)
+            WHERE sponsor>? ORDER BY sponsor DESC,name LIMIT 12''',(c,c,bank.day(t)))]
 
 
 def info(db,c,u,t,mine):
@@ -372,7 +379,7 @@ def info(db,c,u,t,mine):
                  delivery=supply(db,bid,bank.day(t+DAY)), team=team(db,bid) if b['kind']=='fc' else None,
                  vote=list(db.execute('SELECT choice,sum(bp) FROM city_vote JOIN biz_share USING(biz,u) WHERE biz=? GROUP BY choice',(bid,))),
                  configured=bool(b['kind'] in EXTRA or first(db,'SELECT 1 FROM city_plan WHERE biz=?',bid)))
-    return dict(zones=ZONES,prices=PRICES,location=LOCATION,supply=SUPPLY,roles=ROLES,
+    return dict(joint=joint.info(db,c,u,t),zones=ZONES,prices=PRICES,location=LOCATION,supply=SUPPLY,roles=ROLES,
                 news=[event(c,bank.day(t+i*DAY)) for i in (1,2,3)],auction=a,
                 group=dict(zip(('name','badge','balance','sponsor'),group)) if group else None,
                 partners=sponsors(db,c,t),league=fixtures(db,c,t),
