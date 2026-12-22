@@ -1415,10 +1415,10 @@ def release_backup():
 async def visual34(request):
     name = request.match_info['name']
     if name not in {'club-art-34.webp', 'latin.woff2', 'cyrillic.woff2', 'three160.js',
-                    'three-LICENSE.txt', 'orbit45.js', 'city45.js', 'rooms45.js'}:
+                    'three-LICENSE.txt', 'orbit45.js', 'city45.js', 'rooms45.js', 'tables46.js'}:
         raise web.HTTPNotFound()
     return web.FileResponse(Path(__file__).with_name("visual34") / name,
-                            headers={"Cache-Control": "no-cache" if name.endswith("45.js") else "public, max-age=604800, immutable"})
+                            headers={"Cache-Control": "no-cache" if name.endswith(("45.js","46.js")) else "public, max-age=604800, immutable"})
 
 
 def app():

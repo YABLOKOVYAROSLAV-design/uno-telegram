@@ -970,7 +970,7 @@ function render(){
  const t=el('table',''),head=t.insertRow();for(const h of ['Игрок','Победы','Очки','Звание сегодня'])head.append(el('th',h));for(const r of s.scores){const row=t.insertRow();for(const v of [r.name,r.wins,r.points,r.title+' ('+r.losses+')'])row.append(el('td',v))}$('scores').append(s.scores.length?t:el('p','Пока нет завершённых партий.'));
   renderPairScores();
  }
- $('mySeat').querySelectorAll(':scope > button').forEach(b=>b.remove());extensions(mine);studio();v5();handTools20(mine);window.UnoRenderer?.turn(s,colors,inks);
+ $('mySeat').querySelectorAll(':scope > button').forEach(b=>b.remove());extensions(mine);studio();v5();handTools20(mine);window.table46?.('uno',s);window.UnoRenderer?.turn(s,colors,inks);
 }
 const prefs=(()=>{try{return JSON.parse(localStorage.getItem('club-prefs')||'{}')||{}}catch{return {}}})();
 function applyPrefs(){
@@ -1230,7 +1230,7 @@ async function sync(op='view',data={}){
    const keep=old?.phase==='game'&&next.phase==='game'&&!next.paused&&JSON.stringify(old.hand)===JSON.stringify(next.hand)&&!['play','draw'].includes(op);
    if(!keep || (selected.length&&next.turn===next.me&&selected.length&&!canStart(next.hand[selected[0]]))){selected=[];chosenWild='';setDeclared(false)}
   }
-  unclear=false;$('err').textContent='';if(!patchOpponentDraw(old,next,anim))render();else{depth();window.UnoRenderer?.turn(s,colors,inks);$('preview').dataset.caption='› '+anim.at(-1).text}
+  unclear=false;$('err').textContent='';if(!patchOpponentDraw(old,next,anim))render();else{depth();window.table46?.('uno',s);window.UnoRenderer?.turn(s,colors,inks);$('preview').dataset.caption='› '+anim.at(-1).text}
   if($('seatInfo').open){const id=$('seatInfo').dataset.playerView;if(s.players.includes(id))seatInfo(id);else $('seatInfo').close()}
   const openGrid=$('tools').dataset.grid;if($('tools').open&&openGrid){if(s.phase!=='game'||s.paused||palette.open)$('tools').close();else handGrid(openGrid==='partner')}
   if(old&&old.turn!==s.me&&s.turn===s.me&&!prefs.quiet&&!matchMedia('(prefers-reduced-motion: reduce)').matches)

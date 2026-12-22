@@ -54,11 +54,12 @@ window.p28Scene=async function(model){
  <div class="p45stage"><div class="p45tools"></div>
  <div class="p45cam"><button data-do="left" aria-label="Вращать влево">↶</button><button data-do="right" aria-label="Вращать вправо">↷</button>
  <button data-do="-" aria-label="Отдалить">−</button><button data-do="+" aria-label="Приблизить">+</button></div>
- <select aria-label="Качество 3D" data-quality><option value="0">Эко</option><option value="1">Стандарт</option><option value="2">Высокое</option><option value="3">Ультра</option></select>
+ ${model.mode==='city'?'<button type="button" class="fps46" aria-pressed="false" aria-label="Показывать частоту кадров">FPS</button>':''}
+ <select aria-label="Качество 3D" data-quality><option value="auto">Авто</option><option value="0">Эко</option><option value="1">Стандарт</option><option value="2">Высокое</option><option value="3">Ультра</option></select>
  </div><section class="p45panel" aria-live="polite">Вращайте одним пальцем, масштабируйте двумя.</section></div>`
  const quality=host.querySelector('select')
- quality.value=navigator.connection?.saveData?'0':'1'
- try{const q=localStorage.getItem('p28.quality45');if(['0','1','2','3'].includes(q))quality.value=q}catch{}
+ quality.value=navigator.connection?.saveData?'0':'auto'
+ try{const q=localStorage.getItem('p28.quality45');if(['auto','0','1','2','3'].includes(q))quality.value=q}catch{}
  let view,rev=0,stopped=false
  const cleanup=()=>{
   rev++;view?.dispose();view=null
@@ -99,3 +100,69 @@ window.p28Scene=async function(model){
 }
 window.closeP28=()=>{const el=document.getElementById('p45');if(el){el.leave();return true}return false}
 window.addEventListener('pagehide',()=>window.closeP28())
+
+// Live play keeps the ordinary controls and event handlers in the DOM. Only
+// the central surface is rendered by WebGL. Don't load Three for a lobby.
+;(()=>{
+ if(!['club','index'].includes(document.documentElement.dataset.p30Page))return
+ const storeKey='p28.tables46'
+ let view=null,state=null,seq=0,mode='',failed=false
+ try{mode=localStorage.getItem(storeKey)||''}catch{}
+ const supported=new Set(['uno','21','poker','durak','nard'])
+ const bot=document.createElement('button')
+ bot.type='button';bot.id='mode46'
+ bot.innerHTML='<svg width="17" height="19" viewBox="0 0 20 22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M10 1 19 6v10l-9 5-9-5V6zM1 6l9 5 9-5M10 11v10"/></svg><span></span>'
+ function paintButton(on,loading=false){
+  bot.lastElementChild.textContent=loading?'…':failed?'2D':on?'3D':'2D'
+  bot.setAttribute('aria-pressed',String(on))
+  bot.setAttribute('aria-label',failed?'3D недоступно. Повторить':on?'Перейти в 2D':'Включить 3D')
+  bot.title=bot.getAttribute('aria-label')
+ }
+ const stop=()=>{seq++;view?.dispose();view=null}
+ function fail(){
+  failed=true;stop();paintButton(false)
+  const msg=document.createElement('span')
+  msg.role='status';msg.className='error46'
+  msg.textContent='3D недоступно. Игра продолжается в 2D.'
+  document.body.append(msg);setTimeout(()=>msg.remove(),3200)
+ }
+ function desired(){
+  if(mode==='2D')return false
+  if(mode==='3D')return true
+  return !navigator.connection?.saveData&&!document.body.matches('.low,[data-level=eco]')&&!matchMedia('(prefers-reduced-motion: reduce)').matches
+ }
+ async function refresh(){
+  const n=++seq
+  if(!state||failed||!desired()){stop();paintButton(false);return}
+  if(!view)paintButton(true,true)
+  try{
+   if(!view){
+    const {LiveTable}=await import('/visual34/tables46.js')
+    if(n!==seq)return
+    view=new LiveTable(fail)
+   }
+   view.update(state)
+   paintButton(true)
+  }catch(e){if(n===seq){console.warn('P28 3D',e);fail()}}
+ }
+ bot.onclick=()=>{
+  mode=failed||!desired()?'3D':'2D';failed=false
+  try{localStorage.setItem(storeKey,mode)}catch{}
+  refresh()
+ }
+ window.closeTable46=()=>{state=null;stop();bot.remove()}
+ window.table46=(room,s)=>{
+  if(!supported.has(room)||s?.phase!=='game'||s.paused)return window.closeTable46()
+  const uno=room==='uno',host=uno?document.getElementById('deck')?.closest('#table'):document.querySelector(room==='nard'?'#play .wood':'#play .felt')
+  if(!host)return window.closeTable46()
+  const head=document.querySelector(uno?'main header':'#head .row')
+  if(head&&!head.contains(bot))head.append(bot)
+  // The renderer never receives the transport, credentials or other players' hands.
+  state={host,room,rev:s.rev,remaining:s.deckSize??s.left,top:s.top,prev:s.previous,color:s.color,
+   pot:room==='poker'?Object.values(s.bets).reduce((a,b)=>a+b,0):s.stake,
+   calm:document.body.matches('.low,[data-level=eco]')||matchMedia('(prefers-reduced-motion: reduce)').matches}
+  refresh()
+ }
+ window.addEventListener('pagehide',stop)
+ window.addEventListener('pageshow',e=>{if(e.persisted&&state)refresh()})
+})()

@@ -100,3 +100,28 @@ class SceneUI(unittest.TestCase):
         p.locator('#p45close').click()
         self.assertEqual(p.locator('.home17 .tile').count(),7)
         self.assertFalse(e)
+
+    def test_adaptive_or_manual_resolution(self):
+        g=test_joint.Joint()
+        self.addCleanup(g.doCleanups)
+        g.setUp()
+        with patch.dict(ui.FIXTURES['business'],g.act('1','view')):
+            p,e=self.open('business',320,'reduce')
+        p.locator('.portal45').first.tap()
+        self.check_scene(p,'Город клуба')
+        quality=p.locator('#p45 [data-quality]')
+        self.assertEqual(quality.input_value(),'auto')
+        p.locator('#p45 .fps46').tap()
+        self.assertEqual(p.locator('#p45 .fps46').inner_text(),'Без анимации')
+        quality.select_option('0')
+        self.check_scene(p,'Город клуба')
+        self.assertEqual(quality.input_value(),'0')
+        self.assertTrue(p.evaluate("""()=>{
+            const bounds=k=>document.querySelector(k).getBoundingClientRect()
+            return bounds('.fps46').right<=bounds('.p45cam').left
+        }"""))
+        p.locator('#p45close').tap()
+        p.locator('.portal45').first.tap()
+        self.check_scene(p,'Город клуба')
+        self.assertEqual(quality.input_value(),'0')
+        self.assertFalse(e)

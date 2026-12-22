@@ -1,0 +1,420 @@
+// Orthographic tabletop. Coordinates are CSS pixels on the existing hit areas.
+// Faces come from the public board and the local player's hand. No client-side dealing.
+import * as T from './three160.js'
+
+const tau=Math.PI*2
+const tint={r:'#d83651',y:'#ffb72a',g:'#009976',b:'#1763d4',w:'#2b2349'}
+const pack={ink:'#15385d',berry:'#87254d',azure:'#0068a9'}
+const clamp=(x,min,max)=>Math.min(max,Math.max(min,x))
+function surface(width,height,paint){
+ const c=document.createElement('canvas')
+ c.width=width;c.height=height
+ const g=c.getContext('2d')
+ g.textAlign='center';g.textBaseline='middle'
+ paint(g,width,height)
+ const map=new T.CanvasTexture(c)
+ map.colorSpace=T.SRGBColorSpace
+ return map
+}
+function gradient(g,w,h,colors){
+ const grad=g.createLinearGradient(0,0,w,h)
+ colors.forEach((v,i)=>grad.addColorStop(i/(colors.length-1),v))
+ return grad
+}
+function ring(g,r,c,width=2){
+ g.beginPath();g.arc(0,0,r,0,tau);g.lineWidth=width;g.strokeStyle=c;g.stroke()
+}
+function pip(g,k,x,y,size,c){
+ g.save();g.translate(x,y);g.scale(size/100,size/100)
+ g.fillStyle=c
+ const d={
+  '♠':'M0 -51 C-11 -33 -48 -18 -46 7 C-45 32 -17 38 -6 21 L-4 18 Q-6 39 -19 48 L19 48 Q6 39 4 18 L6 21 C17 38 45 32 46 7 C48 -18 11 -33 0 -51Z',
+  '♥':'M0 48 C-4 39 -49 9 -49 -18 C-49 -46 -15 -56 0 -29 C15 -56 49 -46 49 -18 C49 9 4 39 0 48Z',
+  '♦':'M0 -51 L40 0 L0 51 L-40 0Z',
+  '♣':'M-9 -5 A23 23 0 1 1 9 -5 A23 23 0 1 1 6 24 Q9 40 19 48 L-19 48 Q-9 40 -6 24 A23 23 0 1 1 -9 -5Z'
+ }
+ if(d[k])g.fill(new Path2D(d[k]))
+ g.restore()
+}
+function face(g,code,back){
+ const ivory='#fffcf2'
+ g.fillStyle=gradient(g,200,288,['#fffefb','#fffaf0','#ebdec8'])
+ g.fillRect(0,0,200,288)
+ if(!code){
+  g.fillStyle=gradient(g,200,288,[back,'#111a35',back]);g.fillRect(7,7,186,274)
+  g.strokeStyle='#e7c98e';g.lineWidth=2;g.strokeRect(16,16,168,256)
+  g.save();g.beginPath();g.rect(20,20,160,248);g.clip()
+  for(let i=-16;i<17;i++){
+   g.strokeStyle='#92f0e239';g.beginPath()
+   g.moveTo(i*21,-20);g.lineTo(i*21+310,290);g.moveTo(i*21,290);g.lineTo(i*21+310,-20);g.stroke()
+  }
+  g.restore();g.translate(100,144)
+  for(const a of [0,Math.PI]){
+   g.save();g.rotate(a)
+   g.fillStyle='#ffdc96';g.beginPath();g.moveTo(-16,-82);g.lineTo(0,-110);g.lineTo(16,-82);g.lineTo(0,-91);g.fill()
+   g.restore()
+  }
+  g.fillStyle='#111f32';g.beginPath();g.arc(0,0,68,0,tau);g.fill()
+  ring(g,67,'#ffdea2',4);ring(g,59,'#bd965d')
+  g.font='italic 900 48px sans-serif';g.fillStyle='#ffe0a2';g.fillText('P28',-1,4,110)
+  return
+ }
+ const wild=tint[code[0]],v=code[1]
+ if(wild){
+  g.fillStyle=gradient(g,200,288,[wild,wild,'#151931']);g.fillRect(6,6,188,276)
+  g.fillStyle='#ffffff1a'
+  for(let i=0;i<5;i++){
+   g.beginPath();g.moveTo(6,189+i*20);g.lineTo(194,29+i*20);g.lineTo(194,42+i*20);g.lineTo(6,202+i*20);g.fill()
+  }
+  g.fillStyle=code[0]==='y'?'#422400':ivory
+  const txt=({S:'⊘',R:'⇄',D:'+2',F:'+4',C:'◆'})[v]||v
+  for(let i=0;i<2;i++){
+   g.font='900 41px sans-serif';g.fillText(txt,39,39,51);g.translate(200,288);g.rotate(Math.PI)
+  }
+  g.translate(100,144)
+  g.fillStyle='#10172a';g.beginPath();g.arc(0,0,79,0,tau);g.fill()
+  if(code[0]==='w'){
+   for(let i=0;i<4;i++){
+    g.beginPath();g.arc(0,0,75,i*tau/4,i*tau/4+1.53);g.strokeStyle=tint['rbgy'[i]];g.lineWidth=9;g.stroke()
+   }
+  }else ring(g,76,ivory,6)
+  g.fillStyle=ivory;g.font='900 118px sans-serif';g.fillText(txt,0,9,133)
+  if('69'.includes(v))g.fillRect(-28,53,56,7)
+ }else{
+  const c='♥♦'.includes(v)?'#c12242':'#121f3a',value=code[0]==='T'?'10':code[0]
+  for(let i=0;i<2;i++){
+   g.fillStyle=c;g.font='bold 62px sans-serif';g.fillText(value,37,42,58)
+   pip(g,v,36,95,36,c)
+   g.translate(200,288);g.rotate(Math.PI)
+  }
+  pip(g,v,101,146,100,c)
+ }
+}
+// A single rounded stock geometry for each card. UVs are normalized to its full face.
+function stock(){
+ const s=new T.Shape()
+ s.moveTo(-81,-144);s.lineTo(81,-144);s.quadraticCurveTo(100,-144,100,-125)
+ s.lineTo(100,125);s.quadraticCurveTo(100,144,81,144)
+ s.lineTo(-81,144);s.quadraticCurveTo(-100,144,-100,125)
+ s.lineTo(-100,-125);s.quadraticCurveTo(-100,-144,-81,-144)
+ const shape=new T.ExtrudeGeometry(s,{depth:1,bevelEnabled:false,curveSegments:5})
+ const pos=shape.attributes.position,uv=shape.attributes.uv
+ for(let i=0;i<pos.count;i++)uv.setXY(i,(pos.getX(i)+100)/200,(pos.getY(i)+144)/288)
+ return shape
+}
+function chip(g,ink,kind,count){
+ g.translate(100,100)
+ g.fillStyle=ink;g.fillRect(-100,-100,200,200)
+ if(kind==='chip'){
+  for(let i=0;i<12;i++){
+   g.rotate(tau/12);g.fillStyle='#fff3d4';g.fillRect(-12,71,24,30)
+   g.fillStyle='#10152688';g.fillRect(-15,69,3,31)
+  }
+  ring(g,68,'#ffe9b9',4);ring(g,54,'#ffffff8e',2)
+  g.fillStyle='#fff6d8';g.font='bold 67px serif';g.fillText('◆',0,4)
+ }else{
+  const white=ink==='#ffe4b2'
+  g.fillStyle=gradient(g,150,155,white?['#fff8df','#ffc780']:['#425070','#0b1424'])
+  g.fillRect(-100,-100,200,200)
+  ring(g,90,'#fff2bcac',5);ring(g,69,white?'#a4662e':'#d6a461',5)
+  ring(g,59,'#ffffe650',3);ring(g,50,'#12153225',3)
+  if(count>5){
+   g.font='900 88px sans-serif';g.fillStyle=white?'#382011':'#fffbdd';g.fillText(String(count),0,5,121)
+  }
+ }
+}
+function shadowMap(g){
+ g.translate(64,64)
+ const grad=g.createRadialGradient(0,0,12,0,0,64)
+ grad.addColorStop(0,'#000000ad');grad.addColorStop(.58,'#00000070');grad.addColorStop(1,'#00000000')
+ g.fillStyle=grad;g.fillRect(-64,-64,128,128)
+}
+
+export class LiveTable{
+ constructor(fail){
+  this.fail=fail
+  this.gl=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'low-power'})
+  this.el=this.gl.domElement;this.el.setAttribute('aria-hidden','true')
+  this.el.className='table46'
+  this.events=new AbortController()
+  this.el.addEventListener('webglcontextlost',e=>{e.preventDefault();this.fail()},{signal:this.events.signal})
+  this.camera=new T.OrthographicCamera(-1,1,1,-1,.1,2200)
+  this.camera.position.z=1100
+  this.scene=new T.Scene()
+  this.shelf=new Map()
+  this.motion=[]
+  this.ob=new ResizeObserver(entries=>this.resize(entries.some(e=>e.target===this.fan&&this.fan.offsetHeight!==this.fanH)))
+  this.scroll=()=>{
+   if(this.scrolling)return
+   this.scrolling=requestAnimationFrame(()=>{this.scrolling=0;this.resize(true)})
+  }
+  document.addEventListener('visibilitychange',()=>{
+   if(document.hidden)cancelAnimationFrame(this.frame)
+   else this.resize(true)
+  },{signal:this.events.signal})
+ }
+ resource(key,fn){
+  if(!this.shelf.has(key))this.shelf.set(key,fn())
+  return this.shelf.get(key)
+ }
+ material(key,paint,w=200,h=288){
+  return this.resource('mat'+key,()=>new T.MeshBasicMaterial({map:surface(w,h,paint)}))
+ }
+ basic(color){return this.resource('basic'+color,()=>new T.MeshLambertMaterial({color}))}
+ add(parent,geo,mat,x=0,y=0,z=0){
+  const m=new T.Mesh(geo,mat);parent.add(m);m.position.set(x,y,z);return m
+ }
+ shade(x,y,w,h){
+  const mat=this.resource('shadow',()=>new T.MeshBasicMaterial({map:surface(128,128,shadowMap),transparent:true,depthWrite:false}))
+  const ground=this.resource('plane',()=>new T.PlaneGeometry())
+  const m=this.add(this.scene,ground,mat,x+1,y-4,-70)
+  m.scale.set(w*1.52,h*1.57,1)
+  return m
+ }
+ locate(node){
+  const r=node.getBoundingClientRect()
+  return {x:r.x+r.width/2-this.bounds.x-this.w/2,y:this.h/2+this.bounds.y-r.y-r.height/2,
+          w:node.offsetWidth,h:node.offsetHeight}
+ }
+ // Preserve each interactive element's projected centre under the fixed camera.
+ card(code,pos,angle=0,depth=0,layers=1,enter=-1){
+  const {x,y,w,h}=pos
+  const block=new T.Group();this.scene.add(block)
+  const pile=Math.min(9,layers)
+  const geo=this.resource('stock',stock)
+  const ink=this.back
+  const top=this.material('face'+(code||ink),g=>face(g,code,ink))
+  const edge=this.basic('#f4ebd6')
+  const shadow=this.shade(x,y-pile*.72,w,h)
+  const tilt=this.slot.room==='uno'?.48:depth===30?.18:.41
+  for(let i=0;i<pile;i++){
+   const cover=i===pile-1?top:this.basic(i%2?'#9e7d54':'#f9dfb9')
+   const m=this.add(block,geo,[cover,edge],0,0,(i-pile+1)*1.95)
+   m.scale.set(w/200,h/288,1.96)
+   m.rotation.z=angle+(i===pile-1?0:((i%3)-1)*.025)
+  }
+  block.position.set(x,y,depth);block.rotation.x=-tilt
+  if(enter>=0){
+   this.motion.push((t)=>{
+    const u=clamp((t-enter)/325,0,1),p=1-u,d=p*p*p
+    block.position.set(x+(-this.w*.36-x)*d,y+(this.h*.44-y)*d+Math.sin(u*Math.PI)*15,depth+80*d)
+    block.rotation.set(-tilt-.28*p,-1.25*d,.22*d)
+    block.scale.setScalar(.76+.24*u);shadow.visible=u>.48
+    return u<1
+   })
+  }
+ }
+ disc(x,y,d,color,n=1,kind='chip',travel=null,count=0){
+  const group=new T.Group();this.scene.add(group)
+  const mat=this.material(kind+color+count,g=>chip(g,color,kind,count),200,200)
+  const side=this.basic(color)
+  const geo=this.resource('disc',()=>new T.CylinderGeometry(.5,.5,1,32).rotateX(Math.PI/2))
+  const h=d*(kind==='chip'?.125:.235)
+  for(let i=0;i<n;i++){
+   const m=this.add(group,geo,[side,mat,side],0,0,i*(h+.4))
+   m.scale.set(d,d,h);m.rotation.z=kind==='chip'?i*.18:0
+  }
+  this.shade(x,y,d,d*.83)
+  group.position.set(x,y,9);group.rotation.x=kind==='chip'?-.84:-.53
+  if(travel)this.motion.push(t=>{
+   const u=clamp(t/310,0,1),a=Math.sin(Math.PI*u),r=1-u*u*(3-2*u)
+   group.position.set(x+(travel.x-x)*r,y+(travel.y-y)*r+a*13,9+a*52)
+   group.rotation.y=.48*a
+   return u<1
+  })
+ }
+ uno(){
+  const {host,top,prev,remaining}=this.slot
+  const deck=host.querySelector('#deck'),pile=host.querySelector('#pile')
+  const a=this.locate(deck),b=this.locate(pile.lastElementChild)
+  this.card(null,a,.082,12,Math.max(1,Math.ceil(remaining/9)))
+  // Multiple discards are already flown one by one by the game's event renderer.
+  // Stable angular offsets preserve the order and reveal just the edges underneath.
+  const cards=[...(prev||[]),top].slice(-3)
+  cards.forEach((v,i)=>{
+   const offset=cards.length-i-1
+   this.card(v,{...b,x:b.x-3*offset,y:b.y+offset},.13*offset-.07,10-5*offset)
+  })
+ }
+ cards(){
+  const {host,room,pot,remaining}=this.slot
+  const entries=[...host.querySelectorAll('.pc')]
+  let delay=0
+  entries.forEach((node,i)=>{
+   const code=node.dataset.face,pos=this.locate(node)
+   const trump=node.closest('.trump'),pair=node.closest('.pair')
+   let angle=0,layers=1,depth=1
+   if(trump){
+    angle=code?(entries.length===1?.13:-1.22):.08
+    if(!code){layers=Math.max(1,Math.ceil(remaining/3));depth=25}
+   }else if(pair){
+    angle=node.previousElementSibling?-.07:.05
+    if(node.previousElementSibling)depth=7
+   }else if(room==='21')angle=i%2?-.08:.08
+   const incoming=!trump&&code&&this.previous?.faces[i]!==code
+   this.card(code,pos,angle,depth,layers,incoming?delay++*65:-1)
+  })
+  if(room==='poker'||room==='21'){
+   const mid=this.locate(host.querySelector(room==='poker'?'.bank':'.cards'))
+   const r=room==='poker'?Math.min(this.w*.31,122):Math.min(this.w*.32,105)
+   const size=Math.min(25,r*.24)
+   const y=mid.y+(room==='poker'?0:-6)
+   // These stacks are a visual scale. The centre label always uses the exact server pot.
+   const n=clamp(Math.ceil(Math.log2(1+Number(pot||0))*.65),1,10)
+   for(const sign of [-1,1]){
+    this.disc(sign*(r+size*.7),y+3,size*.82,sign>0?'#3845ac':'#df9041',Math.ceil(n/2))
+    this.disc(sign*r,y-2,size,this.chip||(sign>0?'#a22750':'#077568'),n,'chip',
+      this.previous&&pot>this.previous.pot?{x:sign*this.w*.47,y:y+22}:null)
+   }
+  }
+ }
+ hand(){
+  if(!this.fan)return
+  const queue=[...(this.previous?.own||[])]
+  let stagger=0
+  for(const node of this.fan.querySelectorAll('.pc')){
+   const code=node.dataset.face,pos=this.locate(node)
+   this.current.own.push(code)
+   const prevIndex=queue.indexOf(code)
+   if(prevIndex!==-1)queue.splice(prevIndex,1)
+   if(Math.abs(pos.x)>(this.w+pos.w)/2)continue
+   this.card(code,pos,0,30,1,prevIndex===-1?stagger++*50:-1)
+  }
+ }
+ checkers(){
+  const {host}=this.slot
+  const here=new Map()
+  for(const node of host.querySelectorAll('.point')){
+   const stones=[...node.querySelectorAll('.stone')]
+   if(!stones.length)continue
+   const piece=stones.at(-1),owner=piece.classList.contains('black')?1:0
+   const loc=this.locate(node)
+   here.set(node.dataset.a,{num:Number(piece.textContent)||stones.length,owner,stones,loc,start:node.classList.contains('lower')?-1:1})
+  }
+  const old=this.previous?.points
+  const sources=new Map()
+  for(const [key,before] of old||[]){
+   const after=here.get(key)
+   if(!after||after.owner!==before.owner||after.num<before.num)sources.set(before.owner,before.end)
+  }
+  for(const [key,stack] of here){
+   const {loc,start,owner,stones,num}=stack
+   const was=old?.get(key)
+   const d=Math.min(loc.w*.92,(loc.h-16)/5.04)
+   const playback=!was||was.owner!==owner||was.num<num
+   for(let j=0;j<stones.length;j++){
+    const x=loc.x,y=loc.y+start*(loc.h*.5-d*.5-3-j*(d+1))
+    const last=j===stones.length-1
+    this.disc(x,y,d,owner?'#1a2841':'#ffe4b2',last&&num>5?2:1,'stone',last&&playback?sources.get(owner):null,last&&num>5?num:0)
+    stack.end={x,y}
+   }
+   delete stack.stones
+  }
+  this.current.points=here
+ }
+ layout(){
+  const {host,room,rev,pot}=this.slot
+  if(!host.isConnected||!host.clientWidth||!host.clientHeight)return
+  const box=host.getBoundingClientRect()
+  const height=this.fan?Math.ceil(this.fan.getBoundingClientRect().bottom-box.top-host.clientTop):host.clientHeight
+  this.el.style.height=height+'px'
+  if(host.clientWidth!==this.w||height!==this.h)this.gl.setSize(host.clientWidth,height,false)
+  this.baseH=host.clientHeight;this.fanH=this.fan?.offsetHeight
+  this.bounds=this.el.getBoundingClientRect()
+  this.w=this.bounds.width;this.h=this.bounds.height
+  const cam=this.camera
+  cam.left=-this.w/2;cam.right=this.w/2;cam.top=this.h/2;cam.bottom=-this.h/2
+  cam.updateProjectionMatrix()
+  this.scene.clear()
+  const key=new T.DirectionalLight(0xffedc9,2.4)
+  key.position.set(-1.5,2,2)
+  this.scene.add(key,new T.HemisphereLight(0xdaefff,0xaaa1a0,1.52))
+  this.motion=[]
+  const style=getComputedStyle(document.body)
+  const equipped=k=>document.body.classList.contains('wear11'+k)&&style.getPropertyValue('--'+k+'A').trim()
+  this.back=equipped('back')||pack[document.body.dataset.pack]||pack.ink
+  this.chip=equipped('chip')
+  const faces=[...host.querySelectorAll('.pc')].map(e=>e.dataset.face)
+  this.current={faces,pot,own:[]}
+  if(room==='uno')this.uno()
+  else if(room==='nard')this.checkers()
+  else{this.cards();this.hand()}
+  this.previous=this.current
+  this.el.dataset.held=String(this.current.own.length)
+  this.el.dataset.revision=String(rev)
+  this.el.dataset.cards=String(room==='uno'?1+(this.slot.prev?.length||0):faces.filter(Boolean).length)
+  const start=performance.now()
+  cancelAnimationFrame(this.frame)
+  if(this.slot.calm||document.hidden||this.skipMotion)this.motion.length=0
+  const draw=now=>{
+   if(this.closed||document.hidden)return
+   try{
+    this.motion=this.motion.filter(fn=>fn(now-start))
+    this.gl.render(this.scene,this.camera)
+    if(this.motion.length)this.frame=requestAnimationFrame(draw)
+   }catch(e){this.fail()}
+  }
+  draw(start)
+ }
+ resize(force=false){
+  if(this.closed||!this.slot)return
+  const {host}=this.slot
+  if(!force&&this.w===host.clientWidth&&this.baseH===host.clientHeight)return
+  try{
+   this.skipMotion=true;this.layout()
+  }catch{this.fail()}
+ }
+ update(next){
+  const {room,host}=next
+  if(this.slot?.host!==host){
+   if(this.slot)this.detach()
+   this.ob.observe(host)
+  }
+  if(room!==this.slot?.room)this.previous=null
+  this.slot=next
+  const ratio=clamp(window.devicePixelRatio||1,1.5,next.calm?1.5:2)
+  if(this.gl.getPixelRatio()!==ratio)this.gl.setPixelRatio(ratio)
+  const fan=host.closest('#play')?.querySelector(':scope > .hand')
+  if(fan!==this.fan){
+   this.unbindHand()
+   this.fan=fan
+   if(fan){
+    fan.addEventListener('scroll',this.scroll,{passive:true})
+    this.ob.observe(fan)
+   }
+  }
+  host.classList.add('live46')
+  if(room==='uno')host.style.setProperty('--swatch46',tint[next.color]||'#fff3bd')
+  if(this.el.parentNode!==host)host.append(this.el)
+  this.skipMotion=false
+  this.layout()
+ }
+ unbindHand(){
+  cancelAnimationFrame(this.scrolling);this.scrolling=0
+  if(this.fan){
+   this.fan.removeEventListener('scroll',this.scroll)
+   this.ob.unobserve(this.fan);this.fan=null
+  }
+ }
+ detach(){
+  this.unbindHand()
+  this.ob.disconnect()
+  this.slot.host.classList.remove('live46')
+  this.slot.host.style.removeProperty('--swatch46')
+  this.el.remove()
+ }
+ dispose(){
+  this.closed=true
+  this.events.abort()
+  cancelAnimationFrame(this.frame)
+  if(this.slot)this.detach()
+  for(const obj of this.shelf.values()){
+   obj.map?.dispose()
+   obj.dispose()
+  }
+  this.shelf.clear()
+  this.scene.clear()
+  this.gl.dispose()
+  this.gl.forceContextLoss()
+ }
+}

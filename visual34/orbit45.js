@@ -15,7 +15,11 @@ export class World{
   this.panel=host.querySelector('.p45panel')
   this.rail=host.querySelector('.p45rail')
   this.reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
-  this.q=Number(host.querySelector('[data-quality]').value)
+  const quality=host.querySelector('[data-quality]').value
+  this.auto=quality==='auto'
+  this.q=this.auto?1:Number(quality)
+  this.resolution=Math.min(devicePixelRatio,[1,1.3,1.75,2][this.q])
+  this.meter=host.querySelector('.fps46')
   this.now=0
   this.cam=new T.PerspectiveCamera(42,1,.12,430)
   this.focus=v3(0,0,0)
@@ -44,6 +48,15 @@ export class World{
   this.stage.prepend(el)
   this.stage.classList.toggle('p45night',this.model.mode!=='stadium')
   const on=(target,k,callback,options={})=>target.addEventListener(k,callback,{...options,signal:this.events.signal})
+  if(this.meter){
+   delete this.host.dataset.fps
+   const toggle=()=>{
+    this.meter.setAttribute('aria-pressed',String(!!this.model.showRate))
+    this.meter.textContent=!this.model.showRate?'FPS':this.reduce?'Без анимации':(this.host.dataset.fps||'…')+' FPS'
+   }
+   toggle()
+   on(this.meter,'click',()=>{this.model.showRate=!this.model.showRate;toggle()})
+  }
   on(el,'webglcontextlost',e=>{e.preventDefault();this.host.fail()})
   const held=new Map()
   let moved=true,origin
@@ -93,11 +106,11 @@ export class World{
    if(!w||!h)return
    this.cam.aspect=w/h
    this.cam.updateProjectionMatrix()
-   gl.setPixelRatio(Math.min(devicePixelRatio,[1,1.3,1.75,2][this.q]))
+   gl.setPixelRatio(this.resolution)
    gl.setSize(w,h,false);this.dirty=true
   }
   this.ob=new ResizeObserver(this.resize);this.ob.observe(this.stage);this.resize()
-  on(document,'visibilitychange',()=>{this.last=0;this.dirty=true})
+  on(document,'visibilitychange',()=>{this.restartSample=true;this.dirty=true})
  }
  sunset(night=true,mist=false){
   this.night=night
@@ -170,6 +183,7 @@ export class World{
  }
  labels(list){
   for(const a of this.anchors)a.el.remove()
+  this.pinsMoved=true
   this.anchors=list.map(([label,key,x,y,z])=>{
    const el=document.createElement('button');el.type='button';el.className='p45pin';el.dataset.do=key
    el.textContent=label;this.stage.append(el)
@@ -184,15 +198,17 @@ export class World{
  scale(by){this.zoom=clamp(this.zoom*by,this.min,this.max);this.dirty=true}
  run(){
   this.bake()
-  let last=0,start=0,frames=0
+  let last=0,start=0,frames=0,fast=0,slow=0
   const draw=ts=>{
    if(this.dead)return
    this.frame=requestAnimationFrame(draw)
    if(document.hidden||!this.host.open||!this.stage.clientWidth)return
+   if(this.restartSample){last=start=frames=fast=slow=0;this.restartSample=false}
    if(!this.dirty&&(this.reduce||(!this.ticks.length&&this.focus.distanceToSquared(this.goal)<.00001&&Math.abs(this.zoom-this.dist)<.003)))return
-   if(!this.dirty&&ts-last<(this.q===0?32:this.q===1?21:15))return
+   if(!this.dirty&&ts-last<(this.q===0?32:this.q===1&&!this.auto?21:15))return
    const dt=Math.min(.32,(ts-last)/1000);last=ts
-   this.now+=dt;this.dirty=false
+   const moving=this.dirty||this.pinsMoved||this.focus.distanceToSquared(this.goal)>.00001||Math.abs(this.zoom-this.dist)>.003
+   this.now+=dt;this.dirty=false;this.pinsMoved=false
    const t=this.reduce?1:1-Math.exp(-dt*9)
    this.focus.lerp(this.goal,t);this.dist+=(this.zoom-this.dist)*t
    const r=this.dist*Math.cos(this.tilt)
@@ -200,18 +216,34 @@ export class World{
    this.cam.lookAt(this.focus)
    for(const fn of this.ticks)fn(this.reduce?0:this.now,dt)
    this.gl.render(this.scene,this.cam)
-   const occupied=[]
-   for(const a of this.anchors){
-    const p=a.point.clone().project(this.cam),x=(p.x+1)*this.stage.clientWidth/2,y=(1-p.y)*this.stage.clientHeight/2
-    const hide=p.z>1||p.z<0||x<58||x>this.stage.clientWidth-58||y<88||y>this.stage.clientHeight-60||occupied.some(([u,v])=>Math.abs(u-x)<120&&Math.abs(v-y)<38)
-    a.el.hidden=hide
-    if(!hide){a.el.style.transform=`translate3d(${x}px,${y}px,0) translate(-50%,-100%)`;occupied.push([x,y])}
+   // City traffic may move every frame while the camera and its HTML labels are still.
+   if(moving&&this.anchors.length){
+    const w=this.stage.clientWidth,h=this.stage.clientHeight,occupied=[]
+    for(const a of this.anchors){
+     const p=a.point.clone().project(this.cam),x=(p.x+1)*w/2,y=(1-p.y)*h/2
+     const hide=p.z>1||p.z<0||x<58||x>w-58||y<88||y>h-60||occupied.some(([u,v])=>Math.abs(u-x)<120&&Math.abs(v-y)<38)
+     if(a.el.hidden!==hide)a.el.hidden=hide
+     if(!hide){a.el.style.transform=`translate3d(${x}px,${y}px,0) translate(-50%,-100%)`;occupied.push([x,y])}
+    }
    }
+   if(this.reduce||!this.ticks.length)return
+   if(!start){start=ts;return}
    frames++
-   if(!start)start=ts
-   if(!this.reduce&&ts-start>1200){
-    this.host.dataset.fps=Math.round(frames*1000/(ts-start))
+   if(ts-start>=1500){
+    const fps=frames*1000/(ts-start)
+    const value=String(Math.max(1,Math.round(fps)))
+    this.host.dataset.fps=value
+    if(this.meter&&this.model.showRate)this.meter.textContent=value+' FPS'
     frames=0;start=ts
+    // Require consecutive windows before changing the drawing buffer. Never
+    // rewrite the user's preset or rebuild the scene while the camera is moving.
+    if(this.auto){
+     fast=fps>=54?fast+1:0;slow=fps<38?slow+1:0
+     const next=clamp(this.resolution+(slow>=2?-.18:fast>=4?.12:0),Math.min(.73,devicePixelRatio),Math.min(1.5,devicePixelRatio))
+     if(this.resolution!==next){
+      this.resolution=next;fast=slow=0;this.resize()
+     }
+    }
    }
   }
   draw(performance.now())

@@ -741,3 +741,84 @@ body .p45links .portal45{flex:1;min-width:0;font-size:14px!important;padding:11p
 body .p45links .portal45 strong{padding:8px;font-size:11px!important}
 @media(max-height:500px){#p45 .p45top small{display:none}#p45 .p45top{position:absolute;top:6px;right:8px;z-index:6}#p45 .p45top>div{display:none}#p45 .p45rail{padding-right:58px}#p45 .p45panel{max-height:33%;padding-top:6px}#p45 .p45panel .p45row{margin-top:5px}}
 @media(max-width:370px){body .p45links{gap:4px}body .p45links .portal45{padding:8px!important;font-size:13px!important}body .p45links .portal45 small{letter-spacing:.6px}}
+
+/* Live 3D surfaces. All commands (including drag and drop) stay on native controls. */
+html[data-p30-page] header #mode46{
+ display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:none;
+ min-width:60px;min-height:40px;padding:5px 8px;line-height:1;
+ font-size:12px;font-weight:800;letter-spacing:.03em;font-variant-numeric:tabular-nums;
+ color:#f1edef;border:1px solid #ffffff25;border-radius:14px;background:#242639;
+ box-shadow:inset 0 1px #ffffff10;touch-action:manipulation
+}
+html[data-p30-page] header #mode46[aria-pressed=true]{color:#86ffe6;border-color:#76edcf54;background:linear-gradient(130deg,#11403d,#0e2732)}
+html[data-p30-page=index] body header:has(#mode46) #phase{display:none}
+body .error46{position:fixed;top:max(66px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:max-content;max-width:90%;z-index:970;padding:10px 16px;color:#ffe1ae;background:#251f28;border:1px solid #e8ba81;border-radius:16px;font-size:13px;pointer-events:none}
+#play .live46,#table.live46{isolation:isolate;position:relative}
+#play .live46>canvas.table46,#table.live46>canvas.table46{
+ pointer-events:none;position:absolute;inset:0;display:block;width:100%;height:100%;
+ z-index:1;opacity:1;transform:none;border-radius:inherit
+}
+#play .felt.live46>.between,#play .felt.live46>.cap,#play .felt.live46>.tag,#play .felt.live46>.gold,#play .felt.live46>.bank{position:relative;z-index:2}
+#play .felt.live46 .pc,#play .felt.live46 .pot,#play .wood.live46 .stone,
+html[data-p30-page=index] body main #table.live46 :is(#deck,#pile){opacity:0!important;animation:none!important}
+#play .felt.live46 .pot{display:none}
+#play .felt.live46 .pc:not(.trump .pc){transform:none!important;animation:none!important}
+#play .felt.live46 .pair.target{z-index:2;box-shadow:0 0 0 2px #69ffcf,0 0 14px #2cf3be88}
+#play .felt.live46{
+ --centre46:#207862;--edge46:#072f34;--rail46:#030e18;
+ border:1px solid #e3c38699;outline:0;border-radius:25px;
+ background:
+ repeating-linear-gradient(45deg,#fff1 0px,transparent 1px 3px),
+ repeating-linear-gradient(-45deg,#0002 0px,transparent 1px 4px),
+ radial-gradient(ellipse at 50% 40%,var(--centre46),var(--edge46) 76%);
+ box-shadow:inset 0 0 0 4px var(--rail46),inset 0 0 0 5px #ffd88896,inset 0 0 0 7px var(--rail46),inset 0 0 24px #000b,0 5px 0 #070913,0 10px 14px #06071185
+}
+#play .felt.live46:before{inset:12px;border:1px dashed #ffe4a442;border-radius:inherit}
+#play .felt.live46:after{font:800 54px/1 Manrope,system-ui;letter-spacing:-.08em;color:#ffffff0b}
+body[data-game=poker] #play .felt.live46{--centre46:#235988;--edge46:#102238;--rail46:#13162a;border-radius:49px;gap:8px}
+body[data-game=poker] #play .felt.live46 .bank{font-size:clamp(23px,6.6vw,32px);font-weight:850;font-variant-numeric:tabular-nums;color:#ffedc8;text-shadow:0 2px #100f21}
+body[data-game=poker] #play .felt.live46 .cards{gap:clamp(5px,1.9vw,11px)}
+body[data-game=poker] #play .felt.live46 .pc{--cw:clamp(43px,13.6vw,77px)}
+body[data-game="21"] #play .felt.live46{--centre46:#177059;--edge46:#06302c;border-radius:30px 30px 36% 36%;padding:17px 18px 22px}
+body[data-game="21"] #play .felt.live46 .cards:not(.mini) .pc{--cw:clamp(50px,min(17vw,9.3dvh),74px)}
+body[data-game="21"] #play .felt.live46 .cards{gap:10px}
+#play .live46 .cap{color:#f9e3b2;font-weight:750;letter-spacing:.11em}
+body[data-game=durak] #play .felt.live46{--centre46:#116068;--edge46:#142940;padding:18px;gap:9px}
+body[data-skins~=velvet] #play .felt.live46{--centre46:#812548;--edge46:#371028}
+#play .wood.live46{--timber:#532a21;--bone:#da9d60;--dark:#341313;background:
+ repeating-linear-gradient(7deg,#00000010 0px,transparent 1px 5px),
+ repeating-linear-gradient(1deg,#ffd69b08 0px,transparent 2px 6px),
+ radial-gradient(ellipse at 50% 30%,#ffffff19,transparent),var(--timber);
+ border:7px ridge #a7663c;box-shadow:0 4px #2a1716,inset 0 0 11px #17131b}
+#play .wood.live46 .bar{background:linear-gradient(90deg,#452317,#d09053 15%,#632d19 20%,#392833 82%,#d19c66 85%,#27151d)}
+#play .wood.live46 .point:before{background:var(--bone);inset:0 1px 15%}
+#play .wood.live46 .point.lower:before{inset:15% 1px 0}
+#play .wood.live46 .point:nth-child(even):before{background:var(--dark)}
+#play .wood.live46 .point.from{box-shadow:inset 0 0 0 1px #83ffda}
+#play .wood.live46 .point.picked{background:#ffdf7b77}
+#play .wood.live46 .point.dest{background:#68ffc65e;box-shadow:inset 0 0 0 1px #8bffda}
+#play .wood.live46 .point small{font-weight:700;font-size:10px;line-height:16px}
+body[data-wood=ice] #play .wood.live46{--timber:#36445e;--bone:#b6d1ed;--dark:#161e32;border-color:#8094b1}
+body[data-wood=sand] #play .wood.live46{--timber:#cf995c;--bone:#ffe2ae;--dark:#784324}
+body[data-board10=carbon] #play .wood.live46{--timber:#292e39;--bone:#868e9e;--dark:#141923;border-color:#565969}
+body[data-board10=black] #play .wood.live46{--timber:#141619;--bone:#a27c49;--dark:#303238;border-color:#c49c64}
+#play .felt.live46{overflow:visible}
+#play .felt.live46>canvas.table46{border-radius:0}
+#play .felt.live46~.hand .pc{
+ background:transparent!important;box-shadow:none!important;border-color:transparent;
+ color:transparent!important;text-shadow:none!important;animation:none!important;transform:none!important
+}
+#play .felt.live46~.hand .pc :is(i,span){visibility:hidden}
+#play .felt.live46~.hand .pc:before,#play .felt.live46~.hand .pc:after{visibility:hidden}
+#play .felt.live46~.hand .pc.picked{outline:2px solid #ffdc72;outline-offset:0}
+#play .wood.live46 .point.dest:after{top:72%}
+#play .wood.live46 .point.dest.lower:after{top:auto;bottom:72%}
+html[data-p30-page=index] body main #table.live46 #pile{cursor:pointer}
+html[data-p30-page=index] body main #table.live46 .stage:before{border-color:color-mix(in srgb,var(--swatch46) 70%,white);box-shadow:0 0 22px var(--swatch46),inset 0 0 16px #0e0a2677}
+html[data-p30-page=index] body main #table.live46:has(#deck:focus-visible) .stage{outline:2px solid #84ffdb;border-radius:14px}
+@media(max-width:365px){
+ #head:has(#mode46) .logo{display:none}
+ html[data-p30-page] header #mode46{min-width:51px;gap:3px;padding:5px}
+}
+body #p45 button.fps46{position:absolute;z-index:3;bottom:11px;left:11px;font-variant-numeric:tabular-nums!important;min-width:52px!important;padding:0 10px!important;font-size:12px!important}
+@media(max-width:350px){body #p45 button.fps46{padding:0 6px!important;font-size:11px!important;left:6px;max-width:90px;white-space:normal!important}}

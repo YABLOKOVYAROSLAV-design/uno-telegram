@@ -750,10 +750,11 @@ function modal(t,html){
 }
 function handCard(c,click=false,can=false,fresh=false){
  const v=c?c[0].replace('T','10'):'',tag=click?'button':'span';
- return `<${tag} class="pc ${!c?'back':'♥♦'.includes(c[1])?'red':''} ${can?'can':''} ${pick===c&&click?'picked':''} ${fresh?'fresh':''}" data-r="${v}" ${click?'data-a="card:'+c+'" aria-label="'+v+c[1]+'"':''}><i>${c?c[1]:'P28'}</i></${tag}>`
+ return `<${tag} class="pc ${!c?'back':'♥♦'.includes(c[1])?'red':''} ${can?'can':''} ${pick===c&&click?'picked':''} ${fresh?'fresh':''}" data-r="${v}" data-face="${esc(c||'')}" ${click?'data-a="card:'+c+'" aria-label="'+v+c[1]+'"':''}><i>${c?c[1]:'P28'}</i></${tag}>`
 }
 const cards=h=>h.map(c=>handCard(c)).join('');
 function openTable(k){
+ window.closeTable46?.()
  if(['uno','durak','poker','21','nard','city','mafia'].includes(k)){
   try{localStorage.setItem('p28.lastTable',k)}catch{}
  }
@@ -1662,6 +1663,7 @@ function motion20(old){
  });
 }
 function render(old){
+ if(s.phase!=='game')window.closeTable46?.()
  document.body.dataset.game=room;
  document.body.dataset.phase=s.phase||'home';
  if(room==='home'){home();route11();return}
@@ -1678,6 +1680,7 @@ function render(old){
  ${tour10()}${room==='city'?cityPlay():room==='nard'?nardPlay():room==='mafia'?mafiaPlay():cardPlay(old)}
  ${s.left10!=null?'<div class="timer10" id="bar10"><i></i></div>':''}${room==='city'?'':`<div class="hint clip">${esc(s.log.at(-1))}</div>`}
  ${s.abort.length?`<small>За отмену · ${s.abort.length} из ${s.ps.length}. Голосование в меню •••</small>`:''}</div>`);
+ window.table46?.(room,s);
  motion20(old);
  tick10();
  const hand=root.querySelector('.hand');if(hand)hand.scrollLeft=l;
