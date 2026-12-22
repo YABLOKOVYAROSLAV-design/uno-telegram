@@ -277,8 +277,8 @@ def action(db,c,u,q,t):
         need('revenue' in biz.KINDS[kind] and isinstance(tariff,str) and tariff in PRICES and len(shares)>1,'Выберите тариф')
         db.execute('INSERT OR REPLACE INTO city_vote VALUES(?,?,?)',(bid,u,tariff))
         votes=sum(shares.get(x,0) for x, in db.execute('SELECT u FROM city_vote WHERE biz=? AND choice=?',(bid,tariff)))
-        if votes<=5000:
-            return f'За тариф {votes/100:g}% · нужно больше 50%'
+        if votes*2<=biz.scale(db,bid):
+            return f'За тариф {votes/biz.unit(db,bid):g}% · нужно больше 50%'
         db.execute('DELETE FROM city_vote WHERE biz=?',(bid,))
         db.execute('INSERT INTO city_plan(biz,brand,zone,tariff) VALUES(?,?,?,?) ON CONFLICT(biz) DO UPDATE SET tariff=excluded.tariff',(bid,'',DEFAULT[kind],tariff))
         return 'Тариф принят большинством'
@@ -377,7 +377,7 @@ def info(db,c,u,t,mine):
         b.update(branches=branch_zones(db,bid),rating=reputation(db,bid,b['plan']['quality']),
                  records=[list(r) for r in db.execute('SELECT d,sales,base,wages,manager,traffic,impact FROM city_day WHERE biz=? ORDER BY d DESC LIMIT 14',(bid,))],
                  delivery=supply(db,bid,bank.day(t+DAY)), team=team(db,bid) if b['kind']=='fc' else None,
-                 vote=list(db.execute('SELECT choice,sum(bp) FROM city_vote JOIN biz_share USING(biz,u) WHERE biz=? GROUP BY choice',(bid,))),
+                 vote=list(db.execute('SELECT choice,sum(bp)*10000.0/scale FROM city_vote JOIN biz_ownership USING(biz,u) WHERE biz=? GROUP BY choice',(bid,))),
                  configured=bool(b['kind'] in EXTRA or first(db,'SELECT 1 FROM city_plan WHERE biz=?',bid)))
     return dict(joint=joint.info(db,c,u,t),zones=ZONES,prices=PRICES,location=LOCATION,supply=SUPPLY,roles=ROLES,
                 news=[event(c,bank.day(t+i*DAY)) for i in (1,2,3)],auction=a,

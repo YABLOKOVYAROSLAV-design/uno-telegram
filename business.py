@@ -23,6 +23,11 @@ import economy
 import city
 import gov
 import joint
+import corp
+import board
+import expansion
+
+SHARE_SCALE = 1_000_000
 from bank import MSK, need
 
 KINDS = {
@@ -75,7 +80,24 @@ def schema(db):
     CREATE TABLE IF NOT EXISTS pawn_loan(id INTEGER PRIMARY KEY,biz INTEGER,c INTEGER,u TEXT,n INTEGER,owed INTEGER,paid INTEGER NOT NULL DEFAULT 0,
         t INTEGER,due INTEGER,status TEXT NOT NULL DEFAULT 'live');
     """)
+    db.executescript('''
+    CREATE TABLE IF NOT EXISTS biz_fine(biz INTEGER,u TEXT,bp INTEGER NOT NULL CHECK(bp>0 AND bp<=1000000),PRIMARY KEY(biz,u));
+    CREATE VIEW IF NOT EXISTS biz_ownership AS
+      SELECT biz,u,bp,10000 AS scale,rowid AS seq FROM biz_share
+      UNION ALL SELECT biz,u,bp,1000000,rowid FROM biz_fine;
+    ''')
     gov.schema(db)
+    corp.schema(db)
+    board.schema(db)
+    expansion.schema(db)
+
+
+def scale(db,bid):
+    return SHARE_SCALE if db.execute('SELECT 1 FROM biz_fine WHERE biz=? LIMIT 1',(bid,)).fetchone() else 10000
+
+
+def unit(db,bid):
+    return scale(db,bid)//100
 
 
 def money(n):
@@ -99,7 +121,7 @@ def live(db, c, kind=None):
 
 def holders(db, bid):
     """{user: basis points}, the biggest holder first."""
-    return dict(db.execute('SELECT u,bp FROM biz_share WHERE biz=? ORDER BY bp DESC,rowid', (bid,)))
+    return dict(db.execute('SELECT u,bp FROM biz_ownership WHERE biz=? ORDER BY bp DESC,seq', (bid,)))
 
 
 def major(db, bid):
@@ -112,7 +134,9 @@ def note(db, b, t, kind, n, label):
 
 def split(n, shares):
     """n rubles by basis points; the remainder goes to the biggest holder."""
-    parts = {u: n * bp // 10000 for u, bp in shares.items()}
+    denominator = sum(shares.values())
+    need(denominator in (10000, SHARE_SCALE), "Проверьте сумму долей")
+    parts = {u: n * bp // denominator for u, bp in shares.items()}
     if parts:
         parts[next(iter(parts))] += n - sum(parts.values())
     return parts
@@ -152,18 +176,18 @@ def quote22(db, oid, price, opened, t):
 
 def listings(db, c, u, t):
     rows = db.execute("""SELECT o.id,o.biz,o.seller,o.bp,o.price,o.t FROM biz_offer o
-      JOIN biz b ON b.id=o.biz JOIN biz_share s ON s.biz=o.biz AND s.u=o.seller
+      JOIN biz b ON b.id=o.biz JOIN biz_ownership s ON s.biz=o.biz AND s.u=o.seller
       WHERE b.c=? AND b.status='live' AND o.status='open' AND o.buyer='*' AND o.t>=?
       AND o.bp<=s.bp ORDER BY o.id DESC""", (c, t-OFFER_HOURS*3600))
     result = []
     for oid,bid,seller,bp,price,opened in rows:
         b = row(db,bid)
         mode,price=quote22(db,oid,price,opened,t)
-        if mode=='ipo' and holders(db,bid).get(seller)!=10000:
+        if mode=='ipo' and holders(db,bid).get(seller)!=scale(db,bid):
             continue
         result.append(dict(id=oid,biz=bid,mode=mode,name=KINDS[b['kind']]['name'],seller=name_of(db,c,seller),
-                           mine=seller==u,pct=bp//100,price=price,expires=opened+OFFER_HOURS*3600,
-                           value=worth(db,b)*bp//10000,net=b['week_in']-b['week_cost']))
+                           mine=seller==u,pct=bp//unit(db,bid),price=price,expires=opened+OFFER_HOURS*3600,
+                           value=worth(db,b)*bp//scale(db,bid),net=b['week_in']-b['week_cost']))
     return result
 
 
@@ -173,13 +197,13 @@ def publish_share(db, c, u, req, t):
     mine(db,c,u,bid)
     need(type(price) is int and 1<=price<=10**8 and type(pct) is int and pct>0,'Проверь цену и долю')
     listed = bank.first(db,"SELECT coalesce(sum(bp),0) FROM biz_offer WHERE biz=? AND seller=? AND buyer='*' AND status='open' AND t>=?",bid,u,t-OFFER_HOURS*3600)
-    need(pct*100+listed<=holders(db,bid)[u],'Недостаточно свободных долей')
+    need(pct*unit(db,bid)+listed<=holders(db,bid)[u],'Недостаточно свободных долей')
     mode=req.get('mode','sale')
     need(mode in ('ipo','sale','auction'),'Выбери тип размещения')
     if mode=='ipo':
-        need(holders(db,bid)[u]==10000 and pct<=49 and not listed,'IPO доступно единственному владельцу до 49% без открытых лотов')
+        need(holders(db,bid)[u]==scale(db,bid) and pct<=49 and not listed,'IPO доступно единственному владельцу до 49% без открытых лотов')
         need(not bank.first(db,"SELECT count(*) FROM biz_market22 m JOIN biz_offer o ON o.id=m.offer WHERE o.biz=? AND m.mode='ipo' AND o.status='done'",bid),'IPO уже проходило')
-    cur=db.execute("INSERT INTO biz_offer(biz,seller,buyer,bp,price,t) VALUES(?,?,'*',?,?,?)",(bid,u,pct*100,price,t))
+    cur=db.execute("INSERT INTO biz_offer(biz,seller,buyer,bp,price,t) VALUES(?,?,'*',?,?,?)",(bid,u,pct*unit(db,bid),price,t))
     db.execute('INSERT INTO biz_market22 VALUES(?,?)',(cur.lastrowid,mode))
     return 'Доля выставлена на 48 часов'
 
@@ -271,6 +295,7 @@ def collect(db, b, t, auto=False):
         for u, n in split(k, shares).items():
             if n:
                 bank.log(db, b['c'], u, t, 'biz', n, n, KINDS[b['kind']]['name'] + ' · доход' + (' · автоматически' if auto else ''))
+                board.reinvest(db,b,u,n,t)
         db.execute('UPDATE biz SET kassa=kassa-?,idle=0 WHERE id=?', (k, b['id']))
         note(db, b, t, 'collect', -k, 'Выплачено владельцам ' + money(k))
     elif k < 0:
@@ -339,7 +364,7 @@ def weekly_post(db, t):
                                        WHERE biz=? AND d BETWEEN ? AND ? AND kind IN ('day','earn','cost')""", (b['id'], since, until)).fetchone()
             if b['kind'] == 'pawn':
                 got += bank.first(db, "SELECT coalesce(sum(owed-n),0) FROM pawn_loan WHERE biz=? AND status='paid' AND t BETWEEN ? AND ?", b['id'], prev, w)
-            owners = ', '.join(f'{name_of(db, c, u)} {bp / 100:g}%' for u, bp in holders(db, b['id']).items())
+            owners = ', '.join(f'{name_of(db, c, u)} {bp / unit(db,b["id"]):g}%' for u, bp in holders(db, b['id']).items())
             lines.append(f"{KINDS[b['kind']]['name']} ({owners}): {'+' if got + spent >= 0 else '−'}{money(abs(got + spent))}")
         if lines:
             post(db, c, '🏢 P28 Бизнес · итоги недели\n' + '\n'.join(lines))
@@ -543,25 +568,26 @@ def overdue(db, t):
 # ---------------------------------------------------------------- buying and selling
 
 def found(db, c, kind, shares, t, discount=0):
-    need(shares and all(type(bp) is int and 0 < bp <= 10000 for bp in shares.values())
-         and sum(shares.values()) == 10000, 'Сумма долей предприятия должна быть 100%')
+    need(shares and all(type(bp) is int and 0 < bp <= SHARE_SCALE for bp in shares.values())
+         and sum(shares.values()) in (10000, SHARE_SCALE), 'Сумма долей предприятия должна быть 100%')
     spec = KINDS[kind]
     kassa = spec['price'] - spec.get('license', spec['price']) if kind == 'pawn' else 0
     fee = spec['price'] - discount - kassa
     cur = db.execute('INSERT INTO biz(c,kind,invested,kassa,opened,tick,w) VALUES(?,?,?,?,?,?,?)',
                      (c, kind, fee, kassa, t, today(t), bank.week(t)))
     bid = cur.lastrowid
+    table = 'biz_fine' if sum(shares.values()) == SHARE_SCALE else 'biz_share'
     for u, bp in shares.items():
-        db.execute('INSERT INTO biz_share VALUES(?,?,?)', (bid, u, bp))
+        db.execute(f'INSERT INTO {table} VALUES(?,?,?)', (bid, u, bp))
     bank.to_fund(db, c, next(iter(shares)), t, 'biz', fee, spec['name'] + ' · покупка')
-    note(db, dict(id=bid), t, 'open', 0, 'Открытие · ' + ', '.join(f'{name_of(db, c, u)} {bp / 100:g}%' for u, bp in shares.items()))
-    owners = ', '.join(name_of(db, c, u) + (f' ({bp / 100:g}%)' if len(shares) > 1 else '') for u, bp in shares.items())
+    note(db, dict(id=bid), t, 'open', 0, 'Открытие · ' + ', '.join(f'{name_of(db, c, u)} {bp / unit(db,bid):g}%' for u, bp in shares.items()))
+    owners = ', '.join(name_of(db, c, u) + (f' ({bp / unit(db,bid):g}%)' if len(shares) > 1 else '') for u, bp in shares.items())
     post(db, c, f"🏢 {owners} {'открыли' if len(shares) > 1 else 'открыл(а)'}: {spec['name']} за {money(spec['price']-discount)}")
     return bid
 
 
 def coffee_holder(db, c, u):
-    return bank.first(db, "SELECT count(*) FROM biz_share s JOIN biz b ON b.id=s.biz WHERE b.c=? AND b.kind='coffee' AND b.status='live' AND s.u=?", c, u)
+    return bank.first(db, "SELECT count(*) FROM biz_ownership s JOIN biz b ON b.id=s.biz WHERE b.c=? AND b.kind='coffee' AND b.status='live' AND s.u=?", c, u)
 
 
 def pay(db, c, u, n, t, label):
@@ -716,10 +742,10 @@ def sell(db, c, u, bid, t, *, approved=False):
 def offer(db, c, u, bid, buyer, pct, price, t):
     b = mine(db, c, u, bid)
     have = holders(db, bid)[u]
-    need(type(pct) is int and 1 <= pct and pct * 100 <= have, 'Можно продать до ' + str(have // 100) + '%')
+    need(type(pct) is int and 1 <= pct and pct * unit(db,bid) <= have, 'Можно продать до ' + str(have // unit(db,bid)) + '%')
     need(type(price) is int and 0 <= price <= 10**8, 'Проверь цену')
     need(buyer != u and bank.first(db, 'SELECT 1 FROM b11_user WHERE c=? AND u=?', c, buyer), 'Выберите игрока')
-    db.execute('INSERT INTO biz_offer(biz,seller,buyer,bp,price,t) VALUES(?,?,?,?,?,?)', (bid, u, buyer, pct * 100, price, t))
+    db.execute('INSERT INTO biz_offer(biz,seller,buyer,bp,price,t) VALUES(?,?,?,?,?,?)', (bid, u, buyer, pct * unit(db,bid), price, t))
     return f'Предложение отправлено {name_of(db, c, buyer)}'
 
 
@@ -737,7 +763,7 @@ def answer(db, c, u, oid, yes, t, seen=None):
         if mode=='auction':
             need(price==seen,'Цена аукциона изменилась. Обновите предложения')
         if mode=='ipo':
-            need(holders(db,bid).get(seller)==10000,'Состав владельцев изменился')
+            need(holders(db,bid).get(seller)==scale(db,bid),'Состав владельцев изменился')
         need(u!=seller,'Нельзя купить собственную долю')
         buyer=u
     need(u in (seller, buyer), 'Это не ваше предложение')
@@ -747,33 +773,35 @@ def answer(db, c, u, oid, yes, t, seen=None):
     need(u == buyer, 'Ждём ответа покупателя')
     b = row(db, bid)
     shares = holders(db, bid)
-    need(sum(shares.values()) == 10000 and 0 < bp <= 10000 and seller != buyer,
+    total = scale(db,bid)
+    table = "biz_fine" if total == SHARE_SCALE else "biz_share"
+    need(sum(shares.values()) == total and 0 < bp <= total and seller != buyer,
          'Некорректное распределение долей')
     need(b['status'] == 'live' and shares.get(seller, 0) >= bp, 'У продавца уже нет этой доли')
-    need(shares.get(buyer, 0) + bp <= 10000, 'Доля покупателя не может превышать 100%')
+    need(shares.get(buyer, 0) + bp <= total, 'Доля покупателя не может превышать 100%')
     need(b['kind'] != 'coffee' or buyer in holders(db, bid) or not coffee_holder(db, c, buyer), 'У вас уже есть кофейня')
     if b['kind']=='fc':
         need(not any(x['id']!=bid and buyer in holders(db,x['id']) for x in live(db,c,'fc')), 'У покупателя уже есть клуб')
     db.execute('DELETE FROM city_vote WHERE biz=?',(bid,))
     if price:
-        pay(db, c, buyer, price, t, f"{KINDS[b['kind']]['name']} · покупка доли {bp // 100}%")
+        pay(db, c, buyer, price, t, f"{KINDS[b['kind']]['name']} · покупка доли {bp // (total//100)}%")
         if mode=='ipo':
             db.execute('UPDATE biz SET kassa=kassa+? WHERE id=?',(price,bid))
             note(db,company,t,'ipo',price,'IPO · в кассу предприятия '+money(price))
         else:
-            bank.log(db, c, seller, t, 'biz', price, price, f"{KINDS[b['kind']]['name']} · продажа доли {bp // 100}%")
+            bank.log(db, c, seller, t, 'biz', price, price, f"{KINDS[b['kind']]['name']} · продажа доли {bp // (total//100)}%")
     if holders(db,bid)[seller]==bp:
-        db.execute('DELETE FROM biz_share WHERE biz=? AND u=?',(bid,seller))
+        db.execute(f'DELETE FROM {table} WHERE biz=? AND u=?',(bid,seller))
     else:
-        db.execute('UPDATE biz_share SET bp=bp-? WHERE biz=? AND u=?', (bp, bid, seller))
+        db.execute(f'UPDATE {table} SET bp=bp-? WHERE biz=? AND u=?', (bp, bid, seller))
     db.execute("UPDATE biz_offer SET status='cancel' WHERE biz=? AND id<>? AND status='open' AND id IN (SELECT offer FROM biz_market22 WHERE mode='ipo')",(bid,oid))
-    db.execute('INSERT INTO biz_share VALUES(?,?,?) ON CONFLICT(biz,u) DO UPDATE SET bp=bp+excluded.bp', (bid, buyer, bp))
+    db.execute(f'INSERT INTO {table} VALUES(?,?,?) ON CONFLICT(biz,u) DO UPDATE SET bp=bp+excluded.bp', (bid, buyer, bp))
     db.execute("UPDATE biz_offer SET status='done',buyer=?,price=? WHERE id=?", (buyer,price,oid))
     db.execute("UPDATE biz_offer SET status='cancel' WHERE biz=? AND seller=? AND status='open' AND bp>?",(bid,seller,holders(db,bid).get(seller,0)))
     joint.ownership_changed(db,c,bid,t,shares)
-    note(db, b, t, 'share', price, f'{name_of(db, c, seller)} → {name_of(db, c, buyer)}: {bp // 100}% за {money(price)}')
-    post(db, c, f"🤝 {name_of(db, c, buyer)} купил(а) {bp // 100}% · {KINDS[b['kind']]['name']} у {name_of(db, c, seller)} за {money(price)}")
-    return f'Доля {bp // 100}% теперь ваша'
+    note(db, b, t, 'share', price, f'{name_of(db, c, seller)} → {name_of(db, c, buyer)}: {bp // (total//100)}% за {money(price)}')
+    post(db, c, f"🤝 {name_of(db, c, buyer)} купил(а) {bp // (total//100)}% · {KINDS[b['kind']]['name']} у {name_of(db, c, seller)} за {money(price)}")
+    return f'Доля {bp // (total//100)}% теперь ваша'
 
 
 # ---------------------------------------------------------------- capital
@@ -789,8 +817,8 @@ def worth(db, b):
 def capital(db, c, u):
     """(assets, debt) in rubles for the club's capital, ranking and wealth tax."""
     assets = 0
-    for bid, bp in db.execute("SELECT s.biz,s.bp FROM biz_share s JOIN biz b ON b.id=s.biz WHERE b.c=? AND s.u=? AND b.status='live'", (c, u)).fetchall():
-        assets += worth(db, row(db, bid)) * bp // 10000
+    for bid, bp in db.execute("SELECT s.biz,s.bp FROM biz_ownership s JOIN biz b ON b.id=s.biz WHERE b.c=? AND s.u=? AND b.status='live'", (c, u)).fetchall():
+        assets += worth(db, row(db, bid)) * bp // scale(db,bid)
     pool = bank.first(db, "SELECT coalesce(sum(l.n),0) FROM biz_pledge l JOIN biz_pool p ON p.id=l.pool WHERE p.c=? AND l.u=? AND p.status='open'", c, u)
     return assets + pool + city.capital(db,c,u), debt(db, c, u)
 
@@ -818,8 +846,8 @@ def card(db, b, u):
     shares = holders(db, b['id'])
     modern=economy.started(db,b['c'])
     spec = spec_for(b['kind'],modern)
-    out = dict(b, plan=city.plan(db,b['id'],b['kind']), name=spec['name'], owners=[dict(id=x, name=name_of(db, b['c'], x), pct=bp / 100) for x, bp in shares.items()],
-               mine=shares.get(u, 0) / 100, canManage=u in shares, jointId=joint.holding(db,b['id']), major=next(iter(shares), None) == u, worth=worth(db, b), cap=spec.get('cap'),
+    out = dict(b, plan=city.plan(db,b['id'],b['kind']), name=spec['name'], owners=[dict(id=x, name=name_of(db, b['c'], x), pct=bp / unit(db,b["id"])) for x, bp in shares.items()],
+               scale=scale(db,b["id"]), mine=shares.get(u, 0) / unit(db,b["id"]), canManage=u in shares, jointId=joint.holding(db,b['id']), major=next(iter(shares), None) == u, worth=worth(db, b), cap=spec.get('cap'),
                log=[dict(t=t, n=n, label=l) for t, n, l in db.execute('SELECT t,n,label FROM biz_log WHERE biz=? ORDER BY id DESC LIMIT 40', (b['id'],))],
                chart=history(db, b['id']))
     if 'revenue' in spec:
@@ -846,14 +874,14 @@ def view(db, c, u, t, note_=''):
                             pool=dict(id=pid, t=bank.first(db, 'SELECT t FROM biz_pool WHERE id=?', pid),
                                       people=[dict(id=x, name=name_of(db, c, x), n=n) for x, n in pledges(db, pid).items()]) if pid else None))
     people = [dict(id=x, name=n) for x, n in db.execute('SELECT u,n FROM b11_user WHERE c=? AND u<>? ORDER BY n', (c, u))]
-    offers = [dict(id=i, biz=b, kind=row(db, b)['kind'], seller=name_of(db, c, s), buyer=name_of(db, c, x), out=s == u, pct=bp / 100, price=p, t=tt)
+    offers = [dict(id=i, biz=b, kind=row(db, b)['kind'], seller=name_of(db, c, s), buyer=name_of(db, c, x), out=s == u, pct=bp / unit(db,b), price=p, t=tt)
               for i, b, s, x, bp, p, tt in db.execute("SELECT id,biz,seller,buyer,bp,price,t FROM biz_offer WHERE status='open' AND buyer<>'*' AND (seller=? OR buyer=?) AND biz IN (SELECT id FROM biz WHERE c=?)", (u, u, c))]
     assets, owe = capital(db, c, u)
     mine_cards=[card(db,b,u) for b in all_ if u in holders(db,b['id'])]
-    return dict(city=city.info(db,c,u,t,mine_cards),gov=gov.info(db,c,u,t),note=note_, now=t, wallet=bank.first(db, 'SELECT safe FROM b11_user WHERE c=? AND u=?', c, u), me=u,
+    return dict(expansion=expansion.info(db,c,u,t),corp=corp.info(db,c,u,t),board=board.info(db,c,u,t),city=city.info(db,c,u,t,mine_cards),gov=gov.info(db,c,u,t),note=note_, now=t, wallet=bank.first(db, 'SELECT safe FROM b11_user WHERE c=? AND u=?', c, u), me=u,
                 listings=listings(db,c,u,t),catalog=catalog, mine=mine_cards,
                 club=[dict(id=b['id'], plan=city.plan(db,b['id'],b['kind']), kind=b['kind'], name=KINDS[b['kind']]['name'], level=b['level'], week_in=b['week_in'],
-                           owners=[dict(name=name_of(db, c, x), pct=bp / 100) for x, bp in holders(db, b['id']).items()]) for b in all_],
+                           owners=[dict(name=name_of(db, c, x), pct=bp / unit(db,b["id"])) for x, bp in holders(db, b['id']).items()]) for b in all_],
                 people=people, offers=offers, assets=assets, pledged=bank.first(db, "SELECT coalesce(sum(l.n),0) FROM biz_pledge l JOIN biz_pool p ON p.id=l.pool WHERE p.c=? AND l.u=? AND p.status='open'", c, u), debt=owe, loans=loans(db, c, u), limit=limit(db, c, u),
                 stocks=stocks_value(db, c, u), rules=dict(modern=modern,levels=LEVELS if not modern else [], resale=80 if modern else RESALE, kassa_days=0 if modern else KASSA_DAYS, manager=0 if modern else MANAGER, min_odds=MIN_ODDS,
                                                           freebet=0 if modern else FREEBET, loan_max=LOAN_MAX, loan_rate=LOAN_RATE, loan_share=LOAN_SHARE, pool_hours=POOL_HOURS))
@@ -864,7 +892,7 @@ def merge22(db,c,u,target,source,t):
     dst,src=[mine(db,c,u,i) for i in (target,source)]
     need(not gov.busy(db,source),'Бизнес выполняет госзаказ. Присоединить его можно после последней выплаты')
     for b in (dst,src):
-        need('revenue' in KINDS[b['kind']] and holders(db,b['id'])=={u:10000},'Нужны два полностью собственных производственных предприятия')
+        need('revenue' in KINDS[b['kind']] and holders(db,b['id'])=={u:scale(db,b['id'])},'Нужны два полностью собственных производственных предприятия')
         need(b['kassa']>=0,'Сначала погасите дефицит кассы')
         need(not bank.first(db,"SELECT count(*) FROM biz_offer WHERE biz=? AND status='open' AND t>=?",b['id'],t-OFFER_HOURS*3600),'Сначала закройте предложения')
     need(dst['level']<len(LEVELS),'Уже максимальный уровень')
@@ -880,7 +908,7 @@ def recover22(db,c,u,bid,t,close=False):
     b=mine(db,c,u,bid)
     need('revenue' in KINDS[b['kind']] and b['kassa']<0,'Нет дефицита кассы')
     if close:
-        need(holders(db,bid)=={u:10000} and worth(db,b)<=0,'Банкротство доступно единственному владельцу при неположительной оценке')
+        need(holders(db,bid)=={u:scale(db,bid)} and worth(db,b)<=0,'Банкротство доступно единственному владельцу при неположительной оценке')
         need(not gov.busy(db,bid),'Бизнес выполняет госзаказ')
         db.execute("UPDATE biz SET status='bankrupt',kassa=0 WHERE id=?",(bid,))
         db.execute("UPDATE biz_offer SET status='cancel' WHERE biz=? AND status='open'",(bid,))
@@ -924,7 +952,13 @@ def act(db, c, u, b, t):
         need(isinstance(nonce,str) and 12<=len(nonce)<=80,'Обновите страницу')
         if not db.execute('INSERT OR IGNORE INTO city_action VALUES(?,?,?,?)',(c,u,nonce,t)).rowcount:
             return view(db,c,u,t,'Уже обработано')
-    if op in joint.ACTIONS:
+    if op in expansion.ACTIONS:
+        need(nonce is not None,"Обновите страницу")
+        msg=expansion.action(db,c,u,b,t)
+    elif op in corp.ACTIONS or op in board.ACTIONS:
+        need(nonce is not None,'Обновите страницу')
+        msg=(corp if op in corp.ACTIONS else board).action(db,c,u,b,t)
+    elif op in joint.ACTIONS:
         need(nonce is not None,'Обновите страницу')
         msg=joint.action(db,c,u,b,t)
     elif op in gov.ACTIONS:
@@ -1026,6 +1060,6 @@ def install(app, connect, auth):
 
 
 def command(db, c):
-    lines = [f"{KINDS[b['kind']]['name']}: " + ', '.join(f"{name_of(db, c, x)} {bp / 100:g}%" for x, bp in holders(db, b['id']).items()) for b in live(db, c)]
+    lines = [f"{KINDS[b['kind']]['name']}: " + ', '.join(f"{name_of(db, c, x)} {bp / unit(db,b['id']):g}%" for x, bp in holders(db, b['id']).items()) for b in live(db, c)]
     return '🏙 Бизнес · ' + ('; '.join(lines)[:3500] if lines else '26 видов предприятий, холдинги и торги')
 

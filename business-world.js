@@ -125,7 +125,7 @@ function bid36(){
  const a=S.city.auction
  sheet(`<h2>${esc(a.title)}</h2><p>Деньги резервируются в кошельке. Если вашу цену перебьют, они вернутся автоматически. После победы сумма уходит в фонд клуба.</p><input type="number" inputmode="numeric" id="bid36" value="${Math.max(10000,a.price+1000)}"><button class="go main" onclick="if(confirm('Зарезервировать '+rub(+$('bid36').value)+'?'))act({op:'bid',n:+$('bid36').value,week:${a.w}})">Участвовать</button>`)
 }
-const pct38=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:2})+'%'
+const pct38=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:4})+'%'
 function available38(){
  const held=new Set((S.city?.joint?.decisions||[]).filter(p=>p.op==='joint').flatMap(p=>p.companies.map(b=>b.id)))
  return S.mine.filter(b=>b.mine>0&&!b.jointId&&!held.has(b.id))
@@ -176,7 +176,7 @@ function sendJoint38(){
  const name=$('jointName38').value.trim()
  if(!name){$('jointName38').focus();$('jointName38').placeholder='Укажите название';return}
  const ids=selection38()
- const shares=Object.fromEntries(ids.map(i=>[i,Object.fromEntries(myBiz36(i).owners.map(o=>[o.id,Math.round(o.pct*100)]))]))
+ const shares=Object.fromEntries(ids.map(i=>[i,Object.fromEntries(myBiz36(i).owners.map(o=>[o.id,Math.round(o.pct*((myBiz36(i).scale||10000)/100))]))]))
  act({op:'joint',ids,shares,badge:document.querySelector('.badges38 [aria-pressed=true]').textContent,name})
 }
 function decision38(p){
@@ -202,6 +202,7 @@ function holding38(g){
  return `<article class="joint38" data-joint="${g.id}">
  <div class="brand38"><span>${esc(g.badge)}</span><div><small>КОМПАНИЙ · ${g.companies.length}　 ПАРТНЁРОВ · ${g.members.length}</small><h2>${esc(g.name)}</h2></div></div>
  <section class="tally38"><div><small>Итог недели</small><b class="${cls(total)}">${sign(total)}</b></div><div><small>Общий резерв</small><b>${rub(g.balance)}</b></div></section>
+ ${boardPanel(g)}${treasuryPanel(g)}${expansionPanel(g)}
  ${g.companies.map(b=>company38(b,true)).join('')}${stakes38(g.companies)}
  <details><summary>Партнёры · ваш взнос ${rub(g.own)}</summary>
  ${g.members.map(m=>`<div class="row"><span>${esc(m.name)}${m.me?' · вы':''}</span><b>${rub(m.amount)}</b></div>`).join('')}

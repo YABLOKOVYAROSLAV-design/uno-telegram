@@ -40,6 +40,9 @@ def game_page(filename, *, depth=True):
     renderer = b'<script id="p31-uno-renderer">' + P31_RENDERER + b"</script>" if filename == "index.html" else b""
     if filename in ("business.html","sport.html"):
         module = Path(__file__).with_name(filename.replace(".html","-world.js")).read_bytes()
+        if filename == "business.html":
+            for extra in ("board.js", "treasury.js", "expansion.js"):
+                module += b"\n;\n" + Path(__file__).with_name(extra).read_bytes()
         page = page.replace(b"/* WORLD */", module, 1)
         design += b"<style>" + Path(__file__).with_name("world.css").read_bytes() + b"</style>"
     return page.replace(end, (DEPTH if depth else b"") + design + renderer + ui + end, 1)
