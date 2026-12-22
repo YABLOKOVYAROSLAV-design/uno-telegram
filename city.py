@@ -379,7 +379,13 @@ def info(db,c,u,t,mine):
                  delivery=supply(db,bid,bank.day(t+DAY)), team=team(db,bid) if b['kind']=='fc' else None,
                  vote=list(db.execute('SELECT choice,sum(bp) FROM city_vote JOIN biz_share USING(biz,u) WHERE biz=? GROUP BY choice',(bid,))),
                  configured=bool(b['kind'] in EXTRA or first(db,'SELECT 1 FROM city_plan WHERE biz=?',bid)))
-    return dict(joint=joint.info(db,c,u,t),zones=ZONES,prices=PRICES,location=LOCATION,supply=SUPPLY,roles=ROLES,
+    # No amounts on the public map. Both ends must still be in this club.
+    routes=[dict(src=src,dst=dst,until=end) for src,dst,end in db.execute("""
+        SELECT d.seller,d.buyer,d.expires FROM city_contract d
+        JOIN biz s ON s.id=d.seller JOIN biz b ON b.id=d.buyer
+        WHERE s.c=? AND b.c=? AND s.status='live' AND b.status='live' AND d.expires>=?
+        ORDER BY d.buyer""",(c,c,bank.day(t+DAY)))]
+    return dict(routes=routes,joint=joint.info(db,c,u,t),zones=ZONES,prices=PRICES,location=LOCATION,supply=SUPPLY,roles=ROLES,
                 news=[event(c,bank.day(t+i*DAY)) for i in (1,2,3)],auction=a,
                 group=dict(zip(('name','badge','balance','sponsor'),group)) if group else None,
                 partners=sponsors(db,c,t),league=fixtures(db,c,t),

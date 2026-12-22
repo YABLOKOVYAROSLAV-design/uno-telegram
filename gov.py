@@ -305,6 +305,11 @@ def taken(db, owners, c, cid, bid):
     return False
 
 
+def evaluated(db,owners,cid,bid):
+    """Use exactly the same confirmed roles in the preview and in the award."""
+    return dict(bid,roles=[i if counts(db,owners,cid,bid['team'],i) else None for i in bid['roles']])
+
+
 def award(db, g, t):
     import business as biz
     c = g['c']
@@ -312,8 +317,7 @@ def award(db, g, t):
     offers = bids(db, g['id'])
     # Firms that left the team, closed, or already work on another contract count as empty roles.
     owners = teams(db, c)
-    for b in offers:
-        b['roles'] = [i if counts(db, owners, g['id'], b['team'], i) else None for i in b['roles']]
+    offers = [evaluated(db,owners,g['id'],b) for b in offers]
     offers = [b for b in offers if any(b['roles']) and b['price'] >= floor(g)]
     if not offers:
         db.execute("UPDATE gov_contract SET status='void',bids=0 WHERE id=?", (g['id'],))
@@ -545,9 +549,15 @@ def info(db, c, u, t):
             for b in bids(db, g['id']):
                 subs = subcontracts(db, g['id'], b['team'])
                 if b['team'] in mine_:
+                    rated=evaluated(db,all_,g['id'],b)
+                    valid=[i for i in rated['roles'] if i]
+                    retained=max(0,100-MISSING*(len(rs)-len(valid)))
                     item['mine'].append(dict(team=b['team'], price=b['price'], roles=b['roles'],
+                                             ready=rated['roles'], score=score(db,rated) if valid else None,
+                                             ceiling=b['price']*retained//100 if valid else 0,
+                                             single=min(b['price'],item['single'])*retained//100 if valid else 0,
                                              subs={str(k): st for k, (_, st) in subs.items()},
-                                             discount=discount(db, [i for i in b['roles'] if i]), by=biz.name_of(db, c, b['u'])))
+                                             discount=discount(db,valid), by=biz.name_of(db, c, b['u'])))
                 for bid, (owner, st) in subs.items():
                     if owner in mine_ and bid in b['roles']:
                         f = biz.row(db, bid)
@@ -578,6 +588,11 @@ def info(db, c, u, t):
     w = bank.week(t)
     club = [dict(id=b['id'], kind=b['kind'], name=kname(b['kind']), level=b['level'], team=k, teamName=v['name'],
                  busy=busy(db, b['id'])) for k, v in all_.items() for b in v['firms']]
-    return dict(contracts=out, teams=my_teams, club=club, tier=tiers(bank.day(t)), close=w + CLOSE, next=w + 7 * DAY,
+    # Public commemorative plaques survive the rolling six-contract feed.
+    plaques=[dict(id=i,title=SCENARIOS[scenario][1],parts=n,winner=name,start=start,
+                  completed=(date.fromisoformat(start)+timedelta(days=PARTS-1)).isoformat() if n==PARTS and start else None)
+             for i,scenario,n,name,start in db.execute(
+                 "SELECT id,scenario,parts,team_name,start FROM gov_contract WHERE c=? AND status IN ('active','done') ORDER BY id DESC",(c,))]
+    return dict(plaques=plaques,contracts=out, teams=my_teams, club=club, tier=tiers(bank.day(t)), close=w + CLOSE, next=w + 7 * DAY,
                 carry=first(db, 'SELECT n FROM gov_carry WHERE c=?', c),
                 rules=dict(parts=PARTS, single=SINGLE, missing=MISSING, discount=DISCOUNT, maxDiscount=MAX_DISCOUNT, cap=CAP, floor=FLOOR))

@@ -114,13 +114,31 @@ function valuationNote32(){
  return `<div class="valuation32"><b>Оценка неполная</b><small>${notes.map(esc).join(' · ')}. Прибыль и график не обновляются до получения данных.</small></div>`;
 }
 function performance32(T){return S.valuation?.complete===false?'<small>Доходность временно недоступна</small>':`<div class="chg"><span class="${cls(T.day)}">${sign(T.day,n=>minor(n))} за день</span> · <span class="${cls(T.gain)}">${sign(T.gain,n=>minor(n))} за всё время</span></div>`}
+function floor45(){
+ const read=()=>{
+  const keys=Array.from(new Set([...Object.keys(S.positions),...stars34,...Object.keys(CAT)]))
+  const rows=[]
+  for(const key of keys){
+   const i=I(key)
+   if(i?.mark)rows.push({key,price:px(i.mark,i.cur),live:liveTrade(i),status:quoteState(i),
+     change:i.px&&i.prev?pct(i.px,i.prev):null,owned:!!S.positions[key],crypto:i.cat==='crypto'})
+   if(rows.length>=12)break
+  }
+  return {rows,value:(S.valuation?.complete===false?'≈ ':'')+minor(totals().value),count:Object.keys(S.positions).length}
+ }
+ p28Scene({mode:'market',read,go:(k,key)=>{
+   if(k==='ticker')return open_(key)
+   if(k==='crypto'||k==='market'){cat=k==='crypto'?'crypto':'all';query='';go('market')}
+   else go(k)
+ }})
+}
 function home(){
  const T=totals(),c=S.capital,capital=c.wallet+c.savings+c.invest+c.ingame+c.lent-c.debt
  const pos=Object.entries(S.positions).map(([k,p])=>[I(k)||{code:k,name:k,cur:'RUB'},p]).sort((a,b)=>toRub(posValue(b[0],b[1]),b[0].cur)-toRub(posValue(a[0],a[1]),a[0].cur))
  const all=Object.keys(CAT).map(I).filter(i=>i.px&&i.prev&&i.cat!=='bond'&&i.turn>(i.cur==='USD'?0:5e6))
  const moved=all.map(i=>[i,pct(i.px,i.prev)]).sort((a,b)=>b[1]-a[1])
  const pop=Object.entries(S.popular).filter(([k])=>CAT[k]).slice(0,6)
- return `<section class="card hero"><span class="art34 a34-market" aria-hidden="true"></span>
+ return `<button class="portal45" onclick="floor45()"><span><small>P28 CAPITAL</small>Биржевой зал</span><strong>3D ↗</strong></button><section class="card hero"><span class="art34 a34-market" aria-hidden="true"></span>
   <small>Брокерский счёт · игровые ₽</small><h1>${S.valuation?.complete===false?'≈ ':''}${minor(T.value)}</h1>
   ${!S.fx?'<small>Оценка долларовых активов временно недоступна: нет курса ЦБ.</small>':S.fx_fresh===false?'<small>Курс ЦБ устарел · оценка приблизительная; долларовые заявки ожидают обновления.</small>':''}
   ${valuationNote32()}${performance32(T)}
@@ -438,6 +456,8 @@ function connect(){if(!tg?.initData||document.hidden||ws&&ws.readyState<2)return
  ws.onclose=()=>setTimeout(connect,4000)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){load();connect()}})
 $('back').onclick=()=>location.replace('/club'+location.hash)
+tg?.BackButton?.show()
+tg?.BackButton?.onClick(()=>window.closeP28?.()||($('dlg').open?closeSheet():$('back').click()))
 setInterval(()=>{if(!document.hidden&&!$('dlg').open&&!busy)load()},30000)
 load(true).then(connect)
 </script></body></html>

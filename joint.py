@@ -8,7 +8,9 @@ from bank import first, need
 BADGES = ('◆', '▲', '✦', '◉', '⬢')
 DURATION = 3 * bank.DAY
 SPONSOR = 50_000
-ACTIONS = ('joint', 'jointIn', 'jointOut', 'jointSponsor', 'jointClose', 'jointAdd', 'jointRemove', 'resolve')
+STYLES = ('Каскад', 'Шпиль', 'Близнецы')
+COLORS = ('Мята', 'Янтарь', 'Лёд', 'Коралл')
+ACTIONS = ('jointLook', 'joint', 'jointIn', 'jointOut', 'jointSponsor', 'jointClose', 'jointAdd', 'jointRemove', 'resolve')
 DECISIONS = ('sell', 'upgrade', 'service', 'supply')
 
 
@@ -16,6 +18,7 @@ def schema(db):
     db.executescript("""
     CREATE TABLE IF NOT EXISTS joint38(
         id INTEGER PRIMARY KEY AUTOINCREMENT,c INTEGER NOT NULL,name TEXT,badge TEXT,sponsor TEXT DEFAULT '');
+    CREATE TABLE IF NOT EXISTS city_hq45(h INTEGER PRIMARY KEY,style INTEGER NOT NULL,color INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS joint38_chat ON joint38(c);
     CREATE TABLE IF NOT EXISTS joint_firm38(biz INTEGER PRIMARY KEY,h INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS joint_firm38_h ON joint_firm38(h);
@@ -78,6 +81,7 @@ def close(db,c,h,t):
     invalidate(db,c,h)
     for u,n in members(db,c,h).items():
         if n:bank.log(db,c,u,t,'biz',n,n,'Возврат взноса · закрытие совместного холдинга')
+    db.execute('DELETE FROM city_hq45 WHERE h=?',(h,))
     db.execute('DELETE FROM joint_member38 WHERE h=?',(h,))
     db.execute('DELETE FROM joint_firm38 WHERE h=?',(h,))
     db.execute('DELETE FROM joint38 WHERE id=? AND c=?',(h,c))
@@ -150,6 +154,14 @@ def describe(db,c,u,q,t):
         people={x for owners in shares.values() for x in owners}
         need(len(people)>=2,'Для совместного холдинга нужен хотя бы один партнёр')
         return dict(op=op,ids=sorted(ids),shares=shares,name=name,badge=badge,title='Создать холдинг «'+name+'»'),people
+    if op=='jointLook':
+        h=q.get('h')
+        voters=active(db,c,u,h)
+        style,color=q.get('style'),q.get('color')
+        need(type(style) is int and 0<=style<len(STYLES) and type(color) is int and 0<=color<len(COLORS),
+             'Выберите архитектуру и цвет')
+        return dict(op=op,h=h,ids=firms(db,h),style=style,color=color,
+                    title=f'Штаб-квартира · {STYLES[style]} · {COLORS[color]}'),set(voters)
     if op in ('jointAdd','jointRemove'):
         h,bid=q.get('h'),q.get('id')
         amounts=active(db,c,u,h)
@@ -254,6 +266,9 @@ def resolve(db,c,u,q,t):
         db.executemany('INSERT INTO joint_firm38 VALUES(?,?)',[(i,h) for i in body['ids']])
         db.executemany('INSERT INTO joint_member38(h,u) VALUES(?,?)',[(h,x) for x in votes])
         return 'Совместный холдинг создан'
+    if op=='jointLook':
+        db.execute('INSERT OR REPLACE INTO city_hq45 VALUES(?,?,?)',(body['h'],body['style'],body['color']))
+        return 'Облик штаб-квартиры изменён'
     if op=='jointAdd':
         db.execute('INSERT INTO joint_firm38 VALUES(?,?)',(body['ids'][0],body['h']))
         db.executemany('INSERT OR IGNORE INTO joint_member38(h,u) VALUES(?,?)',[(body['h'],x) for x in body['shares']])
@@ -298,6 +313,20 @@ def action(db,c,u,q,t):
     return 'Резерв обновлён'
 
 
+def skyline(db,c):
+    """Public silhouettes. Keep individual capital, reserve and pending votes private."""
+    import business as biz
+    towers=[]
+    for h,name,badge,style,color in db.execute("""
+        SELECT j.id,j.name,j.badge,coalesce(l.style,0),coalesce(l.color,0)
+        FROM joint38 j LEFT JOIN city_hq45 l ON j.id=l.h WHERE j.c=? ORDER BY j.id""",(c,)):
+        ids=firms(db,h)
+        value=sum(biz.worth(db,biz.row(db,i)) for i in ids)
+        tier=1+sum(value>=limit for limit in (500_000,2_000_000,10_000_000,50_000_000))
+        towers.append(dict(id=h,name=name,badge=badge,style=style,color=color,tier=tier,ids=ids))
+    return towers
+
+
 def info(db,c,u,t):
     import business as biz
     def company(i):
@@ -319,4 +348,4 @@ def info(db,c,u,t):
         decisions.append(dict(id=pid,op=body['op'],h=body.get('h'),title=body['title'],author=biz.name_of(db,c,author),
              expires=stamp+DURATION,agreed=bool(votes[u]),companies=[company(i) for i in body['ids']],
              voters=[dict(name=biz.name_of(db,c,x),yes=bool(v),me=u==x,cost=body.get('parts',{}).get(x,0)) for x,v in votes.items()]))
-    return dict(groups=groups,decisions=decisions)
+    return dict(groups=groups,decisions=decisions,towers=skyline(db,c),styles=STYLES,colors=COLORS)

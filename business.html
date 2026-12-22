@@ -56,6 +56,7 @@ async function load(){
   const fresh=await api({op:'view'})
   if(version!==revision38||$('dlg').open)return
   S=fresh;render()
+  $('p45')?.sync?.()
  }catch(e){
   if(version!==revision38||$('dlg').open)return
   if(S){toast(e.message);return}
@@ -146,7 +147,7 @@ function render(){
  $('main').innerHTML=`<section class="card hero">${skyline35()}<small>Капитал бизнеса</small><h1>${rub(S.assets)}</h1><small>${S.pledged?`взносы в складчинах ${rub(S.pledged)}`:`${S.mine.length} предприятий · ${S.listings.length} лотов`}${S.debt?` · <span class="down">долг ломбарду ${rub(S.debt)}</span>`:''}</small></section>
  ${cityBalance37()}
  ${nav36()}
- <section data-space="city">${city22()}${news36()}</section>
+ <section data-space="city">${S.city?'<button class="portal45" onclick="city45()"><span><small>P28 CITY</small>Город клуба</span><strong>Открыть 3D</strong></button>':''}${city22()}${news36()}</section>
  <section data-space="own">
  ${S.city?.joint?.decisions.some(x=>!x.agreed)?'<button class="jointLink38" onclick="page36(\'group\')">Партнёры ждут решения ↗</button>':''}
  ${inc.length?`<div class="sec"><h2>Вам предлагают</h2></div>${inc.map(o=>`<div class="card"><b>${esc(o.seller)}</b> продаёт ${o.pct}% · ${esc(name(o.kind))} за <b>${rub(o.price)}</b><div class="acts"><button class="main" onclick="act({op:'accept',offer:${o.id},price:${o.price}})">Купить долю</button><button onclick="act({op:'decline',offer:${o.id},price:${o.price}})">Отказаться</button></div></div>`).join('')}`:''}
@@ -170,6 +171,7 @@ function render(){
  page36(space36==='gov'&&!S.gov?'city':space36,false)
  $('town22').scrollTo(sx||0,sy||0)
  mount36()
+ if(arrive45&&S.city){arrive45=false;requestAnimationFrame(()=>city45())}
  for(const id of opened){const d=$(id)?.querySelector('.plans22');if(d)d.open=true}
  if(!oldTown&&location.search.includes('shares'))jump22('board22')
 }
@@ -240,6 +242,8 @@ function pawnBlock(){const shop=S.club.find(b=>b.kind==='pawn');if(!shop&&!S.loa
  :S.mine.some(b=>b.kind==='pawn')?'<div class="empty">Владельцы не берут займы в своём ломбарде</div>':`<small>Счёт на Бирже ${rub(S.stocks)} · доступно до <b class="gold">${rub(S.limit)}</b></small>${S.limit>=1000?`<input id="loan" inputmode="numeric" placeholder="Сумма, от 1 000 ₽" style="margin-top:10px"><div class="chips"><button class="on" id="d7" onclick="days=7;$('d7').className='on';$('d14').className=''">7 дней · 4%</button><button id="d14" onclick="days=14;$('d14').className='on';$('d7').className=''">14 дней · 8%</button></div><button class="go main" onclick="act({op:'borrow',n:parseInt($('loan').value)||0,days})">Взять заём</button>`:'<p class="note">Заём выдаётся под залог бумаг на Бирже: до половины стоимости счёта.</p>'}`}</div>`}
 let days=7
 $('back').onclick=()=>location.replace('/club'+hash36)
+tg?.BackButton?.show()
+tg?.BackButton?.onClick(()=>window.closeP28?.()||($('dlg').open?closeSheet():$('back').click()))
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('dlg').open)load()})
 setInterval(()=>{if(!document.hidden&&!$('dlg').open&&!busy&&!document.activeElement?.matches('input,select'))load()},45000)
 load()

@@ -175,6 +175,12 @@ function replay22(v){
  $('minute22').textContent=v+'′'
  $('events22').innerHTML=until22(d,v)
 }
+function stadium45(){
+  if(!snapshot9)return
+  const id=snapshot9.match.id
+  p28Scene({mode:'stadium',picks:()=>picks.length,event:e=>time9(e)+' '+mark9(e).replace(/<[^>]*>/g,'')+' '+(e.player?.name||''),read:()=>snapshot9?.match.id===id?snapshot9:null,
+   go:k=>{if(k==='slip'){sheet.close();slip()}else centerClick9('section',k)}})
+}
 function main9(d){
  const x=d.match
  if(section9==='teams')return pitch9(d)
@@ -191,7 +197,7 @@ function main9(d){
  const ids=Object.keys(x.o).filter(m=>markets[m]?.[0]===g)
  return ids.length?'<h3>'+n+'</h3><div class="odds wide">'+ids.map(m=>odd(x,m)).join('')+'</div>':''
  }).join('')+'<h3>История · П1 / Х / П2</h3>'+d.ticks.slice().reverse().map(([t,a])=>'<p class="between"><small>'+date(t)+'</small>'+a.map(v=>v??'—').join(' / ')+'</p>').join('')
- return pitch36(d)+(x.s==='NotStarted'&&line.some(g=>g.id===x.id&&Object.keys(g.o).length)?btn('mix:'+x.id,'Собрать сценарий без ставки','builder36'):'')+`<p>${[d.venue,d.ref,date(x.t)].filter(Boolean).map(esc).join(' · ')}</p>
+ return `<button class="portal45" onclick="stadium45()"><span><small>P28 ARENA</small>Ложа стадиона</span><strong>3D ↗</strong></button>`+pitch36(d)+(x.s==='NotStarted'&&line.some(g=>g.id===x.id&&Object.keys(g.o).length)?btn('mix:'+x.id,'Собрать сценарий без ставки','builder36'):'')+`<p>${[d.venue,d.ref,date(x.t)].filter(Boolean).map(esc).join(' · ')}</p>
  ${x.s==='Live'&&d.seen?btn('notify',d.follow?'Отключить события для группы':'Включить события для группы','primary'):''}
  ${controls10(d)}<h3>Последние события</h3>${events9(d,5)}<h3>По матчу</h3>${stats9(d)}`
 }
@@ -616,7 +622,7 @@ async function refresh(submit=false,force=false){
  }catch(e){$('state').textContent='Нет связи. Повторяем…';if(submit)say('Проверь «Купоны» перед повтором')}
  finally{if(seq===version)loading=false;if(submit)sending=false}
 }
-function back(){if(sheet.open)sheet.close();else location.replace('/club'+launchHash)}
+function back(){if(window.closeP28?.())return;if(sheet.open)sheet.close();else location.replace('/club'+launchHash)}
 document.addEventListener('click',e=>{
  const a=e.target.closest('[data-a]')?.dataset.a;if(!a||sending)return
  const [op,v,m]=a.split(':'),x=line.find(o=>o.id==v);if(action36(op,v,m)||buttons11(op,v)||action10(op,v,m)||centerClick9(op,v))return

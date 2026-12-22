@@ -1155,6 +1155,7 @@ function mount13(){
  modal('P28 Casino',`<div class="arc13" data-static>
  <div class="top13"><div class="led13"><small>КОШЕЛЁК · ₽</small><b>₽ <span id="bal13">—</span></b></div><div class="lamp13" aria-hidden="true">${'<i></i>'.repeat(7)}</div></div>
  <div class="jp13" id="jp13" aria-live="polite"><div><small>ДЖЕКПОТ</small><b>₽ <span id="jpn13">—</span></b></div><em id="jpi13"></em></div>
+ <button class="portal45" onclick="club45('casino')"><span><small>P28 CASINO</small>Панорама зала</span><strong>3D ↗</strong></button>
  <nav class="tabs13" id="tabs13"></nav>
  <div class="felt13"><div id="stage13" class="stage13"></div><div role="status" id="msg13" class="msg13"></div></div>
  <div id="odds21" aria-live="polite"></div><div id="ctl13" class="ctl13"></div>
@@ -1374,6 +1375,15 @@ function applyShelf20(){
  const n=grid.querySelectorAll('.tile:not([hidden])').length;
  root.querySelector('#tiles9 small').textContent=n+(n===1?' игра':n<=4?' игры':' игр');
 }
+function club45(start='hall'){
+ p28Scene({mode:'club',selection:start,read:()=>({tables:s?.tables||{},tour:s?.tour,casino:C13.s}),
+ go:k=>{
+  if(k==='casino')return arcade13('arc:view')
+  if(k==='tour')return dayModal41()
+  if(k==='city45')return location.replace('/business?city=1'+launchHash)
+  if(room!==k)openTable(k)
+ }})
+}
 function home(){
  $('head').innerHTML=`<div class="brand34"><i aria-hidden="true"></i>P28 <span>Club</span></div><button class="purse17" data-a="b11:open:transactions" aria-label="История операций"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#bcead9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v5l4 2"/></svg>История</button>`;
  const list=['uno','durak','poker','21','nard','city','mafia'];
@@ -1382,6 +1392,9 @@ function home(){
  const row=k=>{const t=s.tables[k],game=t.phase==='game',names=(t.guests||[]).map(g=>g[0]).filter(Boolean)
   return `<button class="now17 ${game?'game':''}" data-a="go:${k}"><span class="mini17">${cover34(k)}</span><span class="clip"><b>${info[k][0]}</b><small>${game?(t.mine?'Вы за столом · ':'')+'идёт игра · '+t.n+' за столом':'<i class="dot17"></i>'+esc(names.slice(0,3).join(', ')||t.n+' за столом')+' '+(t.n===1?'ждёт':'ждут')}</small></span><span class="go17 ${game&&!t.mine?'dark':''}">${game?(t.mine?'Продолжить':'Смотреть'):t.mine?'К столу':'Подсесть'}</span></button>`}
  root.innerHTML=`<div class="stack home17">
+ <div class="p45links">
+ <button class="portal45" onclick="location.replace('/business?city=1'+launchHash)"><span><small>P28 CITY</small>Город</span><strong>3D ↗</strong></button>
+ <button class="portal45" onclick="club45()"><span><small>P28 CLUB</small>Зал клуба</span><strong>3D ↗</strong></button></div>
  ${wallet37()}
  ${day41()}
  ${featured20(list,live)}
@@ -2195,7 +2208,7 @@ document.addEventListener('pointerup',drop);document.addEventListener('pointerca
 document.addEventListener('click',e=>{if(performance.now()<skipTap)return;const b=e.target.closest('button[data-a]');if(!b)return;
  if(!noise9)fx9();try{tg?.HapticFeedback?.selectionChanged?.()}catch{}click(b.dataset.a)});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){silence();drop();stopReplay();if(!busy){serial++;watch?.abort()}}else{listen();if(!busy){watch=null;poll()}}});
-tg?.BackButton?.onClick(()=>dialog.open?dialog.close():openTable('home'));
+tg?.BackButton?.onClick(()=>window.closeP28?.()||(dialog.open?dialog.close():openTable('home')));
 const start=tg?.initDataUnsafe?.start_param||'',suffix=start.match(/_p28_(home|uno|durak|poker|nard|mafia|city|21|sport|sportlive|markets|casino|bank|missions|shop|rich|card|transactions|exchange|profile|settings|achievements)$/);
 tg?.ready();tg?.expand();
 arrival11=new URLSearchParams(location.search).get('open')||(location.pathname!=='/club'?suffix?.[1]:null)

@@ -41,3 +41,61 @@ window.navIcon34 = key => {
  };
  return paths[key]?'<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="'+paths[key]+'"/></svg>':'';
 };
+
+// Lazy, same-origin P28 scenes. Preserve launchHash and all existing HTML controls.
+window.p28Scene=async function(model){
+ if(document.getElementById('p45'))return
+ const host=document.createElement('dialog')
+ host.id='p45'
+ host.innerHTML=`<div class="p45frame">
+ <div class="p45top"><div><small>P28　 /　 ${model.mode==='city'?'CITY':'CLUB'}</small><strong class="p45caption">Загружаем сцену…</strong></div>
+ <button aria-label="Закрыть 3D" id="p45close">×</button></div>
+ <div class="p45rail p45row"></div>
+ <div class="p45stage"><div class="p45tools"></div>
+ <div class="p45cam"><button data-do="left" aria-label="Вращать влево">↶</button><button data-do="right" aria-label="Вращать вправо">↷</button>
+ <button data-do="-" aria-label="Отдалить">−</button><button data-do="+" aria-label="Приблизить">+</button></div>
+ <select aria-label="Качество 3D" data-quality><option value="0">Эко</option><option value="1">Стандарт</option><option value="2">Высокое</option><option value="3">Ультра</option></select>
+ </div><section class="p45panel" aria-live="polite">Вращайте одним пальцем, масштабируйте двумя.</section></div>`
+ const quality=host.querySelector('select')
+ quality.value=navigator.connection?.saveData?'0':'1'
+ try{const q=localStorage.getItem('p28.quality45');if(['0','1','2','3'].includes(q))quality.value=q}catch{}
+ let view,rev=0,stopped=false
+ const cleanup=()=>{
+  rev++;view?.dispose();view=null
+ }
+ host.sync=()=>{
+  if(stopped||!view||model.mode!=='city')return
+  const S=model.read()
+  if(model.signature!==JSON.stringify([S.club,S.city.routes,S.city.joint,S.gov]))host.rebuild()
+ }
+ host.leave=next=>{
+  if(stopped)return
+  stopped=true;cleanup();host.close();host.remove()
+  document.documentElement.classList.remove('in45')
+  if(typeof next==='function')next()
+ }
+ host.fail=()=>{
+  cleanup()
+  host.querySelector('.p45caption').textContent='3D недоступно'
+  host.querySelector('.p45panel').textContent='Закройте панораму, чтобы продолжить в обычном режиме.'
+  host.querySelector('.p45stage').innerHTML='<div class="p45alt">P28</div>'
+  host.querySelector('.p45rail').replaceChildren()
+ }
+ host.addEventListener('cancel',e=>{e.preventDefault();host.leave()})
+ host.addEventListener('close',()=>host.leave())
+ host.querySelector('#p45close').onclick=()=>host.leave()
+ host.rebuild=async()=>{
+  cleanup()
+  const token=rev
+  try{
+   const Class=model.mode==='city'?(await import('/visual34/city45.js')).City:(await import('/visual34/rooms45.js')).Room
+   if(stopped||rev!==token)return
+   view=new Class(host,model);view.init();view.build()
+  }catch(e){if(token===rev){console.error('P28 3D',e);host.fail()}}
+ }
+ quality.onchange=()=>{try{localStorage.setItem('p28.quality45',quality.value)}catch{}host.rebuild()}
+ document.body.append(host);document.documentElement.classList.add('in45');host.showModal()
+ return host.rebuild()
+}
+window.closeP28=()=>{const el=document.getElementById('p45');if(el){el.leave();return true}return false}
+window.addEventListener('pagehide',()=>window.closeP28())

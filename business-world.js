@@ -201,6 +201,7 @@ function holding38(g){
  const waiting=S.city.joint.decisions.some(p=>p.h===g.id)
  return `<article class="joint38" data-joint="${g.id}">
  <div class="brand38"><span>${esc(g.badge)}</span><div><small>КОМПАНИЙ · ${g.companies.length}　 ПАРТНЁРОВ · ${g.members.length}</small><h2>${esc(g.name)}</h2></div></div>
+ <div class="acts"><button onclick="city45('h${g.id}')">Штаб-квартира 3D</button><button onclick="look45(${g.id})">Облик башни</button></div>
  <section class="tally38"><div><small>Итог недели</small><b class="${cls(total)}">${sign(total)}</b></div><div><small>Общий резерв</small><b>${rub(g.balance)}</b></div></section>
  ${g.companies.map(b=>company38(b,true)).join('')}${stakes38(g.companies)}
  <details><summary>Партнёры · ваш взнос ${rub(g.own)}</summary>
@@ -334,7 +335,7 @@ function govRules39(){
  <p>Команда это совместный холдинг или один игрок с компаниями, где он основной владелец вне холдингов.</p>
  <p>В роли ставятся свои бизнесы или бизнесы других игроков на подряд. Подряд должен подтвердить владелец до конца приёма заявок, иначе роль считается пустой. Бизнес на подряде получает свою часть оплаты в кассу, а дальше она делится по его долям. Цену заявки владелец подряда не видит.</p>
  <p>Один бизнес занимает одну роль. Роль можно оставить пустой, тогда ${r.missing}% оплаты уходит в фонд клуба.</p>
- <p>Цена от ${r.floor}% бюджета. Побеждает самая низкая цена за весь заказ: каждая пустая роль при сравнении добавляет ${r.missing}%, каждый уровень улучшения участвующих фирм снижает цену в зачёт на ${r.discount}%, максимум на ${r.maxDiscount}%. Один бизнес работает только на одну заявку госзаказа. Если заявка одна, она получит не больше ${r.single}% бюджета.</p>
+ <p>Цена от ${r.floor}% бюджета. Побеждает самая низкая цена за весь заказ: для сравнения цену делят на долю оплаты после вычета ${r.missing}% за каждую пустую роль, каждый уровень улучшения участвующих фирм снижает цену в зачёт на ${r.discount}%, максимум на ${r.maxDiscount}%. Один бизнес работает только на одну заявку госзаказа. Если заявка одна, она получит не больше ${r.single}% бюджета.</p>
  <p>Оплата приходит в кассы фирм ${r.parts} равными частями, по одной в день, и делится по долям владельцев. Фирму с активным госзаказом нельзя продать клубу.</p>
  <p>До 3 января открыт только уровень 1. С 4 по 17 января уровни 1 и 2. С 18 января все уровни. Бюджет берётся только из фонда клуба, не больше ${rub(r.cap)}.</p></div></details>`
 }
@@ -343,7 +344,7 @@ function govOpen39(c){
  const mine=(c.mine||[]).map(b=>{
   const team=S.gov.teams.find(t=>t.key===b.team)
   return `<div class="sum"><div class="row"><b>Ваша заявка${team?' · '+esc(team.name):''}</b><b class="gold">${rub(b.price)}</b></div>
-  <small>Скидка ${b.discount}% · в зачёт ${rub(Math.round(b.price*(100-b.discount)/100))} · подал ${esc(b.by)}</small>
+  ${bid45(b)}
   ${c.roles.map((r,i)=>{const id=b.roles[i],st=id&&b.subs?.[id]
    return `<div class="row"><small>${esc(r.name)}</small><small>${id?govFirm39(id):'Без исполнителя'}${st?` · подряд, <span class="${st==='yes'?'up':st==='no'?'down':'gold'}">${govSubName39[st]||''}</span>`:''}</small></div>`}).join('')}
   <div class="acts"><button onclick="govSheet39(${c.id},${gov39q(b.team)})">Изменить</button><button onclick="govCancel39(${c.id},${gov39q(b.team)})">Отозвать</button></div></div>`}).join('')
@@ -372,11 +373,11 @@ function gov39(){
  const G=S.gov
  if(!G)return ''
  const open=G.contracts.filter(c=>c.status==='open'),past=G.contracts.filter(c=>c.status!=='open')
- return `<section class="card"><span class="kicker36">ГОСЗАКАЗ КЛУБА</span><h2>${G.tier>1?'Открыты уровни 1–'+G.tier:'Открыт уровень 1'}</h2>
+ return `<section class="card"><span class="kicker36">ГОСЗАКАЗ КЛУБА</span><button class="go" onclick="city45('works')">Площадки и история · 3D</button><h2>${G.tier>1?'Открыты уровни 1–'+G.tier:'Открыт уровень 1'}</h2>
  <small>${G.close>S.now?'Заявки до '+dt(G.close)+' МСК':'Приём заявок закрыт'} · новые сценарии ${dt(G.next)}</small>
  ${G.carry>0?`<p>Перенос с прошлой недели: <b>${rub(G.carry)}</b></p>`:''}</section>
- ${open.length?`<div class="sec"><h2>Открытые</h2><small>${open.length}</small></div>${open.map(govOpen39).join('')}`:''}
- ${past.length?`<div class="sec"><h2>Итоги</h2></div>${past.map(govDone39).join('')}`:''}
+ ${open.length?`<div class="sec"><h2>Открытые</h2><small>${open.length}</small></div>${open.map(c=>`<div id="gov45_${c.id}">${govOpen39(c)}</div>`).join('')}`:''}
+ ${past.length?`<div class="sec"><h2>Итоги</h2></div>${past.map(c=>`<div id="gov45_${c.id}">${govDone39(c)}</div>`).join('')}`:''}
  ${G.contracts.length?'':'<div class="card empty">На этой неделе госзаказов нет. Сценарии появляются по понедельникам, если их могут взять хотя бы две команды.</div>'}
  ${govRules39()}`
 }
@@ -408,14 +409,14 @@ function govCalc39(id){
  const outside=ids.filter(i=>!T.firms.some(f=>f.id===i)).length
  const d=Math.min(r.maxDiscount,r.discount*levels),price=parseInt($('price39').value)||0
  const empty=roles.length-ids.length
- $('calc39').innerHTML=`<div class="row"><span>Скидка за уровни</span><b>${d}%</b></div><div class="row"><span>Цена в зачёт</span><b>${price?rub(Math.round(price*(100-d)/(100-r.missing*empty))):'не указана'}</b></div>${empty?`<small>Пустых ролей: ${empty}. В фонд уйдёт ${r.missing}% оплаты за каждую.</small>`:''}${outside?`<small style="display:block">Подряд: ${outside}. Без подтверждения владельца до конца приёма заявок роль будет пустой.</small>`:''}${price>c.budget?'<small class="down">Цена выше бюджета</small>':''}`
+ $('calc39').innerHTML=`<div class="row"><span>Скидка за уровни</span><b>${d}%</b></div><div class="row"><span>${outside?'При согласии подрядчиков':'Цена в зачёт'}</span><b>${price&&ids.length?rub(Math.round(Math.floor(price*(100-d)*100/(100-r.missing*empty))/100)):'—'}</b></div>${empty?`<small>Пустых ролей: ${empty}. В фонд уйдёт ${r.missing}% оплаты за каждую.</small>`:''}${outside?`<small style="display:block">Подряд: ${outside}. Без подтверждения владельца до конца приёма заявок роль будет пустой.</small>`:''}${price>c.budget?'<small class="down">Цена выше бюджета</small>':''}`
  return {roles,ids,price}
 }
 async function sendGov39(id){
  const c=S.gov.contracts.find(x=>x.id===id),{roles,ids,price}=govCalc39(id),err=$('err39')
  if(!ids.length){err.textContent='Поставьте хотя бы один свой бизнес в роль';return}
  if(new Set(ids).size!==ids.length){err.textContent='Один бизнес может занять только одну роль';return}
- if(price<1||price>c.budget){err.textContent='Укажите цену от 1 ₽ до '+rub(c.budget);return}
+ if(price<c.floor||price>c.budget){err.textContent='Укажите цену от '+rub(c.floor)+' до '+rub(c.budget);return}
  try{await act({op:'govBid',contract:id,team:govTeam39,price,roles},true);closeSheet()}catch(e){err.textContent=e.message}
 }
 function govSub39(id,team,biz,yes){
@@ -423,4 +424,64 @@ function govSub39(id,team,biz,yes){
 }
 function govCancel39(id,team){
  if(confirm('Отозвать заявку на госзаказ?'))act({op:'govCancel',contract:id,team})
+}
+
+function look45(id){
+ const j=S.city.joint,t=j.towers.find(x=>x.id===id)
+ if(!t||!j.groups.some(g=>g.id===id))return
+ const select=(name,rows,v)=>`<select id="${name}">${rows.map((n,i)=>`<option value="${i}" ${i===v?'selected':''}>${esc(n)}</option>`).join('')}</select>`
+ sheet(`<span class="kicker36">Штаб-квартира · ур. ${t.tier}/5</span><h2>${esc(t.name)}</h2>
+  <label>Архитектура${select('style45',j.styles,t.style)}</label>
+  <label>Подсветка${select('color45',j.colors,t.color)}</label>
+  <p>Высота зависит от стоимости компаний. Следующие уровни открываются при 500 тыс., 2 млн, 10 млн и 50 млн игровых ₽.</p>
+  <p>После согласия всех партнёров изменения увидит весь клуб. Оформление бесплатное.</p>
+  <button class="go main" onclick="act({op:'jointLook',h:${id},style:+$('style45').value,color:+$('color45').value})">Предложить партнёрам</button>`)
+}
+function city45(selection='map'){
+ if(!S?.city)return
+ p28Scene({mode:'city',read:()=>S,selection,go:async(op,a,id)=>{
+  if(op==='reload'){await load();city45();return}
+  if(op==='firm')return S.mine.some(f=>f.id===id)?manage36(id):building22(a,id)
+  if(op==='style')return look45(a)
+  if((op==='hq'||op==='board')&&a){
+   const h=S.city.joint.groups.find(g=>g.id===a)
+   if(h)return office45(a,op)
+  }
+  if(op==='hq'||op==='board'){
+   page36('group')
+   document.querySelector(op==='board'?'.council38':`[data-joint="${a}"]`)?.scrollIntoView({block:'start'})
+   return
+  }
+  if(op==='gov'){
+   page36('gov')
+   document.getElementById('gov45_'+a)?.scrollIntoView({block:'center'})
+   return
+  }
+  if(op==='own')return page36('own')
+  if(['sport','stocks','games'].includes(op))location.replace('/'+(op==='games'?'club':op)+hash36)
+ }})
+}
+let arrive45=new URLSearchParams(location.search).has('city')
+function bid45(v){
+ const amount=v.score==null?'нет исполнителей':rub(Math.round(v.score/100))
+ return `<small>Подтверждено ролей ${v.ready.filter(Boolean).length}/${v.roles.length} · скидка ${v.discount}%</small>
+ <div class="row"><span>В зачёт сейчас</span><b>${amount}</b></div>
+ <small>Фирмам при победе до ${rub(v.ceiling)} · при единственной заявке до ${rub(v.single)}. Расчёт на текущий состав. Подал ${esc(v.by)}.</small>`
+}
+
+function office45(id,selection){
+ const get=()=>{
+  const joint=S.city.joint
+  const group=joint.groups.find(g=>g.id===id)
+  if(!group)return null
+  return {group,decisions:joint.decisions.filter(q=>q.h===id||q.companies.some(c=>group.companies.some(f=>f.id===c.id)))}
+ }
+ p28Scene({mode:'office',selection,read:get,go:(op,n)=>{
+  if(op==='exterior')return city45('h'+id)
+  if(op==='style')return look45(id)
+  if(op==='company'&&S.mine.some(f=>f.id===n))return manage36(n)
+  page36('group')
+  const target=document.querySelector(op==='decision'?`[data-proposal="${n}"]`:`[data-joint="${id}"]`)
+  target?.scrollIntoView({block:'center'})
+ }})
 }
