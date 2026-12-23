@@ -299,3 +299,18 @@ class OldProfit(TestCase):
             bank.schema36(db)
             self.assertEqual(safe('2'), before - 2000)
             self.assertEqual(bank.replay_gap(db, -1, '2', w, 7), 0)
+
+
+class MemberLevel(TestCase):
+    def test_level_uses_current_member_only_without_writes(self):
+        fixture=Wallet()
+        self.addCleanup(fixture.doCleanups)
+        fixture.setUp()
+        with closing(fixture.connect()) as db, db:
+            for n in (99999,100000,500000,10000000):
+                db.execute("UPDATE b11_user SET safe=? WHERE c=-1 AND u='1'",(n,))
+                expected=bank.state(db,-1,'1',fixture.clock.return_value)['level']
+                changes=db.total_changes
+                self.assertEqual(bank.member_level(db,-1,'1'),expected)
+                self.assertEqual(db.total_changes, changes)
+                self.assertEqual([x['id'] for x in bank.wealth(db,-1,viewer='1')],['1'])

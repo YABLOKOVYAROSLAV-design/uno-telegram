@@ -67,6 +67,26 @@ export class Room extends World{
   this.rail.innerHTML=['hall','poker','21','durak','uno','nard','city','mafia','casino'].map(v=>b(v,rooms[v],k===v)).join('')
   this.rail.querySelector('[aria-pressed=true]').scrollIntoView({block:'nearest',inline:'center'})
   this.caption.textContent=rooms[k]
+  this.furnish(k)
+  this.sign('P28   /   '+rooms[k],0,4.53,-8.53,5.1,1.02)
+  this.rot=.12;this.tilt=casino?.84:k==='hall'?.26:.55
+  this.jump(0,k==='hall'?2:1.55,0,11.8,true)
+  this.refresh=()=>{
+   const state=this.model.read(),table=state.tables[k],t=state.tour
+   let msg=k==='hall'?(t?.settled?'Итоги турнира':t?.open?'Турнир идёт до 23:00 МСК':'Турнир с 20:00 до 23:00 МСК'):table?.n?`${table.phase==='game'?'Игра идёт':'За столом'} · ${table.n}`:'Выберите стол'
+   let links=k==='hall'?(t?.rows?b('tour','Рейтинг',true):'')+b('poker','Покер')+b('uno','Уно')+b('durak','Дурак')+b('21','21')+b('city45','Город'):b('play','К столу',true)+b('hall','К турниру')
+   if(casino){
+    msg='Рулетка без ставок'+(this.result?' · '+this.result:'')
+    const jp=state.casino?.jackpot
+    links=b('spin','Вращать',true)+b('play','Игровые автоматы')+b('hall','К турниру')
+    if(jp)msg+=' · Джекпот '+fmt(jp.pot)+' ₽'
+   }
+   this.display(msg,links)
+  }
+  this.refresh()
+ }
+ furnish(k){
+  const casino=k==='casino'
   const felt={poker:0x742741,21:0x16604d,uno:0x22557f,mafia:0x443354,casino:0x184e46,city:0x275367}[k]||0x085846
   for(const a of [-1,1]){
    this.cyl(a*1.6,.56,0,.68,1.12,.68,wood)
@@ -119,22 +139,6 @@ export class Room extends World{
    }
    if(k==='poker'||k==='21')for(let j=0;j<4;j++)this.chip(1.92-.55*j,-.78,4+j*2,[0xbd4147,0x338e81,night,brass][j])
   }
-  this.sign('P28   /   '+rooms[k],0,4.53,-8.53,5.1,1.02)
-  this.rot=.12;this.tilt=casino?.84:k==='hall'?.26:.55
-  this.jump(0,k==='hall'?2:1.55,0,11.8,true)
-  this.refresh=()=>{
-   const state=this.model.read(),table=state.tables[k],t=state.tour
-   let msg=k==='hall'?(t?.settled?'Итоги турнира':t?.open?'Турнир идёт до 23:00 МСК':'Турнир с 20:00 до 23:00 МСК'):table?.n?`${table.phase==='game'?'Игра идёт':'За столом'} · ${table.n}`:'Выберите стол'
-   let links=k==='hall'?(t?.rows?b('tour','Рейтинг',true):'')+b('poker','Покер')+b('uno','Уно')+b('durak','Дурак')+b('21','21')+b('city45','Город'):b('play','К столу',true)+b('hall','К турниру')
-   if(casino){
-    msg='Рулетка без ставок'+(this.result?' · '+this.result:'')
-    const jp=state.casino?.jackpot
-    links=b('spin','Вращать',true)+b('play','Игровые автоматы')+b('hall','К турниру')
-    if(jp)msg+=' · Джекпот '+fmt(jp.pot)+' ₽'
-   }
-   this.display(msg,links)
-  }
-  this.refresh()
  }
  deck(x,z){
   for(let i=0;i<14;i++)this.box(x,1.38+i*.022,z,.86,.021,1.24,i%4?ivory:0x234161,.17)

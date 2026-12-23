@@ -251,7 +251,7 @@ def tax_week(db,t):
 def persona(db,c,u):
     row=db.execute('SELECT equip FROM b11_user WHERE c=? AND u=?',(c,u)).fetchone()
     return json.loads(row[0]) if row else {}
-def wealth(db,c):
+def wealth(db,c,*,viewer=None):
     # Aggregate once per group. Avoid one query per player while holding a write lock.
     sql="""WITH net AS (
          SELECT u,sum(x) value FROM (
@@ -261,9 +261,20 @@ def wealth(db,c):
        )
        SELECT p.u,p.n,p.safe+coalesce(v.amount,0)-coalesce(l.principal,0)+coalesce(net.value,0) AS capital
        FROM b11_user p LEFT JOIN vault_save v ON v.c=p.c AND v.u=p.u LEFT JOIN vault_loan l ON l.c=p.c AND l.u=p.u AND l.active=1 LEFT JOIN net ON net.u=p.u
-       WHERE p.c=? ORDER BY capital DESC,p.u"""
-    rows=[dict(id=u,n=n,value=value+ingame(db,c,u)['total']-business(db,c,u)[1]) for u,n,value in db.execute(sql,(c,c,c))]
+       WHERE p.c=?"""
+    params=(c,c,c)
+    if viewer is not None:
+        sql+=' AND p.u=?'
+        params+=(viewer,)
+    sql+=' ORDER BY capital DESC,p.u'
+    rows=[dict(id=u,n=n,value=value+ingame(db,c,u)['total']-business(db,c,u)[1]) for u,n,value in db.execute(sql,params)]
     return sorted(rows,key=lambda x:(-x['value'],x['id']))
+def member_level(db,c,u):
+    # Reuse the wallet ranking projection without computing every player's holdings.
+    rows=wealth(db,c,viewer=u)
+    value=max(0,rows[0]['value']) if rows else 0
+    return next(label for cut,label in reversed(TIERS) if value>=cut)
+
 def ingame(db,c,u):
     """Rubles on a table, a football coupon, a forecast, the exchange account or business shares right now."""
     sport=first(db,"""SELECT coalesce(sum(f.own-f.returned),0) FROM fund12 f JOIN sp_slip b ON b.id=f.id

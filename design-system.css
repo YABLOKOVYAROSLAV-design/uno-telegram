@@ -822,3 +822,132 @@ html[data-p30-page=index] body main #table.live46:has(#deck:focus-visible) .stag
 }
 body #p45 button.fps46{position:absolute;z-index:3;bottom:11px;left:11px;font-variant-numeric:tabular-nums!important;min-width:52px!important;padding:0 10px!important;font-size:12px!important}
 @media(max-width:350px){body #p45 button.fps46{padding:0 6px!important;font-size:11px!important;left:6px;max-width:90px;white-space:normal!important}}
+
+#play .mafiaGraph46:not(.live46){display:none}
+#play .mafiaGraph46.live46{height:clamp(150px,48vw,216px);overflow:hidden;border-radius:18px}
+#play .board.live46 .tower9,#play .board.live46 .tokens i.car9{opacity:0!important}
+#play .board.live46 .citycore>:is(.info10,.skybtn,.dice){position:relative;z-index:2}
+#play .board.live46 .lot:has(.car9):has(i){z-index:auto}
+#play .board.live46 .citycore{isolation:auto}
+#play .wood.live46{overflow:visible}
+#play .between:has(+.wood.live46) .die,#play .board.live46 .citycore .die{opacity:0!important;animation:none!important;transform:none!important}
+.zoom9 .table46{display:none}
+
+/* P28 · Immersive. Shared across the Mini App, including native 2D controls. */
+html[data-p30-page]{
+ --ink34:#0c1112;--layer34:#171e20;--hair34:#effff014;--soft34:#adbfba;
+ --pop34:#76efc4;--violet34:#f0cc91;--brass47:#f2ce94;--green47:#103f36;
+ background:var(--ink34)
+}
+html[data-p30-page] body:not(.unused34){
+ background:radial-gradient(ellipse 96% 400px at 90% 0%,#174a3b4d,transparent),var(--ink34)!important;
+ color:#f4f6f1
+}
+html[data-p30-page] :is(dialog,#dialog,#sheet,#tools,#palette){
+ background:linear-gradient(150deg,#1d302d,#111719 48%);border-color:#e4ffef26;color:#faf8f3
+}
+html[data-p30-page] :is(input:not([type=range],[type=checkbox],[type=radio]),select,textarea){
+ background:#101819;border-color:#b4d4cc36;color:#f6faf8
+}
+html[data-p30-page] :is(.primary,button.main,.act .primary,.go.main):not(:disabled){
+ background:var(--pop34)!important;color:#062e23!important;box-shadow:inset 0 1px #fff6,0 2px #3aab89!important
+}
+html[data-p30-page] :is(.rail9,nav.tabs,#nav:not(.unused34)){
+ background:#161e20fa!important;border-color:#c3ecd825;box-shadow:0 6px 26px #0008
+}
+html[data-p30-page] :is(.rail9,#nav,nav.tabs #tabs) button:is(.on17,.on){
+ color:var(--pop34)!important;background:#75e2ba15!important
+}
+html[data-p30-page] :is(button,input,summary,select):focus-visible{outline:2px solid var(--brass47)!important;outline-offset:-2px}
+html[data-p30-page=club] #head:has(.member47){display:flex;gap:8px;align-items:center;padding:11px max(13px,var(--p30-safe-right)) 12px max(13px,var(--p30-safe-left))}
+#head :is(.member47,.funds47,.bell47){
+ background:none;padding:0;box-shadow:none;border:0;display:flex;align-items:center;min-height:44px;color:#f9f8f2
+}
+#head .member47{flex:1;min-width:0;gap:10px;text-align:left}
+#head .member47>span+span{display:grid;min-width:0;gap:3px}
+#head .member47 :is(b,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.28}
+#head .member47 b{font-size:15px}
+#head .member47 small{color:var(--brass47);font-size:11px;font-weight:650}
+#head .portrait47{display:grid;place-items:center;position:relative;overflow:hidden;flex:none;width:41px;height:41px;border-radius:50%;border:1px solid #edcd90;background:linear-gradient(150deg,#3b7863,#163c34);font-size:19px;color:#ffdd97}
+.portrait47 img{position:absolute;width:100%;height:100%;object-fit:cover}
+#head .funds47{max-width:45%;overflow-wrap:anywhere;line-height:1.15;padding:6px 11px;background:#1a352e;border:1px solid #74edbd30;border-radius:18px;font-size:clamp(12px,3.8vw,16px);font-weight:800;color:#9cf3d1;font-variant-numeric:tabular-nums}
+#head .bell47{position:relative;flex:none;justify-content:center;width:44px;background:#ffffff0b;border-radius:50%}
+.new47:after{content:'';position:absolute;top:8px;right:9px;width:7px;height:7px;background:var(--brass47);border-radius:50%;border:2px solid #1e2d29}
+#club47{position:relative;isolation:isolate;overflow:hidden;border-radius:23px;background:#152420 url(/visual34/lounge47.webp) center/cover;min-height:clamp(176px,50vw,264px);border:1px solid #e8c88944;display:flex;flex-direction:column;justify-content:space-between;padding:18px}
+#club47 .p45stage,#club47 canvas,#club47:before{position:absolute;inset:0;width:100%;height:100%}
+#club47 .p45stage{z-index:-2}
+#club47 canvas{touch-action:pan-y;pointer-events:auto!important}
+#club47:before{content:'';z-index:-1;background:linear-gradient(95deg,#071210c7,transparent 71%),linear-gradient(0deg,#020908bd,transparent 46%);pointer-events:none}
+#club47.interactive47{background:#12222c}
+.title47{pointer-events:none;align-self:start}
+#club47 small{display:block;color:#ffda9d;font-weight:800;letter-spacing:.18em;font-size:10px}
+#club47 h1{font-size:clamp(33px,10vw,50px);margin:2px 0 0;letter-spacing:-.06em;line-height:1.16;color:#fff}
+#club47 h1 i{font:italic 1.06em Georgia,serif;color:#ffdda5}
+#club47 button{min-height:44px;min-width:44px;border-radius:15px;border:1px solid #ffffff36;background:#0b1413cf;color:white;box-shadow:none;padding:9px 13px;font-size:13px;font-weight:750}
+#club47 #mode47{position:absolute;top:12px;right:12px}
+#club47 .doors47{display:flex;gap:7px;align-self:start}
+#club47 .doors47 span{margin-left:7px;font-size:16px}
+#club47 .doors47 button:first-child{background:var(--pop34);color:#082e24;border-color:transparent}
+#root .home17 .spotlight34{background:linear-gradient(110deg,#133a32,#182623);min-height:82px;padding:12px;border:1px solid #97ffdb26;border-radius:19px;box-shadow:none}
+#root .home17 .spotlight34:before,#root .home17 .spotlight34:after{display:none}
+#root .home17 .spotlight34 .stage20{width:54px;left:9px;right:auto;transform:translateY(-50%);filter:none}
+#root .home17 .spotlight34 .title34{display:grid;width:100%;padding-left:61px;grid-template-columns:1fr auto;align-items:center;gap:2px 4px}
+#root .home17 .spotlight34 .title34 strong{font-size:clamp(16px,4vw,20px)}
+#root .home17 .spotlight34 .title34 small{font-size:11px;color:#b1d5ca}
+#root .home17 .spotlight34 .title34 b{grid-area:1/2/3/3;margin:0;padding:10px 12px;background:#ffffff0e;color:#a6f6d8;box-shadow:none;gap:5px;font-size:13px;border:1px solid #84ebc630;border-radius:15px}
+#root .home17 .spotlight34 .title34 i{color:inherit;background:none;width:17px}
+#tiles9{scroll-margin-top:82px}
+#root .home17 .filter20 button{color:#bdcdc7;background:#1a2224;border-radius:14px;min-height:44px}
+#root .home17 .filter20 button[aria-pressed=true]{color:#a7f3d9;background:#184138}
+html[data-p30-page=club] #root .home17 .grid .tile{
+ background:radial-gradient(ellipse 100% 100% at 50% 0%,color-mix(in srgb,var(--glow34) 45%,#102d26),transparent 90%),#171e20!important;
+ border-radius:18px
+}
+html[data-p30-page=club] #root .home17 .grid .wide17{background:radial-gradient(ellipse at 90% 0%,#58344d,transparent),#1a2022!important}
+#root .home17 .grid .tile .on17{color:var(--pop34)!important}
+body #root .home17 .grid .tile-label17>small{color:#b4c5bf}
+.links47{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+html[data-p30-page=club] :is(.links47,.services34,.booknav,.actions11,.tabs13,.short34) button:not(.primary,.on),
+html[data-p30-page=club] #dialog .soft:not(.picked,.primary,.on){
+ background:#202c2b!important;color:#e3efe9!important;border:1px solid var(--hair34);box-shadow:none;min-height:44px
+}
+html[data-p30-page=club] #dialog :is(.passport9,.vault11,.banner11){border:1px solid #dfbf864a;box-shadow:inset 0 1px #ffe0aa24;background:linear-gradient(130deg,#11483c,#162424 60%,#423829)}
+html[data-p30-page=club] #dialog .arc13 .slot13{background:linear-gradient(145deg,#235444,#102620);border-color:var(--brass47)}
+html[data-p30-page=club] .arc13 #casinoMode47{width:100%;font-size:13px}
+body[data-game=city] #play .players .seat{min-width:106px;flex-shrink:0}
+body[data-game=city] #play .players .seat small{white-space:nowrap}
+@media(max-width:355px){
+ #root .home17 .spotlight34 .title34 b{padding:10px 8px;font-size:12px}
+ #root .home17 .spotlight34 .title34 i{display:none}
+ #head .member47{gap:6px}
+ #club47{padding:14px}
+}
+@media(prefers-reduced-motion:reduce){
+ html[data-p30-page] *,html[data-p30-page] ::before,html[data-p30-page] ::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
+html[data-p30-page=index] :is(#dock button,#menuBtn,#actions button:not(:disabled),#controls button:not(:disabled),#modes .segments,#players .seat,#p31-turnbar){
+ background:#192625;color:#e4efea;border-color:var(--hair34)
+}
+html[data-p30-page=index] #players .seat .avatar{background:linear-gradient(145deg,#2c775b,#123e32)}
+html[data-p30-page=index] #brand,html[data-p30-page=club] #head .logo{color:var(--brass47)!important}
+html[data-p30-page=index] #dock button:first-child,html[data-p30-page=index] #modes button[aria-pressed=true],
+html[data-p30-page=index] #actions :is([data-op=start],[data-op=join],[data-op=ready]):not(:disabled),
+html[data-p30-page=index] #controls #playControl button:not(:disabled){background:var(--pop34);color:#08291e;box-shadow:none}
+html[data-p30-page=index] body[data-phase=lobby] #lobbyPack{background:linear-gradient(145deg,#286751,#102920);border-color:#e4c384}
+html[data-p30-page=index] #lobbyPack .lid{background:var(--brass47)}
+html[data-p30-page=index] #evening{background:#1d2b28!important;color:#d4ede4!important;border-color:#accfaf2b!important}
+html[data-p30-page=index] body[data-phase] main #scene:not([hidden]){background:linear-gradient(#121e1888,#121d1b55);border-color:#fff1;box-shadow:none}
+html[data-p30-page=markets]{--wash34:#173530;--light34:#266756}
+html[data-p30-page]:not([data-p30-page=club],[data-p30-page=index]) header{background:var(--ink34)}
+html[data-p30-page] header :is(.back,[data-a=back],[data-a=reload],[data-a=rules],#display22){background:#1c302c;color:#deeee7}
+html[data-p30-page=club] #dialog :is(.arc13,.led13){background:var(--ink34)}
+html[data-p30-page=club] #dialog .arc13 .felt13{background:radial-gradient(ellipse at 50% 12%,#1d5147,#111f1c 83%);border-color:#b3c39055}
+#dialog .actions11 svg{color:var(--pop34)}
+#dialog .atlas>div{border:1px solid #dbb26d66;border-radius:16px}
+#dialog .tag.gold{background:#372f22;color:var(--brass47);border:1px solid #f6d69535}
+#dialog .booknav button.primary{background:var(--pop34)!important}
+#dialog .calendar32,#dialog .capital32{border-left-color:var(--brass47)!important}
+.loading47{display:flex;align-items:center;gap:12px}
+.loading47:before{content:'';display:block;width:18px;height:18px;border:2px solid #ffffff25;border-top-color:var(--pop34);border-radius:50%}
+@media(prefers-reduced-motion:no-preference){.loading47:before{animation:p28load .9s linear infinite}}
+@keyframes p28load{to{transform:rotate(360deg)}}

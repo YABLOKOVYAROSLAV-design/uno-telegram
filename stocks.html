@@ -54,6 +54,12 @@ dialog::backdrop{background:#000a}dialog .in{padding:18px 16px calc(18px + env(s
 .ord .st{font-size:12px;font-weight:700}.cancel{min-height:34px;padding:6px 12px;font-size:13px}
 .note{font-size:12.5px;color:var(--mute);margin:8px 2px 0}
 .valuation32{display:grid;gap:4px;padding:9px 10px;margin:9px 0;border:1px solid #d5ad6766;background:#8b6a2233;border-radius:12px}.valuation32 b{color:var(--gold);font-size:13px}.valuation32 small{overflow-wrap:anywhere}
+#canvas22 .scale47{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:#c7e4dc;font-variant-numeric:tabular-nums}
+#canvas22 .scale47:empty{display:none}
+#canvas22 button#volume47{background:#1d443e;color:#a8ffdf;width:100%;margin-top:7px}
+#canvas22 #volume47[hidden]{display:none!important}
+#chart[role=slider]:focus-visible{outline:2px solid #ffd783}
+#canvas22 #read22{min-height:44px;color:#d9fff0}
 </style></head><body>
 <header><button class="back" id="back">‹ Клуб</button><div class="logo">Биржа</div><small id="live"><span class="dot"></span>…</small></header>
 <main id="main"><div class="empty">Загружаем счёт…</div></main>
@@ -126,7 +132,7 @@ function floor45(){
   }
   return {rows,value:(S.valuation?.complete===false?'≈ ':'')+minor(totals().value),count:Object.keys(S.positions).length}
  }
- p28Scene({mode:'market',read,go:(k,key)=>{
+ p28Scene({mode:'world',kind:'market',read,go:(k,key)=>{
    if(k==='ticker')return open_(key)
    if(k==='crypto'||k==='market'){cat=k==='crypto'?'crypto':'all';query='';go('market')}
    else go(k)
@@ -233,8 +239,8 @@ function paint(){chart22=[];const i=I(dlgCode);if(!i)return;const p=S.positions[
  <div class="chg"><span class="${cls(x)}">${i.px?sign(x,n=>fmt(n,2)+'%')+' за день':'Сегодня сделок не было'}</span></div><small class="quote-meta" id="dQuote">${esc(quoteDetail(i))}</small>
  <div class="ranges">${[['1d','День'],['1w','Неделя'],['1m','Месяц'],['1y','Год'],['5y','5 лет']].map(([k,n])=>`<button class="${k===range?'on':''}" onclick="range='${k}';paint();loadChart()">${n}</button>`).join('')}</div>
  <section id="canvas22"><div class="ranges"><button onclick="view22=view22==='line'?'candles':'line';graph22()">Свечи / линия</button><button onclick="zoomChart22=Math.max(1,zoomChart22/2);graph22()">−</button><button onclick="zoomChart22=Math.min(12,zoomChart22*2);graph22()">+</button><button onclick="$('canvas22').classList.toggle('full22')">⛶</button></div>
- <div id="chart"><div class="msg">Загружаем график…</div></div>
- <small id="read22"></small><small id="ta22"></small>
+ <div id="scale47" class="scale47"></div><div id="chart"><div class="msg">Загружаем график…</div></div>
+ <div id="dates47" class="scale47"></div><small id="read22"></small><button id="volume47" type="button" hidden onclick="candles47()">Свечи в 3D</button><small id="ta22"></small>
  <div class="row"><label><input id="mark22" type="checkbox" style="width:auto"> Уровень по касанию</label><button onclick="levels22=[];graph22()">Сбросить</button></div></section>
  <div class="row"><input id="level22" style="width:48%" inputmode="decimal" placeholder="Цена сигнала"><button id="alert22" onclick="alert22()">${alerts22.has(i.code)?'Отменить · '+px(alerts22.get(i.code).px,i.cur):'Следить'}</button></div><small>Сигналы действуют, пока открыта биржа</small>
  ${p?`<div class="card" style="background:var(--card2);margin:12px 0 0"><div class="row"><small>В портфеле</small><small>${qty(i,p.q)} шт</small></div><div class="row"><b>${minor(v,i.cur)}</b><b class="${cls(g)}">${sign(g,n=>minor(n,i.cur))}</b></div><small>Средняя цена ${px(Math.floor(p.cost*unit(i)*1e6/100/p.q),i.cur)}</small></div>`:''}
@@ -351,12 +357,20 @@ function indicators22(values){
  })
  return (values.length>14?'RSI 14 · '+fmt(gain+loss?100*gain/(gain+loss):50,1):'RSI · мало данных')+(values.length>=35?'　MACD '+fmt(fast-slow,4)+' / сигнал '+fmt(signal,4):'')
 }
+function candles47(){
+ const i=I(dlgCode)
+ if(!i||!chart22.length)return
+ const bars=visible47().slice(-60)
+ const state={bars,title:i.code+' · '+bars.length+' свеч. · '+cur(i.cur),time:dt,price:v=>fmt(v,6)+' '+cur(i.cur)}
+ p28Scene({mode:'world',kind:'candles',read:()=>state,go:()=>$('chart')?.focus()})
+}
+function visible47(){return chart22.slice(-Math.max(5,Math.ceil(chart22.length/zoomChart22)))}
 function graph22(){
  const el=$('chart');if(!el||!chart22.length)return
- const bars=chart22.slice(-Math.max(5,Math.ceil(chart22.length/zoomChart22)))
+ const bars=visible47()
  const values=chart22.map(b=>b[4]),maxV=Math.max(0,...bars.map(b=>b[5]||0))
  const lo=Math.min(...bars.map(b=>b[3])),hi=Math.max(...bars.map(b=>b[2])),step=600/bars.length
- const y=v=>172-(v-lo)/(hi-lo||1)*156
+ const y=v=>hi===lo?94:172-(v-lo)/(hi-lo)*156
  const line=(pts,c)=>'<polyline points="'+pts.join(' ')+'" stroke="'+c+'" stroke-width="1.8" fill="none"/>'
  let art='',ma=[],trace=[]
  bars.forEach((b,j)=>{
@@ -370,18 +384,42 @@ function graph22(){
  if(view22==='line')art+=line(trace,'#68eacb')
  if(ma.length)art+=line(ma,'#ffd270')
  for(const v of levels22)art+=`<path stroke="#b09bff" stroke-dasharray="6 4" d="M0 ${y(v)}h600"/>`
- const trades=S.history.filter(t=>t.code===dlgCode&&['buy','sell'].includes(t.kind)&&t.t>=bars[0][0]&&t.t<=S.now)
+ const trades=(S.history||[]).filter(t=>t.code===dlgCode&&['buy','sell'].includes(t.kind)&&t.t>=bars[0][0]&&t.t<=S.now)
  for(const t of trades){
   const j=bars.findLastIndex(b=>b[0]<=t.t)
   if(j>=0)art+=`<circle cx="${(j+.5)*step}" cy="${y(bars[j][4])}" r="5" stroke="white" fill="${t.kind==='buy'?'#18ad80':'#e54669'}"/>`
  }
- el.innerHTML=`<svg viewBox="0 0 600 210" preserveAspectRatio="none">${art}</svg>`
+ const unit=cur(I(dlgCode).cur)
+ $('scale47').innerHTML=`<span>Мин. ${fmt(lo,6)} ${unit}</span><span>Макс. ${fmt(hi,6)} ${unit}</span>`
+ $('dates47').innerHTML=`<span>${dt(bars[0][0])}</span><span>${dt(bars.at(-1)[0])}</span>`
+ $('volume47').hidden=false
+ $('volume47').textContent='Свечи в 3D · '+(bars.length>60?'последние 60':bars.length)
+ el.innerHTML=`<svg aria-hidden="true" viewBox="0 0 600 210" preserveAspectRatio="none">${art}<g id="cursor47" stroke="#ffe0a6" stroke-width="2"><path d="M0 -210V210M-600 0H600" opacity=".65" stroke-dasharray="6 4"/><circle r="5" fill="#15242a"/></g></svg>`
+ el.tabIndex=0;el.setAttribute('role','slider');el.setAttribute('aria-label','Свеча на графике')
+ el.setAttribute('aria-valuemin','1');el.setAttribute('aria-valuemax',bars.length)
  $('ta22').textContent=indicators22(values)+(ma.length?' · SMA 20 золотая':'')+(maxV?' · объём внизу':'')+(trades.length?' · точки сделок':'')
- const describe=j=>{const b=bars[j];$('read22').textContent=dt(b[0])+' · О '+fmt(b[1],4)+'  В '+fmt(b[2],4)+'  Н '+fmt(b[3],4)+'  З '+fmt(b[4],4)+(b[5]!=null?' · Объём '+fmt(b[5]):'')}
- describe(bars.length-1)
+ let index=bars.length-1
+ const describe=j=>{
+  index=Math.max(0,Math.min(bars.length-1,j))
+  const b=bars[index]
+  $('cursor47').setAttribute('transform',`translate(${(index+.5)*step} ${y(b[4])})`)
+  const text=dt(b[0])+' · '+unit+' · Откр. '+fmt(b[1],6)+'  Макс. '+fmt(b[2],6)+'  Мин. '+fmt(b[3],6)+'  Закр. '+fmt(b[4],6)+(b[5]!=null?' · Объём '+fmt(b[5]):'')
+  $('read22').textContent=text
+  el.setAttribute('aria-valuenow',index+1);el.setAttribute('aria-valuetext',text)
+ }
+ describe(index)
+ el.onkeydown=e=>{
+  const j={ArrowLeft:index-1,ArrowRight:index+1,ArrowDown:index-1,ArrowUp:index+1,Home:0,End:bars.length-1}[e.key]
+  if(j!==undefined){e.preventDefault();describe(j)}
+ }
+ el.onpointerdown=el.onpointermove=e=>{
+  if(!e.isPrimary||e.pointerType!=='mouse'&&!e.buttons)return
+  const r=el.getBoundingClientRect()
+  describe(Math.floor((e.clientX-r.left)/r.width*bars.length))
+ }
  el.onclick=e=>{
   const r=el.getBoundingClientRect()
-  describe(Math.max(0,Math.min(bars.length-1,Math.floor((e.clientX-r.left)/r.width*bars.length))))
+  describe(Math.floor((e.clientX-r.left)/r.width*bars.length))
   if($('mark22').checked){levels22.push(hi-(210*(e.clientY-r.top)/r.height-16)*(hi-lo)/156);$('mark22').checked=false;graph22()}
  }
  let span=0
@@ -389,8 +427,8 @@ function graph22(){
  el.ontouchmove=e=>{if(span&&e.touches.length===2){e.preventDefault();const d=Math.abs(e.touches[0].clientX-e.touches[1].clientX);zoomChart22=Math.max(1,Math.min(12,zoomChart22*d/span));span=d;graph22()}}
 }
 function drawChart(bars){
- chart22=bars;zoomChart22=1;levels22=[]
- if(!bars.length){$('chart').textContent='Нет данных за этот период';return}
+ chart22=bars.filter(b=>b.length>=5&&b.slice(0,5).every(Number.isFinite));zoomChart22=1;levels22=[]
+ if(!chart22.length){$('chart').textContent='Нет данных за этот период';return}
  graph22()
 }
 let T={}

@@ -15,7 +15,7 @@ export class World{
   this.panel=host.querySelector('.p45panel')
   this.rail=host.querySelector('.p45rail')
   this.reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
-  const quality=host.querySelector('[data-quality]').value
+  const quality=host.querySelector('[data-quality]')?.value||model.quality||'auto'
   this.auto=quality==='auto'
   this.q=this.auto?1:Number(quality)
   this.resolution=Math.min(devicePixelRatio,[1,1.3,1.75,2][this.q])
@@ -57,7 +57,18 @@ export class World{
    toggle()
    on(this.meter,'click',()=>{this.model.showRate=!this.model.showRate;toggle()})
   }
-  on(el,'webglcontextlost',e=>{e.preventDefault();this.host.fail()})
+  on(el,'webglcontextlost',e=>{
+   e.preventDefault()
+   this.lost=true
+   el.style.visibility='hidden'
+   if(this.caption)this.caption.textContent='Восстанавливаем 3D…'
+   clearTimeout(this.recovery)
+   this.recovery=setTimeout(()=>{if(!this.dead)this.host.fail()},5000)
+  })
+  on(el,'webglcontextrestored',()=>{
+   clearTimeout(this.recovery)
+   if(this.lost&&!this.dead)this.host.rebuild()
+  })
   const held=new Map()
   let moved=true,origin
   const gap=()=>{let [a,b]=[...held.values()];return Math.max(2,Math.hypot(a.x-b.x,a.y-b.y))}
@@ -91,7 +102,7 @@ export class World{
    held.delete(e.pointerId)
   })
   for(const key of ['lostpointercapture','pointercancel'])on(el,key,e=>held.delete(e.pointerId))
-  on(el,'wheel',e=>{e.preventDefault();this.scale(Math.exp(clamp(e.deltaY*.001,-.6,.6)))},{passive:false})
+  if(this.model.mode!=='foyer')on(el,'wheel',e=>{e.preventDefault();this.scale(Math.exp(clamp(e.deltaY*.001,-.6,.6)))},{passive:false})
   on(this.host,'click',e=>{
    const b=e.target.closest('button[data-do]')
    if(!b)return
@@ -202,7 +213,7 @@ export class World{
   const draw=ts=>{
    if(this.dead)return
    this.frame=requestAnimationFrame(draw)
-   if(document.hidden||!this.host.open||!this.stage.clientWidth)return
+   if(this.lost||document.hidden||!this.host.open||!this.stage.clientWidth)return
    if(this.restartSample){last=start=frames=fast=slow=0;this.restartSample=false}
    if(!this.dirty&&(this.reduce||(!this.ticks.length&&this.focus.distanceToSquared(this.goal)<.00001&&Math.abs(this.zoom-this.dist)<.003)))return
    if(!this.dirty&&ts-last<(this.q===0?32:this.q===1&&!this.auto?21:15))return
@@ -249,7 +260,7 @@ export class World{
   draw(performance.now())
  }
  dispose(){
-  this.dead=true;cancelAnimationFrame(this.frame);this.events.abort();this.ob?.disconnect()
+  this.dead=true;clearTimeout(this.recovery);cancelAnimationFrame(this.frame);this.events.abort();this.ob?.disconnect()
   this.labels([])
   const items=new Set(this.bank.values())
   this.scene.traverse(obj=>{

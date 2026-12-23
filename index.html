@@ -1365,6 +1365,7 @@ function connectLive(){
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)live?.close();else{connectLive();refresh()}});
 const rooms={
+ 'P28 Club':['#105440','#eabd77','#213532','club'],
  'Сверхновая':['#4725a5','#c6abff','#6541c6','aurora'],
  'Иваново':['#653246','#f7c788','#74374a','iva'],
  'Москва':['#0d4866','#8fd9fa','#3a497b','msk'],
@@ -1377,7 +1378,7 @@ Object.assign(themes,rooms);
 let reduced=false,backKey='',deep=false,downgrade=false,seq=0,latency=0,prevSlide='',recordTimer,drag,swallow=0;
 const calls=new Map(),roomCanvas=el('canvas','');
 roomCanvas.id='room';roomCanvas.setAttribute('aria-hidden','true');document.body.prepend(roomCanvas);
-function roomName(){return Object.hasOwn(rooms,prefs.theme)?prefs.theme:'Сверхновая'}
+function roomName(){return Object.hasOwn(rooms,prefs.theme)?prefs.theme:'P28 Club'}
 function atmosphere(){
  const mode=prefs.style||'premium',root=document.body;
  root.classList.toggle('left7',!!prefs.left7);root.dataset.style=mode;root.dataset.art=prefs.art||'polar';root.dataset.buttons=prefs.buttons||'metal';root.dataset.back=prefs.back||'club';

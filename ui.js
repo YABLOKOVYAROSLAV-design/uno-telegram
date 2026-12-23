@@ -89,7 +89,9 @@ window.p28Scene=async function(model){
   cleanup()
   const token=rev
   try{
-   const Class=model.mode==='city'?(await import('/visual34/city45.js')).City:(await import('/visual34/rooms45.js')).Room
+   const Class=model.mode==='city'?(await import('/visual34/city45.js')).City
+    :['world','stadium'].includes(model.mode)?(await import('/visual34/worlds47.js')).World
+    :(await import('/visual34/rooms45.js')).Room
    if(stopped||rev!==token)return
    view=new Class(host,model);view.init();view.build()
   }catch(e){if(token===rev){console.error('P28 3D',e);host.fail()}}
@@ -108,7 +110,7 @@ window.addEventListener('pagehide',()=>window.closeP28())
  const storeKey='p28.tables46'
  let view=null,state=null,seq=0,mode='',failed=false
  try{mode=localStorage.getItem(storeKey)||''}catch{}
- const supported=new Set(['uno','21','poker','durak','nard'])
+ const supported=new Set(['uno','21','poker','durak','nard','city','mafia'])
  const bot=document.createElement('button')
  bot.type='button';bot.id='mode46'
  bot.innerHTML='<svg width="17" height="19" viewBox="0 0 20 22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M10 1 19 6v10l-9 5-9-5V6zM1 6l9 5 9-5M10 11v10"/></svg><span></span>'
@@ -151,9 +153,9 @@ window.addEventListener('pagehide',()=>window.closeP28())
   refresh()
  }
  window.closeTable46=()=>{state=null;stop();bot.remove()}
- window.table46=(room,s)=>{
+ window.table46=(room,s,showRole=false)=>{
   if(!supported.has(room)||s?.phase!=='game'||s.paused)return window.closeTable46()
-  const uno=room==='uno',host=uno?document.getElementById('deck')?.closest('#table'):document.querySelector(room==='nard'?'#play .wood':'#play .felt')
+  const uno=room==='uno',host=uno?document.getElementById('deck')?.closest('#table'):document.querySelector('#play '+({nard:'.wood',city:'.board',mafia:'.mafiaGraph46'}[room]||'.felt'))
   if(!host)return window.closeTable46()
   const head=document.querySelector(uno?'main header':'#head .row')
   if(head&&!head.contains(bot))head.append(bot)
@@ -161,8 +163,116 @@ window.addEventListener('pagehide',()=>window.closeP28())
   state={host,room,rev:s.rev,remaining:s.deckSize??s.left,top:s.top,prev:s.previous,color:s.color,
    pot:room==='poker'?Object.values(s.bets).reduce((a,b)=>a+b,0):s.stake,
    calm:document.body.matches('.low,[data-level=eco]')||matchMedia('(prefers-reduced-motion: reduce)').matches}
+  if(room==='mafia'){
+   state.stage=s.stage
+   state.seats=s.ps.map(q=>({
+    label:q===s.me?'Вы':String(s.names[q]||'').slice(0,8),me:q===s.me,dead:s.dead.includes(q),
+    role:s.dead.includes(q)?s.reveal[q]:q===s.me&&showRole?s.role:null,
+    votes:s.stage==='day'?Object.entries(s.lynch).filter(([a,b])=>b===q&&!s.dead.includes(a)).length:0
+   }))
+  }
   refresh()
  }
  window.addEventListener('pagehide',stop)
  window.addEventListener('pageshow',e=>{if(e.persisted&&state)refresh()})
+})()
+
+// Casino is a projection of the current modal. Never dispatch a game command.
+;(()=>{
+ const dialog=document.querySelector('#dialog')
+ if(!dialog||document.documentElement.dataset.p30Page!=='club')return
+ let active,view,failed=false,revision=0,preference=''
+ try{preference=localStorage.getItem('p28.casino47')||''}catch{}
+ function stop(){revision++;view?.dispose();view=null}
+ function close(){active=null;stop()}
+ function fail(){
+  failed=true;stop()
+  const b=document.getElementById('casinoMode47')
+  if(b){b.textContent='3D недоступно · Повторить';b.setAttribute('aria-pressed','false')}
+ }
+ async function refresh(){
+  const b=document.getElementById('casinoMode47')
+  if(!active?.host?.isConnected||!dialog.open||!b)return close()
+  const on=!failed&&(preference?preference==='3D':!active.calm&&!navigator.connection?.saveData)
+  b.setAttribute('aria-pressed',String(on))
+  b.textContent=on?'Перейти в 2D':failed?'3D недоступно · Повторить':'Включить 3D'
+  b.onclick=()=>{
+   preference=on&&!failed?'2D':'3D';failed=false
+   try{localStorage.setItem('p28.casino47',preference)}catch{}
+   refresh()
+  }
+  if(!on)return stop()
+  const token=++revision
+  try{
+   if(!view){
+    const {Casino47}=await import('/visual34/casino47.js')
+    if(token!==revision||!active?.host?.isConnected||!dialog.open)return
+    view=new Casino47(fail)
+   }
+   view.update(active)
+  }catch{if(token===revision)fail()}
+ }
+ window.casino47=data=>{
+  if(active?.host!==data.host)close()
+  active=data;refresh()
+ }
+ new MutationObserver(()=>{if(active&&!active.host.isConnected)close()}).observe(dialog,{childList:true})
+ dialog.addEventListener('close',()=>{if(!dialog.open)close()})
+ window.addEventListener('pagehide',stop)
+ window.addEventListener('pageshow',e=>{if(e.persisted&&active)refresh()})
+})()
+
+// Home opens on a light poster until the player requests the interactive view.
+;(()=>{
+ if(document.documentElement.dataset.p30Page!=='club')return
+ let host,scene,sequence=0,mode='2D'
+ try{mode=localStorage.getItem('p28.foyer47')||mode}catch{}
+ function stop(){
+  sequence++
+  scene?.dispose();scene=null
+  if(host){host.open=false;host.classList.remove('interactive47')}
+ }
+ window.closeFoyer47=()=>{stop();host=null}
+ window.foyer47=element=>{
+  stop()
+  host=element
+  const toggle=host.querySelector('#mode47')
+  function label(on,loading=false,error=false){
+   toggle.setAttribute('aria-pressed',String(on))
+   toggle.setAttribute('aria-label',error?'3D недоступно. Повторить':on?'Перейти в 2D':'Включить 3D')
+   toggle.textContent=loading?'…':on?'2D':'3D'
+  }
+  element.fail=()=>{
+   if(host!==element)return
+   stop();label(false,false,true)
+   tell('3D недоступно. Меню клуба работает в 2D.')
+  }
+  element.rebuild=async()=>{
+   if(host!==element)return
+   stop()
+   const id=sequence
+   if(mode!=='3D')return label(false)
+   label(true,true)
+   let quality='auto'
+   try{quality=localStorage.getItem('p28.quality45')||quality}catch{}
+   if(!['0','1','2','3','auto'].includes(quality))quality='auto'
+   try{
+    const {Foyer}=await import('/visual34/foyer47.js')
+    if(id!==sequence||!element.isConnected)return
+    element.open=true
+    scene=new Foyer(element,{mode:'foyer',quality,enter:()=>club45()})
+    scene.init();scene.build()
+    element.classList.add('interactive47')
+    label(true)
+   }catch{if(id===sequence)element.fail()}
+  }
+  toggle.onclick=()=>{
+   mode=toggle.getAttribute('aria-pressed')==='true'?'2D':'3D'
+   try{localStorage.setItem('p28.foyer47',mode)}catch{}
+   element.rebuild()
+  }
+  element.rebuild()
+ }
+ window.addEventListener('pagehide',stop)
+ window.addEventListener('pageshow',e=>{if(e.persisted&&host?.isConnected)host.rebuild()})
 })()

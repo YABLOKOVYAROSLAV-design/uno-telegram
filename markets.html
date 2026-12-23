@@ -34,10 +34,18 @@ dialog{background:#13132a;color:inherit;border:1px solid #3c3570;border-radius:2
 dialog::backdrop{background:#04030cc4}dialog h2{margin:0 0 6px}input{width:100%;margin:6px 0 10px;background:#25253f;font-size:16px}
 #note{position:fixed;left:0;right:0;margin:auto;bottom:110px;max-width:90%;width:max-content;background:#fff;color:#16102c;border-radius:15px;font-weight:700;padding:12px 15px;z-index:9;pointer-events:none}
 #note[hidden]{display:none}.big{font-size:22px;font-weight:800}.stack>*+*{margin-top:8px}
+.forecast47{border-top:1px solid #8cc9bc33;margin-top:12px;padding-top:8px;color:#c3e6dc;font-size:13px}
+.forecast47 summary{padding:10px 0;cursor:pointer;min-height:44px}
+.forecast47 svg{display:block;width:100%;height:100px;background:#102123;border-radius:10px;touch-action:pan-y}
+.forecast47 input[type=range]{width:100%;padding:0;min-height:44px;background:transparent;accent-color:#77e2c1;margin:0}
+.forecast47 output{display:block;color:#ffdd9b;line-height:1.55;font-variant-numeric:tabular-nums}
+.forecast47 .between{gap:4px;flex-wrap:wrap}
+.forecast47 input:focus-visible,article:focus-visible{outline:2px solid #efcc86}
 </style></head><body>
 <header><button data-a="back">‹ Клуб</button><b>Прогнозы</b><button data-a="rules">?</button></header>
 <section class="hero"><span class="art34 a34-forecast" aria-hidden="true"></span><svg viewBox="0 0 120 120" fill="none" stroke="#d8ccff" stroke-width="1.4"><circle cx="70" cy="56" r="34"/><path d="M40 98h60M52 90h36l-6 8H58Z"/><path d="M56 44q10-12 24 0" stroke-dasharray="3 4"/><circle cx="62" cy="56" r="3" fill="#d8ccff"/><circle cx="80" cy="50" r="2" fill="#d8ccff"/></svg>
 <span class="tag">Кошелёк · игровые ₽</span><h1 id="safe">—</h1><small id="held"></small></section>
+<button type="button" class="portal45" data-a="hall47"><span><small>P28 EVENTS</small>Зал событий</span><strong>3D ↗</strong></button>
 <div class="tabs" id="tabs"></div><main id="main"><p class="blank">Загружаем рынки…</p></main>
 <dialog id="sheet"></dialog><div id="note" hidden></div>
 <script>
@@ -60,16 +68,89 @@ async function load(){
 }
 function left(t){const s=t-Date.now()/1000;if(s<=0)return 'приём закрыт';const h=Math.floor(s/3600);return h>=48?Math.floor(h/24)+' дн':h?h+' ч '+Math.floor(s%3600/60)+' мин':Math.ceil(s/60)+' мин'}
 function date(t){return t?new Date(t*1000).toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:'numeric'}):''}
-function spark(h){
- if(!h||h.length<3)return ''
- const ts=h.map(x=>x[0]),a=ts[0],b=ts.at(-1)||a+1,pts=h.map(([t,p])=>[(t-a)/(b-a||1)*300,40-p*36].map(x=>x.toFixed(1)).join(',')).join(' ')
- return `<svg class="spark" viewBox="0 0 300 42" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="#b9a4ff" stroke-width="2"/></svg>`
+function hall47(){
+ let current,cached
+ const read=()=>{
+  if(current===d)return cached
+  const top=Array.from(new Map([...d.pinned,...d.top].map(m=>[m.id,m])).values()).map(m=>({
+   id:m.id,question:m.title||m.ru||m.q,history:m.history,status:m.odds.some(Boolean)?'Polymarket':'Приём недоступен',
+   parts:m.outcomes.map((label,i)=>({label,value:prob47(m.prices[i]),fraction:m.prices[i]}))
+  }))
+  const local=d.own.map(m=>{
+   const total=m.pool.reduce((n,x)=>n+x,0)
+   return {id:m.id,question:m.q,status:'Банк '+money(total)+' · '+(m.status==='open'?date(m.ends):'Завершён'),
+    parts:m.options.map((label,i)=>({label,value:money(m.pool[i]),fraction:total?m.pool[i]/total:0}))}
+  })
+  current=d;cached={top,local};return cached
+ }
+ p28Scene({mode:'world',kind:'predictions',read,selection:tab===1?'local':'top',go:(source,id)=>{
+  tab=source==='top'?0:source==='local'?1:2
+  if(tab===0){cat='all';sort='vol';shown=Math.max(shown,d.top.findIndex(m=>m.id===id)+1)}
+  render()
+  if(tab===2)return window.scrollTo(0,0)
+  const article=[...document.querySelectorAll('article[data-event47]')].find(el=>el.dataset.event47===String(id))
+  if(article){
+   const graph=article.querySelector('.forecast47')
+   if(graph)graph.open=true
+   article.focus({preventScroll:true});article.scrollIntoView({block:'center'})
+  }
+ }})
 }
+const prob47=p=>(100*p).toLocaleString('ru-RU',{maximumFractionDigits:2})+'%'
+function stamp47(t){
+ return new Date(t*1000).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
+}
+// The feed records only changes in the first outcome. Keep actual timestamps
+// on the X axis, even if the intervals between updates are unequal.
+function spark(m){
+ const h=m.history
+ if(!h||h.length<2)return '<small>Для графика нужны две отметки цены</small>'
+ const a=h[0][0],b=h.at(-1)[0],values=h.map(p=>p[1]),lo=Math.min(...values),hi=Math.max(...values)
+ const points=h.map(([t,p],i)=>[8+304*(b>a?(t-a)/(b-a):i/(h.length-1)),hi===lo?50:88-(p-lo)*76/(hi-lo)])
+ const label='Вероятность · '+m.outcomes[0]
+ return `<details class="forecast47"><summary>${esc(label)} · ${prob47(h.at(-1)[1])}</summary>
+ <div class="between"><small>Мин. ${prob47(lo)}</small><small>Макс. ${prob47(hi)}</small></div>
+ <svg viewBox="0 0 320 100" preserveAspectRatio="none" aria-hidden="true">
+ <path d="M8 12H312M8 50H312M8 88H312" stroke="#30474c" fill="none"/>
+ <polyline points="${points.join(' ')}" fill="none" stroke="#70ecc2" stroke-width="2.5"/>
+ <circle r="5" cx="${points.at(-1)[0]}" cy="${points.at(-1)[1]}" fill="#ffdc90" stroke="#0c1a21"/></svg>
+ <div class="between"><small>${stamp47(a)}</small><small>${stamp47(b)}</small></div>
+ <input type="range" min="0" max="${h.length-1}" value="${h.length-1}" aria-label="${esc(label)}">
+ <output>${stamp47(b)} · ${prob47(h.at(-1)[1])}</output></details>`
+}
+function inspect47(input){
+ const details=input.closest('.forecast47')
+ const id=details.closest('article').dataset.event47
+ const market=[...d.pinned,...d.top].find(m=>String(m.id)===id)
+ const row=market?.history[+input.value]
+ if(!row)return
+ const p=details.querySelector('polyline').points.getItem(+input.value)
+ const dot=details.querySelector('circle')
+ dot.setAttribute('cx',p.x);dot.setAttribute('cy',p.y)
+ const text=stamp47(row[0])+' · '+prob47(row[1])
+ details.querySelector('output').textContent=text
+ input.setAttribute('aria-valuetext',text)
+}
+$('main').addEventListener('input',e=>{
+ if(e.target.matches('.forecast47 input'))inspect47(e.target)
+})
+function pick47(e){
+ const svg=e.target.closest('.forecast47 svg')
+ if(!svg||!e.isPrimary||e.type==='pointermove'&&!e.buttons)return
+ const rect=svg.getBoundingClientRect(),x=320*(e.clientX-rect.left)/rect.width
+ const input=svg.closest('details').querySelector('input')
+ const pts=svg.querySelector('polyline').points
+ let at=0
+ for(let i=1;i<pts.numberOfItems;i++)if(Math.abs(pts.getItem(i).x-x)<Math.abs(pts.getItem(at).x-x))at=i
+ input.value=at;inspect47(input)
+}
+$('main').addEventListener('pointerdown',pick47)
+$('main').addEventListener('pointermove',pick47)
 function poly(m){
  const two=m.outcomes.length===2,closed=m.status!=='open'
  const outs=m.outcomes.map((o,i)=>{const k=m.odds[i];return `<button class="out ${two?(i?'no':'yes'):''} ${m.result===i?'win':''}" data-a="pbet:${m.id}:${i}" ${k?'':'disabled'}><span>${esc(o)} · ${pct(m.prices[i])}</span><b>${k?'×'+k.toFixed(2):'—'}</b></button>`}).join('')
- return `<article><div class="q">${m.image?`<img src="${esc(m.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<div><b>${esc(m.title||m.ru||m.q)}</b>${m.title||m.ru?`<br><small>${esc(m.q)}</small>`:''}</div></div>
- ${two?`<div class="bar"><i style="width:${pct(m.prices[0])}"></i></div>`:''}<div class="outs ${two?'':'many'}">${outs}</div>${spark(m.history)}
+ return `<article tabindex="-1" data-event47="${esc(m.id)}"><div class="q">${m.image?`<img src="${esc(m.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<div><b>${esc(m.title||m.ru||m.q)}</b>${m.title||m.ru?`<br><small>${esc(m.q)}</small>`:''}</div></div>
+ ${two?`<div class="bar"><i style="width:${pct(m.prices[0])}"></i></div>`:''}<div class="outs ${two?'':'many'}">${outs}</div>${spark(m)}
  <div class="meta"><small>${d.cats[m.cat]||''} · ${m.top?'№'+m.top+' по объёму':'закреплено в группе'}</small>${Math.abs(m.move)>=0.01?`<small class="${m.move>0?'plus':'minus'}">${m.move>0?'▲':'▼'} ${Math.round(Math.abs(m.move)*100)} п.п. за сутки</small>`:''}<small>Объём 24ч · ${usd(m.vol)}</small>${m.ends?`<small>До ${date(m.ends)}</small>`:''}${closed?'<span class="pill">Ждём итога</span>':''}</div></article>`
 }
 function own(m){
@@ -82,7 +163,7 @@ function own(m){
  const canVoid=open&&(d.admin||mine&&(!m.vote||taking)),canResolve=open&&!taking&&(d.admin||mine&&!m.vote)
  const ctl=open&&(mine||d.admin)&&(taking||canResolve||canVoid)?`<div class="chips" style="margin-top:9px">${taking?`<button data-a="close:${m.id}">Закрыть приём</button>`:''}${canResolve?`<button data-a="resolve:${m.id}">Объявить итог</button>`:''}${canVoid?`<button data-a="void:${m.id}">Отменить</button>`:''}</div>`:''
  const hint=taking?(m.vote?'<small>Автор тоже ставит — итог решит голосование группы.</small>':mine?'<small>Ты автор. Если поставишь сам, итог будет решать голосование группы, а не ты.</small>':'<small>Итог объявит автор. Если автор поставит сам, итог решит голосование.</small>'):''
- return `<article><div class="between"><small>№${m.id} · ${esc(m.aname)}</small>${state}</div><p style="margin:6px 0 10px"><b>${esc(m.q)}</b></p><div class="outs many">${outs}</div>
+ return `<article tabindex="-1" data-event47="${esc(m.id)}"><div class="between"><small>№${m.id} · ${esc(m.aname)}</small>${state}</div><p style="margin:6px 0 10px"><b>${esc(m.q)}</b></p><div class="outs many">${outs}</div>
  <div class="meta"><small>Банк · ${money(total)}</small>${m.bets.length?'<small>'+m.bets.map(b=>esc(b.n)+' → '+esc(m.options[b.side])+' '+money(b.stake)).join(' · ')+'</small>':'<small>Ставок пока нет</small>'}</div>${hint}${ballot}${ctl}</article>`
 }
 function mine(){
@@ -110,7 +191,15 @@ function render(){
   h='<button class="primary" data-a="new">＋ Новый рынок</button>'+(d.own.length?d.own.map(own).join(''):'<p class="blank">Рынков пока нет. Задай вопрос группе — например, «Гоша опоздает в пятницу?»</p>')
   h+='<small>Тотализатор: все ставки складываются в банк, после итога его делят угадавшие пропорционально ставкам. Итог объявляет автор, а если автор тоже ставил — голосование группы.</small>'
  }else h=mine()
+ const expanded=new Map([...document.querySelectorAll('.forecast47[open]')].map(el=>[el.closest('article').dataset.event47,el.querySelector('input').value]))
  $('main').innerHTML=h
+ if(expanded.size)for(const el of document.querySelectorAll('.forecast47')){
+  const index=expanded.get(el.closest('article').dataset.event47)
+  if(index==null)continue
+  el.open=true
+  const input=el.querySelector('input')
+  input.value=index;inspect47(input)
+ }
 }
 function betSheet(){
  const est=bet.kind==='poly'?Math.floor(bet.stake*bet.odds):bet.pool?Math.floor(bet.stake*(bet.total+bet.stake)/(bet.pool+bet.stake)):bet.stake
@@ -159,6 +248,7 @@ document.addEventListener('click',e=>{
  const [op,x,y]=a.split(':')
  if(op==='back')return location.replace('/club'+launchHash)
  if(op==='x')return sheet.close()
+ if(op==='hall47')return hall47()
  if(op==='tab'){tab=+x;render();window.scrollTo(0,0);return}
  if(op==='cat'){cat=x;shown=20;render();return}
  if(op==='sort'){sort=x;shown=20;render();return}
