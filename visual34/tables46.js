@@ -1,6 +1,7 @@
 // Orthographic tabletop. Coordinates are CSS pixels on the existing hit areas.
 // Faces come from the public board and the local player's hand. No client-side dealing.
 import * as T from './three160.js'
+import {city,mafia,dice} from './board-tables.js'
 
 const tau=Math.PI*2
 const tint={r:'#d83651',y:'#ffb72a',g:'#009976',b:'#1763d4',w:'#2b2349'}
@@ -75,10 +76,14 @@ function face(g,code,back){
   g.fillStyle='#10172a';g.beginPath();g.arc(0,0,79,0,tau);g.fill()
   if(code[0]==='w'){
    for(let i=0;i<4;i++){
-    g.beginPath();g.arc(0,0,75,i*tau/4,i*tau/4+1.53);g.strokeStyle=tint['rbgy'[i]];g.lineWidth=9;g.stroke()
+    g.beginPath();g.arc(0,0,69,i*tau/4,i*tau/4+1.53)
+    g.strokeStyle=tint['rbgy'[i]];g.lineWidth=19;g.stroke()
    }
+   ring(g,56,'#ffecb3',3)
   }else ring(g,76,ivory,6)
-  g.fillStyle=ivory;g.font='900 118px sans-serif';g.fillText(txt,0,9,133)
+  g.fillStyle=ivory;g.font='900 118px sans-serif'
+  g.lineWidth=10;g.strokeStyle='#111528';g.strokeText(txt,0,9,133)
+  g.fillText(txt,0,9,133)
   if('69'.includes(v))g.fillRect(-28,53,56,7)
  }else{
   const c='♥♦'.includes(v)?'#c12242':'#121f3a',value=code[0]==='T'?'10':code[0]
@@ -87,7 +92,18 @@ function face(g,code,back){
    pip(g,v,36,95,36,c)
    g.translate(200,288);g.rotate(Math.PI)
   }
-  pip(g,v,101,146,100,c)
+  // Framed suit medallion and rank ornament for court cards.
+  g.translate(100,144)
+  if('JQK'.includes(code[0])){
+   g.strokeStyle='#b28345';g.lineWidth=4
+   g.beginPath();g.moveTo(-54,-33);g.lineTo(-64,-84);g.lineTo(-25,-57)
+   g.lineTo(0,-98);g.lineTo(25,-57);g.lineTo(64,-84);g.lineTo(54,-33)
+   g.stroke()
+   ring(g,56,'#b28345',4);ring(g,50,'#dfc99e',3)
+   pip(g,v,0,0,78,c)
+  }else{
+   ring(g,60,'#d7bd85',3);pip(g,v,0,0,98,c)
+  }
  }
 }
 // A single rounded stock geometry for each card. UVs are normalized to its full face.
@@ -97,9 +113,19 @@ function stock(){
  s.lineTo(100,125);s.quadraticCurveTo(100,144,81,144)
  s.lineTo(-81,144);s.quadraticCurveTo(-100,144,-100,125)
  s.lineTo(-100,-125);s.quadraticCurveTo(-100,-144,-81,-144)
- const shape=new T.ExtrudeGeometry(s,{depth:1,bevelEnabled:false,curveSegments:5})
+ const shape=new T.ExtrudeGeometry(s,{depth:.72,bevelEnabled:true,bevelThickness:.14,bevelSize:1.5,bevelSegments:1,curveSegments:5})
  const pos=shape.attributes.position,uv=shape.attributes.uv
- for(let i=0;i<pos.count;i++)uv.setXY(i,(pos.getX(i)+100)/200,(pos.getY(i)+144)/288)
+ // ExtrudeGeometry emits the back cap first. Keep it independent of the
+ // public face, so a card in flight always shows the pack on its reverse.
+ const caps=shape.groups[0].count
+ shape.clearGroups()
+ shape.addGroup(0,caps/2,2)
+ shape.addGroup(caps/2,caps/2,0)
+ shape.addGroup(caps,pos.count-caps,1)
+ for(let i=0;i<pos.count;i++){
+  const x=i<caps/2?-pos.getX(i):pos.getX(i)
+  uv.setXY(i,(x+100)/200,(pos.getY(i)+144)/288)
+ }
  return shape
 }
 function chip(g,ink,kind,count){
@@ -142,6 +168,9 @@ export class LiveTable{
   this.camera.position.z=1100
   this.scene=new T.Scene()
   this.shelf=new Map()
+  this.transient=[]
+  this.reduced=matchMedia('(prefers-reduced-motion: reduce)')
+  this.reduced.addEventListener('change',()=>this.resize(true),{signal:this.events.signal})
   this.motion=[]
   this.ob=new ResizeObserver(entries=>this.resize(entries.some(e=>e.target===this.fan&&this.fan.offsetHeight!==this.fanH)))
   this.scroll=()=>{
@@ -157,10 +186,24 @@ export class LiveTable{
   if(!this.shelf.has(key))this.shelf.set(key,fn())
   return this.shelf.get(key)
  }
- material(key,paint,w=200,h=288){
-  return this.resource('mat'+key,()=>new T.MeshBasicMaterial({map:surface(w,h,paint)}))
+ material(key,paint,w=200,h=288,lit=false){
+  return this.resource('mat'+key,()=>{
+   const map=surface(w,h,paint)
+   return lit?new T.MeshPhongMaterial({map,shininess:27,specular:0x434044}):new T.MeshBasicMaterial({map})
+  })
  }
- basic(color){return this.resource('basic'+color,()=>new T.MeshLambertMaterial({color}))}
+ clearModel(){
+  this.scene.clear()
+  this.motion=[]
+  for(const instance of this.transient)instance.dispose()
+  this.transient.length=0
+  // Do not keep a revealed private role in a cached nameplate after closing it.
+  for(const [key,material] of this.shelf)if(key.startsWith('matname')){
+   material.map.dispose();material.dispose()
+   this.shelf.delete(key)
+  }
+ }
+ basic(color){return this.resource('basic'+color,()=>new T.MeshPhongMaterial({color,shininess:42,specular:0x403642}))}
  add(parent,geo,mat,x=0,y=0,z=0){
   const m=new T.Mesh(geo,mat);parent.add(m);m.position.set(x,y,z);return m
  }
@@ -177,49 +220,60 @@ export class LiveTable{
           w:node.offsetWidth,h:node.offsetHeight}
  }
  // Preserve each interactive element's projected centre under the fixed camera.
- card(code,pos,angle=0,depth=0,layers=1,enter=-1){
+ card(code,pos,angle=0,depth=0,layers=1,enter=-1,from=null){
   const {x,y,w,h}=pos
   const block=new T.Group();this.scene.add(block)
   const pile=Math.min(9,layers)
   const geo=this.resource('stock',stock)
   const ink=this.back
-  const top=this.material('face'+(code||ink),g=>face(g,code,ink))
+  const reverse=this.material('back'+ink,g=>face(g,null,ink),200,288,true)
+  const top=code?this.material('face'+code,g=>face(g,code,ink),200,288,true):reverse
   const edge=this.basic('#f4ebd6')
   const shadow=this.shade(x,y-pile*.72,w,h)
   const tilt=this.slot.room==='uno'?.48:depth===30?.18:.41
   for(let i=0;i<pile;i++){
    const cover=i===pile-1?top:this.basic(i%2?'#9e7d54':'#f9dfb9')
-   const m=this.add(block,geo,[cover,edge],0,0,(i-pile+1)*1.95)
+   const m=this.add(block,geo,[cover,edge,reverse],0,0,(i-pile+1)*1.95)
    m.scale.set(w/200,h/288,1.96)
    m.rotation.z=angle+(i===pile-1?0:((i%3)-1)*.025)
   }
   block.position.set(x,y,depth);block.rotation.x=-tilt
   if(enter>=0){
-   this.motion.push((t)=>{
-    const u=clamp((t-enter)/325,0,1),p=1-u,d=p*p*p
-    block.position.set(x+(-this.w*.36-x)*d,y+(this.h*.44-y)*d+Math.sin(u*Math.PI)*15,depth+80*d)
-    block.rotation.set(-tilt-.28*p,-1.25*d,.22*d)
-    block.scale.setScalar(.76+.24*u);shadow.visible=u>.48
+   const sx=from?.x??-this.w*.36,sy=from?.y??this.h*.44
+   this.motion.push(t=>{
+    const u=clamp((t-enter)/385,0,1),a=Math.sin(u*Math.PI),d=1-u*u*(3-2*u)
+    block.visible=t>=enter
+    block.position.set(x+(sx-x)*d,y+(sy-y)*d+a*16,depth+105*a+30*d)
+    block.rotation.set(-tilt-.34*a,from ? .23*a : -Math.PI*d,.29*d)
+    block.scale.setScalar(.86+.14*u)
+    shadow.visible=t>=enter
+    shadow.position.set(block.position.x+1,block.position.y-4-pile*.72-10*a,-70)
     return u<1
    })
   }
+  return block
  }
  disc(x,y,d,color,n=1,kind='chip',travel=null,count=0){
   const group=new T.Group();this.scene.add(group)
-  const mat=this.material(kind+color+count,g=>chip(g,color,kind,count),200,200)
+  const mat=this.material(kind+color+count,g=>chip(g,color,kind,count),200,200,true)
   const side=this.basic(color)
   const geo=this.resource('disc',()=>new T.CylinderGeometry(.5,.5,1,32).rotateX(Math.PI/2))
   const h=d*(kind==='chip'?.125:.235)
   for(let i=0;i<n;i++){
    const m=this.add(group,geo,[side,mat,side],0,0,i*(h+.4))
-   m.scale.set(d,d,h);m.rotation.z=kind==='chip'?i*.18:0
+   m.scale.set(d,d,h);m.rotation.z=kind==='chip'?i*.18:Math.PI/2
   }
-  this.shade(x,y,d,d*.83)
+  const shadow=this.shade(x,y,d,d*.83)
+  // Fine brass lip catches grazing light on the last piece of each stack.
+  const rim=this.resource('lip',()=>new T.TorusGeometry(.466,.021,5,32))
+  this.add(group,rim,this.basic(kind==='chip'?'#ffedc5':'#d7a262'),0,0,(n-1)*(h+.4)+h/2).scale.setScalar(d)
   group.position.set(x,y,9);group.rotation.x=kind==='chip'?-.84:-.53
   if(travel)this.motion.push(t=>{
    const u=clamp(t/310,0,1),a=Math.sin(Math.PI*u),r=1-u*u*(3-2*u)
    group.position.set(x+(travel.x-x)*r,y+(travel.y-y)*r+a*13,9+a*52)
    group.rotation.y=.48*a
+   group.rotation.z=kind==='chip'?r*1.35:0
+   shadow.position.set(group.position.x+1,group.position.y-4-10*a,-70)
    return u<1
   })
  }
@@ -227,14 +281,42 @@ export class LiveTable{
   const {host,top,prev,remaining}=this.slot
   const deck=host.querySelector('#deck'),pile=host.querySelector('#pile')
   const a=this.locate(deck),b=this.locate(pile.lastElementChild)
-  this.card(null,a,.082,12,Math.max(1,Math.ceil(remaining/9)))
+  const deckStack=this.card(null,a,.082,12,Math.max(1,Math.ceil(remaining/9)))
+  // A raised, enamelled seal repeats the active colour even on a wild.
+  const color=tint[this.slot.color]||'#fff3bd'
+  const medallion=this.resource('seal',()=>new T.CylinderGeometry(.5,.5,1,48).rotateX(Math.PI/2))
+  const seal=this.add(deckStack,medallion,this.basic(color),0,0,2.1)
+  seal.scale.set(a.w*.61,a.w*.61,1.8)
+  const crest=this.material('crest',g=>{
+   g.translate(80,80);g.fillStyle='#111f32';g.fillRect(-80,-80,160,160)
+   ring(g,75,'#ffe0a2',7);g.fillStyle='#ffe0a2';g.font='italic 900 60px sans-serif'
+   g.fillText('P28',-1,4,130)
+  },160,160,true)
+  const coin=this.add(deckStack,medallion,[this.basic('#ce9849'),crest,crest],0,0,3.8)
+  coin.scale.set(a.w*.51,a.w*.51,1.8)
+  coin.rotation.z=.082+Math.PI/2
+  this.current.remaining=remaining
+  if(this.previous?.remaining>remaining)this.motion.push(t=>{
+   const u=clamp(t/280,0,1),bounce=Math.sin(Math.PI*u)
+   deckStack.position.set(a.x+2*bounce,a.y-4*bounce,12+6*bounce)
+   deckStack.rotation.z=.048*bounce
+   return u<1
+  })
   // Multiple discards are already flown one by one by the game's event renderer.
   // Stable angular offsets preserve the order and reveal just the edges underneath.
   const cards=[...(prev||[]),top].slice(-3)
   cards.forEach((v,i)=>{
    const offset=cards.length-i-1
-   this.card(v,{...b,x:b.x-3*offset,y:b.y+offset},.13*offset-.07,10-5*offset)
+   const tile=this.card(v,{...b,x:b.x-3*offset,y:b.y+offset},.13*offset-.07,10-5*offset)
+   if(!offset&&this.previous&&this.previous.pile!==cards.join())this.motion.push(t=>{
+    // Settle under the existing event flights without dealing a second copy.
+    const u=clamp(t/425,0,1),a=Math.sin(u*Math.PI)
+    tile.position.z=10+a*22
+    tile.rotation.set(-.48+.18*a,.33*a,.14*a)
+    return u<1
+   })
   })
+  this.current.pile=cards.join()
  }
  cards(){
   const {host,room,pot,remaining}=this.slot
@@ -251,8 +333,10 @@ export class LiveTable{
     angle=node.previousElementSibling?-.07:.05
     if(node.previousElementSibling)depth=7
    }else if(room==='21')angle=i%2?-.08:.08
-   const incoming=!trump&&code&&this.previous?.faces[i]!==code
-   this.card(code,pos,angle,depth,layers,incoming?delay++*65:-1)
+   const incoming=!trump&&code&&!this.previous?.faces.includes(code)
+   const source=room==='durak'&&this.previous?.heldAt.get(code)
+   if(code)this.current.playedAt.set(code,pos)
+   this.card(code,pos,angle,depth,layers,incoming?delay++*65:-1,source)
   })
   if(room==='poker'||room==='21'){
    const mid=this.locate(host.querySelector(room==='poker'?'.bank':'.cards'))
@@ -278,11 +362,14 @@ export class LiveTable{
    const prevIndex=queue.indexOf(code)
    if(prevIndex!==-1)queue.splice(prevIndex,1)
    if(Math.abs(pos.x)>(this.w+pos.w)/2)continue
-   this.card(code,pos,0,30,1,prevIndex===-1?stagger++*50:-1)
+   this.current.heldAt.set(code,pos)
+   const taken=this.slot.room==='durak'&&this.previous?.playedAt.get(code)
+   this.card(code,pos,0,30,1,prevIndex===-1?Math.min(stagger++,7)*50:-1,taken)
   }
  }
  checkers(){
   const {host}=this.slot
+  dice(this,host.previousElementSibling)
   const here=new Map()
   for(const node of host.querySelectorAll('.point')){
    const stones=[...node.querySelectorAll('.stone')]
@@ -292,7 +379,7 @@ export class LiveTable{
    here.set(node.dataset.a,{num:Number(piece.textContent)||stones.length,owner,stones,loc,start:node.classList.contains('lower')?-1:1})
   }
   const old=this.previous?.points
-  const sources=new Map()
+  const sources=new Map(),bar=this.locate(host.querySelector('.bar'))
   for(const [key,before] of old||[]){
    const after=here.get(key)
    if(!after||after.owner!==before.owner||after.num<before.num)sources.set(before.owner,before.end)
@@ -305,7 +392,8 @@ export class LiveTable{
    for(let j=0;j<stones.length;j++){
     const x=loc.x,y=loc.y+start*(loc.h*.5-d*.5-3-j*(d+1))
     const last=j===stones.length-1
-    this.disc(x,y,d,owner?'#1a2841':'#ffe4b2',last&&num>5?2:1,'stone',last&&playback?sources.get(owner):null,last&&num>5?num:0)
+    const from=old&&last&&playback?(sources.get(owner)||bar):null
+    this.disc(x,y,d,owner?'#1a2841':'#ffe4b2',last&&num>5?2:1,'stone',from,last&&num>5?num:0)
     stack.end={x,y}
    }
    delete stack.stones
@@ -316,7 +404,9 @@ export class LiveTable{
   const {host,room,rev,pot}=this.slot
   if(!host.isConnected||!host.clientWidth||!host.clientHeight)return
   const box=host.getBoundingClientRect()
-  const height=this.fan?Math.ceil(this.fan.getBoundingClientRect().bottom-box.top-host.clientTop):host.clientHeight
+  const extra=room==='nard'?Math.ceil(box.top+host.clientTop-host.previousElementSibling.getBoundingClientRect().top)+6:0
+  const height=this.fan?Math.ceil(this.fan.getBoundingClientRect().bottom-box.top-host.clientTop):host.clientHeight+extra
+  this.el.style.top=-extra+'px'
   this.el.style.height=height+'px'
   if(host.clientWidth!==this.w||height!==this.h)this.gl.setSize(host.clientWidth,height,false)
   this.baseH=host.clientHeight;this.fanH=this.fan?.offsetHeight
@@ -325,19 +415,22 @@ export class LiveTable{
   const cam=this.camera
   cam.left=-this.w/2;cam.right=this.w/2;cam.top=this.h/2;cam.bottom=-this.h/2
   cam.updateProjectionMatrix()
-  this.scene.clear()
-  const key=new T.DirectionalLight(0xffedc9,2.4)
+  this.clearModel()
+  const key=new T.DirectionalLight(0xffeddb,2.1)
   key.position.set(-1.5,2,2)
-  this.scene.add(key,new T.HemisphereLight(0xdaefff,0xaaa1a0,1.52))
-  this.motion=[]
+  const rim=new T.DirectionalLight(0xaccaff,1.15)
+  rim.position.set(1.7,-.5,1.1)
+  this.scene.add(key,rim,new T.HemisphereLight(0xf1f6ff,0xd3c7c0,1.54))
   const style=getComputedStyle(document.body)
   const equipped=k=>document.body.classList.contains('wear11'+k)&&style.getPropertyValue('--'+k+'A').trim()
   this.back=equipped('back')||pack[document.body.dataset.pack]||pack.ink
   this.chip=equipped('chip')
   const faces=[...host.querySelectorAll('.pc')].map(e=>e.dataset.face)
-  this.current={faces,pot,own:[]}
+  this.current={faces,pot,rev,own:[],heldAt:new Map(),playedAt:new Map()}
   if(room==='uno')this.uno()
   else if(room==='nard')this.checkers()
+  else if(room==='city')city(this)
+  else if(room==='mafia')mafia(this)
   else{this.cards();this.hand()}
   this.previous=this.current
   this.el.dataset.held=String(this.current.own.length)
@@ -345,11 +438,12 @@ export class LiveTable{
   this.el.dataset.cards=String(room==='uno'?1+(this.slot.prev?.length||0):faces.filter(Boolean).length)
   const start=performance.now()
   cancelAnimationFrame(this.frame)
-  if(this.slot.calm||document.hidden||this.skipMotion)this.motion.length=0
+  if(this.slot.calm||this.reduced.matches||document.hidden||this.skipMotion)this.motion.length=0
   const draw=now=>{
    if(this.closed||document.hidden)return
    try{
-    this.motion=this.motion.filter(fn=>fn(now-start))
+    // A frame timestamp can precede layout when a move lands mid-frame.
+    this.motion=this.motion.filter(fn=>fn(Math.max(0,now-start)))
     this.gl.render(this.scene,this.camera)
     if(this.motion.length)this.frame=requestAnimationFrame(draw)
    }catch(e){this.fail()}
@@ -408,12 +502,12 @@ export class LiveTable{
   this.events.abort()
   cancelAnimationFrame(this.frame)
   if(this.slot)this.detach()
+  this.clearModel()
   for(const obj of this.shelf.values()){
    obj.map?.dispose()
    obj.dispose()
   }
   this.shelf.clear()
-  this.scene.clear()
   this.gl.dispose()
   this.gl.forceContextLoss()
  }

@@ -754,6 +754,7 @@ function handCard(c,click=false,can=false,fresh=false){
 }
 const cards=h=>h.map(c=>handCard(c)).join('');
 function openTable(k){
+ window.closeFoyer47?.()
  window.closeTable46?.()
  if(['uno','durak','poker','21','nard','city','mafia'].includes(k)){
   try{localStorage.setItem('p28.lastTable',k)}catch{}
@@ -764,7 +765,7 @@ function openTable(k){
  if(k==='business'){location.replace('/business'+launchHash);return}
  if(k==='admin'){location.replace('/admin'+launchHash);return}
  if(k==='uno'){location.replace('/arena'+launchHash);return}
- silence();drop();tabSeq++;room=k;gen++;serial++;watch?.abort();watch=null;busy=false;s=null;pick=null;dialog.close();root.innerHTML='<div class="sheet">Открываем стол…</div>';
+ silence();drop();tabSeq++;room=k;gen++;serial++;watch?.abort();watch=null;busy=false;s=null;pick=null;dialog.close();root.innerHTML='<div class="sheet loading47" role="status">Открываем стол…</div>';
  $('head').innerHTML='';window.scrollTo(0,0);
  if(!tg?.initData||!tg.initDataUnsafe?.start_param){root.innerHTML='<div class="sheet stack"><h1>Падонки 2028</h1><p>Отправь /club в своей группе Telegram и нажми «Открыть клуб» под сообщением бота.</p></div>';return}
  if(k==='home')tg.BackButton?.hide();else tg.BackButton?.show();
@@ -817,6 +818,7 @@ async function send(id,data={}){
 }
 function update(v){
  const old=s;
+ if(room==='mafia'&&(!old||old.phase!==v.phase||old.stage!==v.stage||old.role!==v.role))show16=false
  if(old&&room!=='home'&&v.rev<old.rev)return;
  if(old&&room!=='home'&&v.rev===old.rev&&old.balance===v.balance&&v.day===old.day&&JSON.stringify(old.online)===JSON.stringify(v.online)&&JSON.stringify(v.ops)===JSON.stringify(old.ops)){
    if(v.reaction?.[2]>(old.reaction?.[2]||0)){s={...s,reaction:v.reaction};react9(v.reaction)}
@@ -1066,7 +1068,7 @@ async function request11(data={}){
 }
 function sync11(d){
  funds11=d
- if(s){s.safe=d.safe;s.equip=d.equip;s.economy=d.economy
+ if(s){s.level=d.level;s.safe=d.safe;s.equip=d.equip;s.economy=d.economy
  if(room==='home')s.wallets={durak:d.safe,poker:d.safe,'21':d.safe}
  else if(s.unitName)s.balance=d.safe
  look();render(null)}
@@ -1157,6 +1159,7 @@ function mount13(){
  <div class="top13"><div class="led13"><small>КОШЕЛЁК · ₽</small><b>₽ <span id="bal13">—</span></b></div><div class="lamp13" aria-hidden="true">${'<i></i>'.repeat(7)}</div></div>
  <div class="jp13" id="jp13" aria-live="polite"><div><small>ДЖЕКПОТ</small><b>₽ <span id="jpn13">—</span></b></div><em id="jpi13"></em></div>
  <button class="portal45" onclick="club45('casino')"><span><small>P28 CASINO</small>Панорама зала</span><strong>3D ↗</strong></button>
+ <button type="button" class="soft" id="casinoMode47" aria-pressed="false">Включить 3D</button>
  <nav class="tabs13" id="tabs13"></nav>
  <div class="felt13"><div id="stage13" class="stage13"></div><div role="status" id="msg13" class="msg13"></div></div>
  <div id="odds21" aria-live="polite"></div><div id="ctl13" class="ctl13"></div>
@@ -1262,6 +1265,9 @@ function odds21(b,m,r){
 function ctl13(){
  const el=$13('ctl13'),b=C13.s,r=b.round,m=C13.mode;if(!el)return
  odds21(b,m,r);
+ const result=r||(b.history[0]?.mode===m?b.history[0]:null)
+ window.casino47?.({host:$13('stage13'),mode:m,rev:b.rev,path:result?.path||[],
+  risk:C13.risk,resultRisk:result?.risk,lost:result?.pay===0,calm:calm13()})
  if(r&&r.mode==='flight'){
   el.innerHTML=`<div class="routes13">${(r.rules===21?routes13:legacyRoutes21).map(([t,c,f],i)=>`<button data-a="arc:route:${i}"><b>${t}</b><span>${c}%</span><strong>${x13(f/100)}</strong><small>→ ${fmt(Math.floor(r.pay*f/100))}</small></button>`).join('')}</div>`+(r.path.length?btn('arc:take','Забрать '+fmt(r.pay),'cash13'):'<small class="hint13">Выбери маршрут первого этапа</small>')
   return
@@ -1385,25 +1391,45 @@ function club45(start='hall'){
   if(room!==k)openTable(k)
  }})
 }
+function bell47(){
+ const tables=Object.keys(info).filter(k=>s.tables[k]?.n&&['game','lobby'].includes(s.tables[k].phase))
+ modal('Уведомления',day41()+tables.map(k=>{
+  const t=s.tables[k]
+  return btn('go:'+k,info[k][0]+' · '+(t.mine?'Ваш стол':t.phase==='game'?'Игра идёт':'Сбор игроков')+' · '+t.n,'soft')
+ }).join('')+(!tables.length&&!s.tour?'<p>Сейчас нет событий</p>':'')+btn('b11:open:transactions','История операций','soft'))
+}
 function home(){
- $('head').innerHTML=`<div class="brand34"><i aria-hidden="true"></i>P28 <span>Club</span></div><button class="purse17" data-a="b11:open:transactions" aria-label="История операций"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#bcead9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v5l4 2"/></svg>История</button>`;
+ const player=s.name||'Игрок'
+ const photo=s.photo&&/^https:\/\//i.test(s.photo)?'<img alt="" referrerpolicy="no-referrer" src="'+esc(s.photo)+'" onerror="this.remove()">':''
+ const event=s.tour?.open||Object.values(s.tables).some(t=>t.mine&&t.phase==='game')
+ $('head').innerHTML=`<button class="member47" data-a="book:me"><span class="portrait47">${esc(Array.from(player)[0])}${photo}</span>
+ <span><b>${esc(player)}</b><small>${esc(s.level||s.economy?.title||'Профиль')}</small></span></button>
+ <button class="funds47" data-a="b11:open:bank" aria-label="Кошелёк · ${cash11(s.safe||0)}">${cash11(s.safe||0)}</button>
+ <button class="bell47${event?' new47':''}" data-a="bell47" aria-label="Уведомления"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10a7 7 0 0 1 14 0c0 3 2 5 2 7H3c0-2 2-4 2-7m5 10q2 2 4 0"/></svg></button>`
  const list=['uno','durak','poker','21','nard','city','mafia'];
  const live=list.filter(k=>s.tables[k]?.n&&['lobby','game'].includes(s.tables[k].phase)).sort((a,b)=>(s.tables[b].mine-s.tables[a].mine)||(s.tables[b].phase==='game')-(s.tables[a].phase==='game'))
  const status=(k,t)=>t?.n&&t.phase==='game'?'<small class="on17">● идёт игра</small>':t?.n&&t.phase==='lobby'?'<small class="on17">● '+t.n+' '+(t.n===1?'ждёт':'ждут')+'</small>':'<small>'+info[k][1]+(k==='nard'?' игрока':' игроков')+'</small>'
  const row=k=>{const t=s.tables[k],game=t.phase==='game',names=(t.guests||[]).map(g=>g[0]).filter(Boolean)
   return `<button class="now17 ${game?'game':''}" data-a="go:${k}"><span class="mini17">${cover34(k)}</span><span class="clip"><b>${info[k][0]}</b><small>${game?(t.mine?'Вы за столом · ':'')+'идёт игра · '+t.n+' за столом':'<i class="dot17"></i>'+esc(names.slice(0,3).join(', ')||t.n+' за столом')+' '+(t.n===1?'ждёт':'ждут')}</small></span><span class="go17 ${game&&!t.mine?'dark':''}">${game?(t.mine?'Продолжить':'Смотреть'):t.mine?'К столу':'Подсесть'}</span></button>`}
  root.innerHTML=`<div class="stack home17">
- <div class="p45links">
- <button class="portal45" onclick="location.replace('/business?city=1'+launchHash)"><span><small>P28 CITY</small>Город</span><strong>3D ↗</strong></button>
- <button class="portal45" onclick="club45()"><span><small>P28 CLUB</small>Зал клуба</span><strong>3D ↗</strong></button></div>
- ${wallet37()}
- ${day41()}
+ <section id="club47" aria-label="Панорама клуба">
+ <div class="p45stage"></div>
+ <div class="title47"><small>ИГРОВОЙ КЛУБ</small><h1>P28 <i>Club</i></h1></div>
+ <button id="mode47" type="button" aria-pressed="false" aria-label="Включить 3D">3D</button>
+ <div class="doors47"><button onclick="club45()">Войти в зал <span aria-hidden="true">↗︎</span></button>
+ <button onclick="location.replace('/business?city=1'+launchHash)">Город <span aria-hidden="true">↗︎</span></button></div>
+ </section>
  ${featured20(list,live)}
- ${live.length?`<div class="live34">${live.map(row).join('')}</div>`:''}
  <div class="grid">${list.map(k=>`<button data-a="go:${k}" class="tile${k==='mafia'?' wide17':''}" style="--tone:${info[k][2]}"><span class="tile-label17"><b>${info[k][0]}</b>${status(k,s.tables[k])}</span><span class="tile-visual17" aria-hidden="true">${cover34(k)}</span></button>`).join('')}</div>
+ <div class="h17"><b>События клуба</b></div>
+ ${day41()}
+ ${live.length?`<div class="live34">${live.map(row).join('')}</div>`:'<small>Свободные столы ждут игроков</small>'}
+ ${wallet37()}
  <div class="h17"><b>В клубе</b></div>
  <div class="services34">${[['go:stocks','Биржа','market'],['go:business','Бизнес','city'],['go:sport','Футбол','sport'],['go:markets','Прогнозы','forecast'],['arc:view','Казино','poker'],...(s.admin?[['go:admin','Админка','admin']]:[])].map(([a,label,icon])=>`<button data-a="${a}">${cover34(icon)}<b>${label}</b><span aria-hidden="true">›</span></button>`).join('')}</div>
+ <div class="links47">${btn('b11:open:transactions','История операций','soft')}${btn('book:group','Рейтинг','soft')}${btn('bets17','Ставки','soft')}${btn('book:style','Настройки','soft')}</div>
  </div>${rail9()}`
+ window.foyer47?.($('club47'))
  applyShelf20();
  for(const b of root.querySelectorAll('[data-filter20]'))b.onclick=()=>{shelf20=b.dataset.filter20;applyShelf20()};
 }
@@ -1680,7 +1706,7 @@ function render(old){
  ${tour10()}${room==='city'?cityPlay():room==='nard'?nardPlay():room==='mafia'?mafiaPlay():cardPlay(old)}
  ${s.left10!=null?'<div class="timer10" id="bar10"><i></i></div>':''}${room==='city'?'':`<div class="hint clip">${esc(s.log.at(-1))}</div>`}
  ${s.abort.length?`<small>За отмену · ${s.abort.length} из ${s.ps.length}. Голосование в меню •••</small>`:''}</div>`);
- window.table46?.(room,s);
+ window.table46?.(room,s,room==='mafia'&&show16);
  motion20(old);
  tick10();
  const hand=root.querySelector('.hand');if(hand)hand.scrollLeft=l;
@@ -1693,16 +1719,18 @@ let show16=false
 function mafiaDeal(n){const m=n<=6?1:n<=9?2:3;return m+' мафи'+(m>1?'и':'я')+', доктор'+(n>=5?', комиссар':'')+', '+(n-m-1-(n>=5?1:0))+' мирных'}
 function mafiaStatus(){
  if(!s.ps.includes(s.me)||s.dead.includes(s.me))return (s.stage==='night'?'Ночь '+s.night:'День '+s.night)+' · вы зритель'
+ if(s.stage==='night'&&!show16)return 'Ночь '+s.night+' · роль скрыта'
  return s.stage==='night'?(s.acted?'Ночь '+s.night+' · ждём утра':'Ночь '+s.night+' · твой ход'):'День '+s.night+' · голосование'
 }
 function mafiaPlay(){
  const me=s.me,role=s.role,alive=s.ps.filter(q=>!s.dead.includes(q)),out=!role||s.dead.includes(me)
  const [rn,rd,rc]=roles16[role]||['Зритель','Роли откроются в конце партии.','#888']
  let card=role&&!show16?`<button class="role16" data-a="role16" style="--rc:#8a7aa0"><small>Твоя роль скрыта от чужих глаз</small><b>Нажми, чтобы посмотреть</b></button>`:`<button class="role16" data-a="role16" style="--rc:${rc}"><small>Твоя роль${role?' · нажми, чтобы скрыть':''}</small><b>${out&&role?'✝ ':''}${rn}</b><p>${esc(rd)}</p>${role==='maf'&&s.team?.length>1?'<small>Напарники · '+s.team.filter(q=>q!==me).map(name).join(', ')+'</small>':''}</button>`
- if(role==='com'&&s.checks&&Object.keys(s.checks).length)card+='<div class="sheet stack"><b>Проверки</b>'+Object.entries(s.checks).map(([q,bad])=>`<p class="between">${name(q)}<b class="${bad?'minus':'mint'}">${bad?'Мафия':'Не мафия'}</b></p>`).join('')+'</div>'
+ if(show16&&role==='com'&&s.checks&&Object.keys(s.checks).length)card+='<div class="sheet stack"><b>Проверки</b>'+Object.entries(s.checks).map(([q,bad])=>`<p class="between">${name(q)}<b class="${bad?'minus':'mint'}">${bad?'Мафия':'Не мафия'}</b></p>`).join('')+'</div>'
  const pick=(kind,label)=>'<div class="targets16">'+alive.map(q=>{const id=kind+':'+q;return s.ops[id]?`<button data-a="!${id}" class="target16">${ava(q)}<b>${name(q)}</b><small>${label}</small></button>`:''}).join('')+'</div>'
  let body=''
  if(out)body=`<p class="hint">${role?'Ты выбыл. Не подсказывай живым — роли откроются в конце.':'Ты смотришь партию.'}</p>`
+ else if(s.stage==='night'&&!show16)body='<p class="hint">Открой роль, чтобы посмотреть ночные действия.</p>'
  else if(s.stage==='night'){
   const kind={maf:'kill',doc:'heal',com:'check'}[role]
   if(kind&&!s.acted)body=`<h3>${{kill:'Кого убить этой ночью?',heal:'Кого лечить этой ночью?',check:'Кого проверить?'}[kind]}</h3>`+pick(kind,{kill:'Убить',heal:'Лечить',check:'Проверить'}[kind])
@@ -1715,7 +1743,7 @@ function mafiaPlay(){
    `<div class="act">${s.lynch[me]==='skip'?'<span class="tag">Ты против казни</span>':op('skip','soft')}</div><small>Проголосовали ${alive.filter(q=>q in s.lynch).length} из ${alive.length}</small>`
  }
  const story=s.log.filter(x=>/^(Утро|День)/.test(x)).slice(-2).map(x=>'<p class="news16">'+esc(x)+'</p>').join('')
- return `<div class="stack mafia16 ${s.stage}">${story}${card}${body}</div>`
+ return `<div class="stack mafia16 ${s.stage}"><div class="mafiaGraph46" aria-hidden="true"></div>${story}${card}${body}</div>`
 }
 const help={
  durak:'36 карт. Первый ход у младшего козыря. Выбери подсвеченную карту, затем действие. Бей старшей той же масти или козырем. В переводном режиме до первой защиты можно перевести картой того же ранга. Подкидывать можно по достоинствам на столе, максимум шесть пар и в пределах руки защищающегося. После «Беру» ещё можно подкинуть. Сначала добирает атакующий, последним защитник. Когда всё закрыто, каждый атакующий нажимает «Бито», даже если нечего подкинуть. После новой карты подтверждение повторяется. Нажми «Было», чтобы увидеть предыдущие пары. При включённом шулерстве можно подтвердить неверную защиту. Нажми «Проверить» до ухода в отбой. Если защита неверна, защитник заберёт стол. Ошибочная проверка без штрафа. При ничьей взносы возвращаются.',
@@ -1738,6 +1766,18 @@ function click(id){
  if(id.startsWith('arc:'))return arcade13(id)
  if(id.startsWith('b11:'))return handle11(id)
  const [k,v]=id.split(':');if(extras(id,k,v))return;
+ if(k==='bell47')return bell47()
+ if(k==='top47'||k==='games47'){
+  const games=k==='games47'
+  for(const item of root.querySelectorAll('.rail9 button')){
+   const selected=item.dataset.a===id
+   item.classList.toggle('on17',selected)
+   if(selected)item.setAttribute('aria-current','page');else item.removeAttribute('aria-current')
+  }
+  if(games)$('tiles9').scrollIntoView({block:'start'});else window.scrollTo(0,0)
+  return
+ }
+ if(k==='city47')return location.replace('/business'+launchHash)
  if(k==='news11')return modal('P28 Club · Кошелёк',s.economy?'<p>Единый кошелёк для игр, футбола, бизнеса и биржи. В понедельник приходит 30 000 ₽. Заходи ежедневно и следи за серией в заданиях.</p>':'<p>Баланс, вклады, история и награды доступны по нажатию на кошелёк.</p>')
  if(k==='tour41')return dayModal41()
  if(k==='tourgo41'){dialog.close();return openTable(v)}
@@ -1975,7 +2015,12 @@ function leaderboard9(b){
  ${scores.map(([id,[g,w]],i)=>`<div class="rank34${id===s.me?' mine34':''}"><b>${i+1}</b><div><strong>${esc(b.people.find(x=>x.id===id)?.name||'Игрок')}</strong><progress aria-label="Доля побед" value="${w}" max="${Math.max(1,g)}"></progress></div><span>${w} / ${g}<small>${g?Math.round(w*100/g)+'%':'—'}</small></span></div>`).join('')||'<p>Пока нет партий</p>'}</div>`
 }
 function rail9(){
- return '<nav class="rail9">'+[['go:home','M3 11 12 3 21 11V21H15V14H9V21H3Z','Играть'],['bets17','M12 2A10 10 0 1 1 11.99 2M12 7 17 11 15 16H9L7 11Z','Ставки'],['b11:open:bank','M3 6H21V19H3ZM3 10H21M16 14H18','Кошелёк'],['book:group','M3 21V12H8V21ZM10 21V4H15V21ZM17 21V9H22V21Z','Рейтинг'],['book:me','M8 7A4 4 0 1 0 16 7A4 4 0 1 0 8 7M4 21Q4 14 12 14T20 21','Профиль']].map(([a,d,t],i)=>`<button data-a="${a}" class="${i===0&&room==='home'?'on17':''}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7"><path d="${d}"/></svg>${t}</button>`).join('')+'</nav>'
+ return '<nav class="rail9" aria-label="Основная навигация">'+[
+ ['top47','M3 11 12 3 21 11V21H15V14H9V21H3Z','Главная'],
+ ['games47','M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z','Игры'],
+ ['city47','M2 21H22M4 21V9H9V21M9 10V3H16V21M16 12H20V21M12 7H13M12 11H13M12 15H13','Город'],
+ ['b11:open:bank','M3 6H21V19H3ZM3 10H21M16 14H18','Финансы'],
+ ['book:me','M8 7A4 4 0 1 0 16 7A4 4 0 1 0 8 7M4 21Q4 14 12 14T20 21','Профиль']].map(([a,d,t],i)=>`<button data-a="${a}" class="${i===0&&room==='home'?'on17':''}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7"><path d="${d}"/></svg>${t}</button>`).join('')+'</nav>'
 }
 function react9([q,e]){
  tell(namePlain(q)+'  '+e)

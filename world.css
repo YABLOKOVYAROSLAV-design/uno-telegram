@@ -118,6 +118,17 @@ html[data-p30-page=business] #main .ledger37 button{background:#1b293e;color:whi
 #main .compare37 button b{font-size:13px;color:#a6f2d5}
 #main .compare37 button i{height:3px;position:absolute;bottom:0;left:0;background:#76ebbc}
 html[data-p30-page=sport] body section.hero:has(.field35){background:radial-gradient(ellipse at 105% 70%,#1c7662,transparent 58%),linear-gradient(115deg,#112433,#123e3d)!important;border:1px solid #80e9c137}
+.daily47,.ranking47{display:block;padding:12px 14px;background:#121d22;border:1px solid #9edbcb30;border-radius:16px;font-variant-numeric:tabular-nums;margin:10px 0}
+.daily47 output{display:block;color:#81efca;font-weight:700}
+.daily47 input[type=range]{accent-color:#74e9c2;width:100%;height:44px;background:transparent;padding:0}
+.ranking47 ol{margin:0;padding-left:22px}
+.ranking47 li{padding-block:6px;overflow-wrap:anywhere}
+.ranking47 [aria-current=true]{color:#ffda8b;font-weight:750}
+.ranking47 b{white-space:nowrap}
+.ranking47 li>div[aria-hidden]{height:5px;border-radius:5px;background:#26383e;margin-top:5px}
+.ranking47 i{display:block;height:100%;background:#71dfb7;border-radius:5px}
+.ranking47 li:first-child i{background:#ffda8b}
+
 html[data-p30-page=sport] #tally37{display:grid;position:relative;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 3px;max-width:100%;z-index:2}
 #tally37>div{background:#061a25b8;border:1px solid #85efcd20;border-radius:13px;padding:9px 12px;min-width:0;display:grid;gap:4px}
 #tally37 b{font-size:clamp(13px,4.2vw,18px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}

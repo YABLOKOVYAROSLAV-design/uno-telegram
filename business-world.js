@@ -201,7 +201,7 @@ function holding38(g){
  const waiting=S.city.joint.decisions.some(p=>p.h===g.id)
  return `<article class="joint38" data-joint="${g.id}">
  <div class="brand38"><span>${esc(g.badge)}</span><div><small>КОМПАНИЙ · ${g.companies.length}　 ПАРТНЁРОВ · ${g.members.length}</small><h2>${esc(g.name)}</h2></div></div>
- <div class="acts"><button onclick="city45('h${g.id}')">Штаб-квартира 3D</button><button onclick="look45(${g.id})">Облик башни</button></div>
+ <div class="acts"><button onclick="city45('h${g.id}')">Штаб-квартира 3D</button><button onclick="office45(${g.id},'hq')">Кабинет 3D</button><button onclick="look45(${g.id})">Облик башни</button></div>
  <section class="tally38"><div><small>Итог недели</small><b class="${cls(total)}">${sign(total)}</b></div><div><small>Общий резерв</small><b>${rub(g.balance)}</b></div></section>
  ${g.companies.map(b=>company38(b,true)).join('')}${stakes38(g.companies)}
  <details><summary>Партнёры · ваш взнос ${rub(g.own)}</summary>
@@ -267,9 +267,25 @@ function reserve36(op){
  sheet(`<h2>${verb}</h2><small>Кошелёк ${rub(S.wallet)} · Резерв ${rub(S.city.group.balance)}</small><input type="number" inputmode="numeric" id="amount36" placeholder="Сумма, ₽"><button class="go main" onclick="if(confirm('${verb} · '+rub(+$('amount36').value)+'?'))act({op:'${op}',n:+$('amount36').value})">Перевести</button>`)
 }
 function businessControls36(b){
- return !b.plan?'':`${b.canManage??b.major?`<button class="main" onclick="manage36(${b.id})">Управлять</button>`:''}<button onclick="report36(${b.id})">Отчёт</button>${b.owners.length>1&&b.revenue?`<button onclick="vote36(${b.id})">Голосование</button>`:''}`
+ return !b.plan?'':`${b.canManage??b.major?`<button class="main" onclick="manage36(${b.id})">Управлять</button>`:''}<button onclick="report36(${b.id})">Отчёт</button>${S.city?`<button onclick="company47(${b.id})">Макет 3D</button>`:''}${b.owners.length>1&&b.revenue?`<button onclick="vote36(${b.id})">Голосование</button>`:''}`
 }
 const myBiz36=id=>S.mine.find(x=>x.id===id)
+function company47(id){
+ const read=()=>{
+  const b=myBiz36(id)
+  if(!b?.plan||!S.city)return null
+  return {name:b.plan.brand||b.name,level:b.level,mine:b.mine,net:b.week_in-b.week_cost,
+   manage:b.canManage??b.major,chart:b.chart||[],zone:S.city.zones[b.plan.zone],
+   branches:(b.branches||[]).map(i=>S.city.zones[i])}
+ }
+ p28Scene({mode:'world',kind:'company',read,go:op=>{
+  const b=myBiz36(id)
+  if(!b?.plan)return
+  if(op==='district')return city45('z'+b.plan.zone)
+  if(op==='manage'&&(b.canManage??b.major))return manage36(id)
+  report36(id)
+ }})
+}
 function report36(id){
  const b=myBiz36(id),p=b.plan
  sheet(`<span class="kicker36">ОТЧЁТ · №${id}</span><h2>${esc(p.brand||b.name)}</h2>
@@ -278,6 +294,8 @@ function report36(id){
  <div class="row"><span>Итог</span><b>${sign(b.week_in-b.week_cost)}</b></div>
  <p>Оценка компании ${rub(b.worth)} · 10 000 акций по ${rub(b.worth/10000)}</p>
  ${businessChart32(b)}
+ ${b.chart?.length?`<label class="daily47">По дням <output>${esc(b.chart.at(-1)[0])} · ${rub(b.chart.at(-1)[1])}</output>
+ <input type="range" aria-label="Результат по дням" min="0" max="${b.chart.length-1}" value="${b.chart.length-1}" oninput="const row=myBiz36(${id}).chart[this.value];this.previousElementSibling.textContent=row[0]+' · '+rub(row[1])"></label>`:''}
  ${b.records.map(([d,r,c,w,f,v,impact])=>`<details><summary>${d} · ${sign(r-c-w-f)}</summary><p>Продажи ${rub(r)} · содержание ${rub(c)} · услуги ${rub(w)} · менеджер ${rub(f)}</p><small>Индекс спроса ${impact} · оценка числа клиентов ${v}</small></details>`).join('')||'<p>Подробности появятся после первого дневного расчёта. Все операции доступны в журнале.</p>'}`)
 }
 function vote36(id){
@@ -476,7 +494,7 @@ function office45(id,selection){
   if(!group)return null
   return {group,decisions:joint.decisions.filter(q=>q.h===id||q.companies.some(c=>group.companies.some(f=>f.id===c.id)))}
  }
- p28Scene({mode:'office',selection,read:get,go:(op,n)=>{
+ p28Scene({mode:'world',kind:'office',selection,read:get,go:(op,n)=>{
   if(op==='exterior')return city45('h'+id)
   if(op==='style')return look45(id)
   if(op==='company'&&S.mine.some(f=>f.id===n))return manage36(n)

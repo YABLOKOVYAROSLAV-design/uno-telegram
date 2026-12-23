@@ -120,6 +120,13 @@ function mix36(id){
  cur9=null;gen9++
  show('Сценарий матча',`<h3>${esc(x.h)} — ${esc(x.a)}</h3><p>Объедини 2–4 события без ставки. Это прогноз на точность, без выплаты и списаний. Результат появится в Кубке.</p>${opts}<button class="primary" data-a="mixsave:${id}:${x.t}">Сохранить прогноз</button>`)
 }
+function ranking47(d){
+ if(!d.players.length)return ''
+ const peak=Math.max(1,...d.players.map(p=>p.total))
+ return `<section class="ranking47"><h3>Турнирная таблица</h3>
+ <ol>${d.players.map(p=>`<li ${p.id===d.u?'aria-current="true"':''}><div class="between"><span>${esc(p.name)}${p.id===d.u?' · вы':''}</span><b>${p.total} оч.</b></div>
+ <div aria-hidden="true"><i style="width:${100*p.total/peak}%"></i></div></li>`).join('')}</ol></section>`
+}
 async function cup36(payload={arena:'view'}){
  if(arenaBusy36)return
  arenaBusy36=true;cur9=null;gen9++
@@ -143,6 +150,7 @@ async function cup36(payload={arena:'view'}){
   show('Кубок клуба',`<div class="scroll">${btn('cup','Эта неделя',payload.previous?'':'on')}${btn('cup:previous','Прошлая',payload.previous?'on':'')}</div>
   <section class="cup36"><span class="kicker36">ПЯТЬ МАТЧЕЙ · ДО 25 ОЧКОВ</span><h2>${finished&&d.players.length?'Победитель · '+esc(d.players[0].name):'Прогнозы друзей'}</h2>
   <small>Без взносов · ${d.players.length} участников${d.can?' · до '+date(d.games[0].t-60)+' МСК':''}</small>${d.sponsors.length?'<p>Спонсоры · '+d.sponsors.map(esc).join(', ')+'</p>':''}</section>
+  ${ranking47(d)}
   ${rules}
   ${d.mixes.length?'<h3>Мои сценарии</h3>'+d.mixes.map(x=>`<article><b>${esc(x.h)} — ${esc(x.a)} · ${x.ft?x.ft.join(':')||'Отмена':'В игре'}</b><p>${x.legs.map(([n,v])=>esc(n)+' '+(v==null?'':v===1?'✓':v===-1?'×':'↩')).join(' · ')}</p></article>`).join(''):''}
   ${d.players.map((p,i)=>`<details><summary>${i+1}. ${esc(p.name)} · ${p.total} оч.${finished&&i===0?' · Знаток тура':''}</summary><p>${p.picks.map((v,j)=>'№'+(j+1)+' '+(v?v.join(':'):'скрыт')).join(' · ')}</p></details>`).join('')}
