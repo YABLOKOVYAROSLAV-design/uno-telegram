@@ -203,6 +203,32 @@ class Overdue(Base):
         self.assertEqual(bank.overdue(self.db, C, '1', T), 0)
 
 
+class SpendingFirst(Base):
+    def test_debt_is_taken_before_a_table_buy_in(self):
+        self.assets['1'] = 999_000
+        bank.tax_week(self.db, T)                                  # 7 000 owed, wallet empty
+        self.give('1', 10_000, T + 60)                             # income lands before the next collection
+        self.db.execute("CREATE TABLE IF NOT EXISTS rooms(key TEXT PRIMARY KEY,chat INTEGER UNIQUE,state TEXT NOT NULL)")
+        self.db.execute("INSERT INTO rooms VALUES('room',?,'{}')", (C,))
+        self.db.commit()
+        path = self.db.execute('PRAGMA database_list').fetchone()[2]
+        connect = lambda: sqlite3.connect(path)
+        call = lambda op, **x: club.transact(connect, lambda raw: ('room', '1', 'P1', ''), dict(auth='x', k='poker', op=op, **x))
+        with patch('time.time', return_value=T + 120):
+            v = call('view')
+            v = call('join', rev=v['rev'])
+            v = call('stake', rev=v['rev'], n=10000)
+            with self.assertRaisesRegex(ValueError, 'Не хватает'):
+                call('ready', rev=v['rev'])
+        # The wallet held 12 000 (income and the visit bonus), enough for the buy-in without the debt.
+        # The failed attempt changes nothing; the next collection takes the debt.
+        self.assertEqual(self.safe('1'), 12_000)
+        bank.collect(self.db, T + 180)
+        self.assertEqual(bank.overdue(self.db, C, '1', T + 180), 0)
+        self.assertLess(self.safe('1'), 10_000)
+        self.assertEqual(bank.overdue(self.db, C, '1', T + 120), 0)
+
+
 if __name__ == '__main__':
     import unittest
     unittest.main()

@@ -591,6 +591,7 @@ def bet_poly(connect, c, u, n, b, fresh):
         if k < float(b.get('odds') or 0):
             raise Reject('Коэффициент изменился. Проверь и подтверди ещё раз', odds=k, side=side)
         t = int(time.time())
+        bank.collect_user(db, c, u, t)   # Overdue debts are taken from the wallet before any new spending.
         take(db, c, u, n, t, stake, 'Прогноз · ' + row[1][:40], nonce)
         db.execute("INSERT INTO pm_bet(c,u,n,kind,m,side,stake,odds,t,nonce) VALUES(?,?,?,'poly',?,?,?,?,?,?)", (c, u, n, mid, side, stake, k, t, nonce))
     return k
@@ -603,6 +604,7 @@ def act(connect, c, u, n, b):
     with closing(connect()) as db, db:
         db.execute('BEGIN IMMEDIATE')
         bank.ensure(db, c, u, n)
+        bank.collect_user(db, c, u, int(now))   # Overdue debts are taken from the wallet before any new spending.
         if op == 'create':
             q = ' '.join(str(b.get('q') or '').split())
             options = [' '.join(str(x).split())[:30] for x in (b.get('options') or ['Да', 'Нет'])]

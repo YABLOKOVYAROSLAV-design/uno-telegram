@@ -55,7 +55,7 @@ class Admin(TestCase):
         self.assertIn('недостаточно', self.cmd('/admin take 9000'))
         self.assertEqual(self.safe(), 3000)
         with closing(self.connect()) as db:
-            self.assertEqual(bank.fund_total(db, CHAT), 2000)   # only the take that went through
+            self.assertEqual(bank.fund_total(db, CHAT), 0)      # a take burns, it never tops up the fund
         self.assertIn('Ответьте', self.cmd('/admin give 10', target=None))
         self.assertIn('сумму', self.cmd('/admin give -10'))
 
@@ -75,7 +75,7 @@ class Admin(TestCase):
                 bank.log(db, CHAT, q, 0, 'award', 10000, 10000, 'test')
                 club.account(db, CHAT, 'durak', q, q)
                 club.transfer(db, CHAT, 'durak', q, -100)
-            s = dict(club.table('durak', 9), phase='game', ps=['1', '2'], names={'1': 'A', '2': 'B'}, stake=100)
+            s = dict(club.table('durak', 9), phase='game', ps=['1', '2'], names={'1': 'A', '2': 'B'}, stake=100, tour=False)
             db.execute('INSERT INTO club_tables VALUES(?,?,?)', (CHAT, 'durak', json.dumps(s)))
         self.assertIn('A, B', self.cmd('/admin reset durak'))
         with closing(self.connect()) as db:

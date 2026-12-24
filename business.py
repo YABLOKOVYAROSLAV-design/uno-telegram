@@ -1017,6 +1017,7 @@ def install(app, connect, auth):
             bank.ensure(db, r[0], u, n)
             t=int(time.time())
             if economy.started(db,r[0]):bank.daily(db,r[0],u,t)
+            bank.collect_user(db, r[0], u, t)   # Overdue debts are taken from the wallet before any new spending.
             return act(db, r[0], u, b, t)
 
     async def api(request):

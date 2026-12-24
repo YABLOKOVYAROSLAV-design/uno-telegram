@@ -1147,6 +1147,8 @@ def install(app, connect, auth):
             db.execute('BEGIN IMMEDIATE')
             room = db.execute('SELECT chat FROM rooms WHERE key=?', (key,)).fetchone()
             check(room, 'Откройте /stocks из группы')
+            bank.ensure(db, room[0], u, name)
+            bank.collect_user(db, room[0], u, now_ts())   # Overdue debts are taken from the wallet before any new spending.
             return account(db, room[0], u, name, b, now_ts())
     session_box = {}
 

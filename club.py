@@ -1014,6 +1014,7 @@ def transition(db,chat,key,s,p,name,a,photo=""):
     elif op=='ready':
         if p in s['ready']:s['ready'].remove(p)
         else:
+            if money:bank.collect_user(db,chat,p,int(time.time()))   # Overdue debts are taken from the wallet before any new spending.
             require(not money or wallet(db,chat,k,p)[0]>=cost,'Не хватает ₽ в кошельке. Уменьшите взнос.')
             s['ready'].append(p)
     elif op=='start':
@@ -1022,6 +1023,9 @@ def transition(db,chat,key,s,p,name,a,photo=""):
             require(len(ps)>=tourney.MIN_PLAYERS,f'В Турнире дня нужно минимум {tourney.MIN_PLAYERS} игрока. Или выключите турнир и играйте на кошелёк')
             s['tourDay']=tourney.day()
         for q in ps:
+            if money:
+                bank.collect_user(db,chat,q,int(time.time()))
+                require(wallet(db,chat,k,q)[0]>=cost,s['names'].get(q,'Игрок')+' · не хватает ₽ в кошельке')
             if money:transfer(db,chat,k,q,-cost)
         say(s,'Турнир дня · партия на фишки' if s.get('tour') else 'Партия началась')
         if k=='city':s['lockedMap']=chosen(s)

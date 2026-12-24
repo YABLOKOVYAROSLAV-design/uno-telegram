@@ -100,10 +100,15 @@ class Timer(TestCase):
         self.assertEqual(v['left10'], 60)
 
     def test_timer_off(self):
-        v = self.start('poker', timer10=0)
+        # Only a table without wallet buy-ins can switch the clock off.
+        self.rev = self.act('poker', '1')['rev']
+        self.act('poker', '1', 'join', rev=self.rev)
+        with self.assertRaisesRegex(ValueError, 'таймер хода нужен'):
+            self.act('poker', '1', 'config10', rev=self.rev, field='timer10', n=0)
+        v = self.start('nard', timer10=0)
         self.assertNotIn('left10', v)
         self.now += 1000
-        v = self.act('poker', '1')
+        v = self.act('nard', '1')
         self.assertFalse(v.get('moved10'))
         self.assertEqual(v['phase'], 'game')
 

@@ -932,7 +932,7 @@ function calendar32(b){
  return `<section class="box11 calendar32"><div class="between"><b>Календарь погашения</b><small>МСК</small></div>${items.length?items.map(row).join(''):'<small>Нет действующих долгов и выданных займов.</small>'}<small>Суммы рассчитаны по текущим договорам. При досрочном погашении график изменится.</small></section>`;
 }
 function capital32(b){
- const names={wallet:'Кошелёк',savings:'Вклад',tables:'За игровыми столами',sport:'Футбол · свои средства',forecasts:'Прогнозы',invest:'Биржа',business:'Доли бизнеса',peers:'Займы · чистая сумма',bank_debt:'Основной долг банка',pawn_debt:'Долг ломбарду'};
+ const names={wallet:'Кошелёк',savings:'Вклад',tables:'За игровыми столами',sport:'Футбол · свои средства',forecasts:'Прогнозы',invest:'Биржа',business:'Доли бизнеса',peers:'Займы · чистая сумма',bank_debt:'Основной долг банка',pawn_debt:'Долг ломбарду',overdue:'Долг по налогу и пени'};
  const p=b.capital_parts||{};return `<details class="box11 capital32"><summary><span>Капитал клуба</span><strong class="gold">${cash11(b.capital)}</strong></summary>${Object.entries(names).filter(([k])=>p[k]).map(([k,n])=>`<div class="line11"><span>${n}</span><b class="${p[k]<0?'minus':''}">${cash11(p[k])}</b></div>`).join('')||'<small>Пока нет активов</small>'}<small>Расчёт рейтинга: активы и чистые займы минус основной долг. Не означает доступный остаток.</small></details>`;
 }
 function vault12(v){
@@ -1029,7 +1029,7 @@ function bankPage11(page='bank',notice=''){
  <div class="line11"><span>Долг<small>${b.debt?'Автопогашение из кошелька':'Кредитов и займов нет'}</small></span><b class="${b.debt?'minus':'muted'}">${b.debt?'−'+cash11(b.debt):'0 ₽'}</b></div>
  ${b.economy?'':`<div class="line11"><span>Фрибет недели<small>Только футбол</small></span><b class="mint">${cash11(b.freebet)}</b></div>`}
  <div class="line11"><span>Бонус дня<small>Приходит в кошелёк при первом заходе за день</small></span><b class="mint">+${cash11(b.daily)}</b></div>
- <div class="line11"><span>Налог на богатство<small>${b.economy?'До 300 тыс. без налога. С превышения до 1 млн 1%, до 5 млн 2%, далее 3%.':b.tax?'Спишется в понедельник: 1% с капитала выше 100 000 ₽, 2% выше 300 000 ₽':'Не платите: капитал ниже 100 000 ₽. Кредит не считается'}</small></span><b class="${b.tax?'minus':'muted'}">${b.tax?'−'+cash11(b.tax):'0 ₽'}</b></div>
+ <div class="line11"><span>Налог на богатство<small>${b.economy?'До 300 тыс. без налога. С превышения до 1 млн 1%, до 5 млн 2%, далее 3%.':b.tax?'Спишется в понедельник: 1% с капитала выше 100 000 ₽, 2% выше 300 000 ₽':'Не платите: капитал ниже 100 000 ₽. Кредит не считается'}${b.taxnote?'<br>'+esc(b.taxnote):''}</small></span><b class="${b.tax?'minus':'muted'}">${b.tax?'−'+cash11(b.tax):'0 ₽'}</b></div>${b.overdue&&b.overdue.total?`<div class="box11"><div class="between"><b class="minus">Просрочка · ${cash11(b.overdue.total)}</b></div>${b.overdue.debts.map(d=>`<div class="line11"><span>${esc(d.title)}<small>Срок ${date12(d.due)}${d.days?' · '+d.days+' дн.':''}${d.fine?' · пени '+cash11(d.fine):''}</small></span><b class="minus">−${cash11(d.left+d.fine)}</b></div>`).join('')}<small>${esc(b.overdue.rules)}</small></div>`:''}
  <div class="line11"><span>Фонд клуба<small>${b.economy?'Половина налогов, процентов и комиссий делится поровну раз в неделю':'Комиссия столов и налог на богатство'}</small></span><b class="gold">${cash11(b.fund)}</b></div>
  ${act11('peers','Займы между игроками'+(b.peers.incoming?' · новых '+b.peers.incoming:''),'primary wide')}</div>${vault12(b.vault)}
 

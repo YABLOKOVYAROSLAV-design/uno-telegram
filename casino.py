@@ -190,6 +190,7 @@ def transact(connect,auth,a):
         today=day(t)
         bank.ensure(db,chat,uid,name)
         bank.daily(db,chat,uid,t)
+        bank.collect_user(db,chat,uid,t)   # Overdue debts are taken from the wallet before any new spending.
         row=db.execute('SELECT stamp,balance,rev,body FROM arcade13 WHERE chat=? AND uid=?',(chat,uid)).fetchone()
         stamp,_,rev,body=row or (today,0,0,'{"round":null,"history":[]}')
         s=json.loads(body)
