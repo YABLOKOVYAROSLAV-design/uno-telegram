@@ -705,6 +705,247 @@ dialog:has(.arc13){background:linear-gradient(145deg,#172139,#090d19 53%,#121629
 
 /* P32 bank: keep comparison and repayment dates in the wallet. */
 .calendar32,.capital32{padding:12px;gap:8px}.calendar32 .due32{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px;align-items:start;padding:9px 0;border-top:1px solid #ffffff15}.due32>div{min-width:0}.due32 small{display:block;margin-top:3px;overflow-wrap:anywhere}.due32>b{white-space:nowrap;font-size:13px}.capital32 summary{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;min-height:44px}.capital32 summary strong{font-size:17px;overflow-wrap:anywhere}.capital32[open] summary{border-bottom:1px solid #ffffff15}
+/* Новогодний сезон, волна 1 */
+html[data-p30-page=club] #root:has(.hub52){padding:0 max(13px,var(--p30-safe-right)) calc(110px + var(--p30-safe-bottom)) max(13px,var(--p30-safe-left))}
+body[data-ny=on] :is(#root,#head){position:relative;z-index:1}
+#nySnow{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;display:none}
+body[data-ny=on] #nySnow{display:block}
+#nySnow::before,#nySnow::after{content:'';position:absolute;left:0;right:0;top:-240px;bottom:0;background-image:radial-gradient(1.6px 1.6px at 22px 36px,#fffc,transparent),radial-gradient(1.2px 1.2px at 120px 90px,#fff9,transparent),radial-gradient(2px 2px at 190px 160px,#fffa,transparent),radial-gradient(1.2px 1.2px at 70px 200px,#fff8,transparent);background-size:240px 240px;opacity:.55;animation:ny-snow 22s linear infinite;will-change:transform}
+#nySnow::after{background-size:320px 320px;top:-320px;opacity:.3;animation-duration:34s}
+#nySnow::after{animation-name:ny-snow2}
+@keyframes ny-snow{to{transform:translate3d(0,240px,0)}}
+@keyframes ny-snow2{to{transform:translate3d(-40px,320px,0)}}
+.sf52{width:1em;height:1em;flex:none;vertical-align:-.13em;fill:none;stroke:#9fdcff;stroke-width:2.3;stroke-linecap:round}
+.flk52{display:inline-flex;align-items:center;gap:3px;font-weight:800;white-space:nowrap}
+.flk52.big52{font-size:18px;color:#fff}
+.clk52{width:15px;height:15px;flex:none;vertical-align:-.2em}
+.chk52{width:18px;height:18px;flex:none}.chk52 circle{fill:#2fd17f}.chk52 path{fill:none;stroke:#0b1a12;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+.lock52{width:14px;height:14px;flex:none;fill:none;stroke:#8d8fb0;stroke-width:1.6}
+.ny-art{display:block;overflow:visible}
+.ny52{position:relative;overflow:hidden;border-radius:22px;border:1px solid #ffffff21;padding:28px 15px 15px;color:#fff;background:radial-gradient(90% 60% at 100% 100%,#5a1a3c88,transparent 70%),radial-gradient(70% 50% at 0 0,#3b3f8a66,transparent 70%),linear-gradient(165deg,#272a5e,#1d1f45 50%,#2a1938);box-shadow:inset 0 1px #ffffff14}
+.ny52 h2{font-size:22px;font-weight:800;letter-spacing:-.5px;color:#fff}
+.sub52{font-size:13px;color:#b9bcdb;margin-top:3px}.sub52 em{font-style:normal;font-weight:800;color:#ffd77f}
+.garland52{position:absolute;top:0;left:0;width:100%;height:26px;pointer-events:none}
+.bulb52{animation:ny-tw 2.6s ease-in-out infinite}.bulb52:nth-of-type(3n){animation-delay:-.9s}.bulb52:nth-of-type(3n+1){animation-delay:-1.7s}
+@keyframes ny-tw{50%{opacity:.55}}
+.pill52{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:9px;background:#ffffff12;color:#c5c6e2;font-size:11.5px;font-weight:700;white-space:nowrap}
+.pill52.ok52p{background:#1b3a2b;color:#61e3a2;font-size:13px}.pill52.dim52{color:#9a9cb8}
+.pill52.red52{border:1px solid #ff5a6e66;background:#3a1420;color:#ff9aa8;padding:4px 10px;border-radius:99px;font-size:12px}
+.between.head52{align-items:baseline;margin-top:4px;gap:10px}.head52 h2,.head52 h3{font-size:22px;font-weight:800;letter-spacing:-.5px;white-space:nowrap}
+.head52>small{color:#a7a9c8;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.head52>small .clk52{margin-right:4px}
+.left52{display:grid!important;text-align:left;justify-items:start;gap:2px}.left52 small{display:block}
+
+/* home card */
+.home52{padding-top:32px}
+.home52 .top52{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;padding:0;margin:0;min-height:0;border:0;background:none;box-shadow:none;text-align:left;color:inherit}
+.t52{flex:1;display:grid;gap:4px;justify-items:start;min-width:0}
+.t52>small{font-size:11px;letter-spacing:1.7px;text-transform:uppercase;font-weight:800;color:#9fdcff}
+.t52>b{font-size:clamp(20px,5.8vw,24px);font-weight:800;letter-spacing:-.6px;line-height:1.1}
+.bal52{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:6px 13px;border-radius:99px;background:#0c1330b3;border:1px solid #9fdcff33;color:#c9d3ff;font-size:13px;font-weight:700}
+.bal52 b{font-size:17px;color:#fff;font-weight:800}.bal52 .sf52{font-size:16px}
+.ring52{position:relative;flex:none;width:clamp(76px,22vw,88px)}.ring52 .mini52{width:100%;height:auto}
+.ring52 em{position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);white-space:nowrap;font-style:normal;background:#ffd77f;color:#2a1a05;border-radius:99px;padding:2px 8px;font-size:11.5px;font-weight:800}
+.home52 .gift52{display:flex;align-items:center;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid #ffffff1c}
+.box52{flex:none;width:44px;height:44px;border-radius:13px;display:grid;place-items:center;background:#3a1424;border:1px solid #ff5a6e55}.box52 svg{width:32px;height:32px}
+.home52 .gift52>.clip{flex:1;display:grid;gap:1px}.home52 .gift52 b{font-size:15px;font-weight:800}
+.home52 .gift52 small{font-size:13px;color:#d9dbf0;font-weight:700;display:block}.home52 .gift52 small em{font-style:normal;color:#ffd77f;font-weight:800}
+.home52 .gift52>button{flex:none;padding:10px 13px;font-size:14px;min-height:44px}
+.go52{background:#ffffff14!important}
+.burn52{display:block;margin-top:8px;color:#ffb3bf;font-size:12px}
+
+/* hub header and tabs */
+#head .back52 svg{width:20px;height:20px}
+#head .back52{flex:none;width:44px;height:44px;min-height:44px;padding:0;display:grid;place-items:center;border-radius:50%;background:#ffffff0d;border:1px solid #ffffff1c;color:#fff}
+#head .ttl52{flex:1;display:grid;gap:1px;min-width:0}
+#head .ttl52 b{font-size:clamp(17px,5.2vw,21px);font-weight:800;letter-spacing:-.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#head .ttl52 small{display:flex;align-items:center;gap:4px;color:#9fdcff;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden}
+#head .chip52{flex:none;display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:99px;background:#10213a;border:1px solid #9fdcff44}
+#head .chip52 b{font-size:17px;font-weight:800}#head .chip52 .sf52{font-size:18px}
+.hub52{gap:12px}
+.tabs52{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -2px;padding:2px}.tabs52::-webkit-scrollbar{display:none}
+.tabs52 button{flex:none;min-height:42px;padding:9px 15px;border:0;border-radius:15px;background:#22233a;color:#c5c6e2;font-weight:700;font-size:14px;box-shadow:none}
+.tabs52 button.on{background:#bba4ff;color:#19102f}
+.load52{text-align:center;color:#b5b6cd}
+
+/* calendar */
+.cal52 .sub52{margin-bottom:12px;font-size:12.5px}
+.grid52{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.day52{position:relative;display:grid;justify-items:center;align-content:space-between;gap:3px;min-height:84px;padding:7px 3px 8px;border-radius:16px;background:#1b1c3bd9;border:1px solid #ffffff14;min-width:0}
+.day52>small{justify-self:start;padding-left:4px;font-size:11px;color:#a7a9c8;font-weight:700}
+.day52>.chk52,.day52>.lock52,.day52>.rare52{position:absolute;top:7px;right:6px}
+.day52>.ny-art{width:34px;height:30px}
+.day52>b{font-size:13px;font-weight:800;color:#c8c9e0;white-space:nowrap}
+.day52.done52{border-color:#34d38a40;background:#18263acc}.day52.done52>b{color:#ffd77f}
+.rare52{width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#e3d8ff,#8a6cf0 55%,#4a2fb0);box-shadow:0 0 0 2px #bba4ff55}
+.today52{padding:22px 3px 7px;border:2px solid #ffd77f99;color:#fff;min-height:84px;align-content:end;box-shadow:0 0 18px #ff5a6e66;background:linear-gradient(90deg,transparent calc(50% - 4px),#ffd77fcc calc(50% - 4px),#ffd77fcc calc(50% + 4px),transparent calc(50% + 4px)),linear-gradient(180deg,transparent 22%,#ffd77fcc 22%,#ffd77fcc calc(22% + 6px),transparent calc(22% + 6px)),linear-gradient(180deg,#ff7584,#d9243c 62%,#b51a33)}
+.today52 .bow52{position:absolute;top:2px;left:50%;width:44px;height:20px;transform:translateX(-50%)}
+.today52 .amt52{position:relative;padding:2px 8px;border-radius:99px;background:#7a1024e6;color:#fff;font-size:12.5px}
+.today52 .go52b{position:relative;padding:3px 10px;border-radius:10px;background:#cbfc67;color:#18200d;font-size:12px;font-weight:800;box-shadow:0 2px #91c641}
+.final52{display:flex;align-items:center;justify-content:flex-start;gap:10px;text-align:left;padding:10px 12px;border-color:#ffd77f55;background:linear-gradient(135deg,#3d3020,#2a2236 70%)}
+.final52>span:not(.fg52){display:grid;gap:1px;min-width:0;flex:1}
+.final52 small{font-size:11.5px;color:#e7cf96;font-weight:700}.final52 small:last-child{color:#d6d0e2;font-weight:600}
+.final52 b{font-size:clamp(18px,5.4vw,22px);font-weight:800;color:#ffd77f;white-space:nowrap}.final52 b em{font-style:normal;font-size:12px;color:#9fdcff;display:inline-flex;gap:2px;align-items:center}
+.fg52{flex:none}.fg52 svg{width:54px;height:50px}
+.leg52{position:absolute;top:8px;right:8px;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3c4,#ffd77f 50%,#c98d2c);box-shadow:0 0 0 2px #ffd77f55}
+.final52>button{flex:none;padding:8px 12px;min-height:40px}.final52>.chk52{position:absolute;top:8px;right:8px}
+.streak52{margin-top:14px;padding-top:12px;border-top:1px solid #ffffff17}
+.streak52 b{font-size:15px;font-weight:800}.streak52 b span{font-weight:600;color:#c7c9e3}
+.streak52 small{font-size:13px;color:#c7c9e3;white-space:nowrap}.streak52 small em{font-style:normal;color:#ffd77f;font-weight:800}
+.bars52{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px;margin-top:9px}
+.bars52 i{height:7px;border-radius:4px;background:#ffffff1a}.bars52 i.on{background:#34d38a}.bars52 i.now{background:#ffd77f}
+.charm52{display:flex;align-items:center;gap:12px;padding:14px;border-radius:20px;background:#1a1b2b;border:1px solid #ffffff14}
+.shield52{flex:none}.shield52 svg{width:42px;height:46px}
+.charm52>span:nth-child(2){flex:1;display:grid;gap:2px;min-width:0}
+.charm52 b{font-size:17px;font-weight:800;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.charm52 small{font-size:13px;color:#b5b6cd;display:block}
+.charm52>button{flex:none;padding:8px 12px}
+.note52{display:block;text-align:center;color:#9a9cb8;font-size:13px;margin-bottom:4px}.note52 b{color:#d9dbf0}
+
+/* tree */
+.top52s{align-items:flex-start}.top52s>div{min-width:0}.pct52{white-space:nowrap;font-size:34px;font-weight:800;color:#ffd77f;letter-spacing:-1px;line-height:1}
+.treebox52{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:4px;margin-top:6px;align-items:stretch}
+.treebox52 .tree52{width:100%;height:auto}
+.track52{position:relative;min-height:300px}
+.rail52{position:absolute;left:10px;top:12px;bottom:12px;width:6px;border-radius:3px;background:#ffffff17}
+.rail52 i{position:absolute;left:0;right:0;bottom:0;height:calc(100% * var(--f));border-radius:3px;background:linear-gradient(#f1f37a,#cbfc67)}
+.now52{position:absolute;right:calc(100% - 4px);top:calc(12px + (100% - 24px) * var(--k));transform:translateY(-50%);padding:3px 9px;border-radius:99px;background:#ffd77f;color:#2a1a05;font-size:12px;font-weight:800;z-index:2}
+.track52 ol{list-style:none;margin:0;padding:0}
+.track52 li{position:absolute;left:0;right:0;top:calc((100% - 24px) * var(--k));display:grid;grid-template-columns:26px minmax(0,1fr);column-gap:8px;align-items:start}
+.track52 li>i{grid-row:span 2;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:800;background:#2a2c48;border:2px solid #4a4c6a;position:relative;z-index:1}
+.track52 li>i svg{width:18px;height:18px}
+.track52 li b{font-size:13px;font-weight:800;line-height:1.25}.track52 li small{font-size:11.5px;line-height:1.25;color:#b5b6cd}
+.track52 .done52>i{background:#1d3d2e;border-color:#34d38a;color:#5fe0a0}.track52 .done52 b{color:#6ee0a0}
+.track52 .next52>i{background:#3a1a20;border-color:#ffd77f}.track52 .next52 b{color:#ffd77f}
+.happy52{display:flex;align-items:center;gap:10px;margin-top:10px;padding:10px 12px;border-radius:16px;background:#0f1430d9;border:1px solid #ffffff1f}
+.happy52 svg{flex:none;width:34px;height:34px}.happy52>span{display:grid;gap:1px;min-width:0}
+.happy52 b{font-size:14px;font-weight:800}.happy52 b em{font-style:normal;color:#9fdcff}.happy52 small{color:#b5b6cd;font-size:12.5px}
+.happy52.gold52{border-color:#ffd77f44}.happy52.gold52 b em{color:#ffd77f}
+.today52s{display:block;margin-top:8px;color:#a7a9c8;font-size:12px}
+.people52{display:grid;gap:4px}.people52 h3{font-size:18px;font-weight:800;white-space:nowrap}
+.who52{display:grid;grid-template-columns:12px 28px minmax(0,1fr) minmax(36px,62px) 46px 52px;gap:7px;align-items:center;padding:6px 5px;border-radius:12px;font-size:14.5px;font-weight:700}
+.who52>b{font-size:14px;color:#8d8fb0}.who52>b.gold{color:#ffd77f}
+.who52.me52{background:#ffffff0e}
+.ava52{width:28px;height:28px;border-radius:50%;display:block;text-align:center;line-height:28px;color:#1a1b2b;font-size:13px;font-weight:800}
+.who52 .clip em{font-style:normal;margin-left:4px;padding:1px 5px;border-radius:6px;background:#ffffff1c;color:#c5c6e2;font-size:10px}
+.bar52{height:6px;border-radius:3px;background:#ffffff12;overflow:hidden}.bar52>i{display:block;height:100%;border-radius:3px}
+.who52 strong{text-align:right;font-size:14px;white-space:nowrap}
+.toy52{display:inline-block;width:9px;height:9px;margin-left:4px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3c4,#ffd77f 50%,#c98d2c)}
+.pz52{display:inline-flex;align-items:center;justify-content:center;gap:3px;padding:3px 6px;border-radius:99px;background:#10213a;border:1px solid #9fdcff44;font-size:12px;font-weight:800}.pz52.no52{visibility:hidden}
+
+/* tasks */
+.task52{display:grid;grid-template-columns:46px minmax(0,1fr);gap:12px;align-items:center;padding:12px 14px;border-radius:20px;background:#1a1b2b;border:1px solid #ffffff14}
+.ti52{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;border:1px solid}.ti52 svg{width:30px;height:30px}
+.easy52 .ti52{background:#173528;border-color:#2fbf7a55}.medium52 .ti52{background:#142640;border-color:#6fb6ff55}.hard52 .ti52{background:#3a1822;border-color:#ff5a6e55}
+.tier52{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;font-weight:800}
+.easy52 .tier52{color:#5fe0a0}.medium52 .tier52{color:#8fc7ff}.hard52 .tier52{color:#ff8095}
+.rw52{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:#fff;white-space:nowrap}.rw52 em{font-style:normal;color:#bba4ff;font-weight:700}
+.task52 b{display:block;font-size:15px;font-weight:700;margin:3px 0 8px}
+.pr52{display:flex;align-items:center;gap:10px}.pr52>i{flex:1;height:7px;border-radius:4px;background:#ffffff12;overflow:hidden}.pr52>i>i{display:block;height:100%;border-radius:4px}
+.pr52 small{font-size:12.5px;font-weight:800;color:#fff}
+.easy52 .pr52>i>i{background:#34d38a}.medium52 .pr52>i>i{background:#8fc7ff}.hard52 .pr52>i>i{background:#ff6f86}
+.task52.done52{border-color:#34d38a55;background:#182621}
+.duo52{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.all52{display:flex;align-items:center;gap:8px;padding:10px 11px;border-radius:18px;background:#2a2210;border:1px solid #ffd77f55;min-width:0}
+.all52>.ny-art{flex:none;width:26px;height:26px}.all52>span:nth-child(2){display:grid;min-width:0}.all52 b{font-size:14px;font-weight:800}
+.all52 small{font-size:12px;color:#e7dcc0;display:flex;align-items:center;gap:2px;white-space:nowrap}
+.dots52{margin-left:auto;display:flex;gap:3px}.dots52 i{width:7px;height:7px;border-radius:50%;background:#ffffff33}.dots52 i.on{background:#34d38a}
+.all52.got52{border-color:#34d38a}
+.reroll52{display:flex;align-items:center;gap:8px;padding:10px 11px;border-radius:18px;background:#1a1b2b;border:1px solid #ffffff14;text-align:left;min-width:0}
+.reroll52 svg{flex:none;width:22px;height:22px;color:#c5c6e2}.reroll52>span{display:grid;min-width:0}
+.reroll52 b{font-size:14px;font-weight:800}.reroll52 small{font-size:12px;color:#a7a9c8}.reroll52 small em{font-style:normal;color:#cbfc67;font-weight:800;white-space:nowrap}
+
+/* pass */
+.ph52{display:flex;align-items:center;gap:12px}.ph52 small{color:#b5b6cd;font-size:13px}
+.lv52{flex:none;width:52px;height:52px;border-radius:15px;border:2px solid #ffd77f;background:#2a1d0c;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.lv52 small{font-size:10px;text-transform:uppercase;letter-spacing:1px;color:#ffd77f!important;font-weight:800}.lv52 b{font-size:22px;font-weight:800;color:#ffd77f}
+.xp52{margin-top:12px}.xp52 small{font-size:13px;color:#b5b6cd}.xp52 small b{color:#fff;font-weight:800}.xp52 .blue52{color:#8fc7ff}
+.xpb52{height:10px;border-radius:5px;background:#ffffff14;margin:6px 0 14px;overflow:hidden}.xpb52 i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#9fdcff,#cbfc67)}
+.lvl52{list-style:none;display:flex;gap:0;overflow-x:auto;scrollbar-width:none;margin:0 -15px;padding:2px 15px 4px}.lvl52::-webkit-scrollbar{display:none}
+.lvl52 li{flex:none;width:52px;padding:0 3px;display:flex;flex-direction:column;align-items:center;gap:8px;background:linear-gradient(#ffffff1a,#ffffff1a) 0 17px/100% 3px no-repeat}
+.lvl52 li.got{background:linear-gradient(#cbfc67,#cbfc67) 0 17px/100% 3px no-repeat}.lvl52 li:first-child{background-position:100% 17px;background-size:50% 3px}.lvl52 li:last-child{background-size:50% 3px}
+.lvl52 li>i{flex:none;width:32px;height:32px;margin-top:2px;border-radius:50%;display:block;text-align:center;line-height:28px;font-style:normal;font-size:13px;font-weight:800;background:#22233a;border:2px solid #ffffff1f;color:#c5c6e2}
+.lvl52 li.got>i{background:#1d2a12;border-color:#cbfc67;color:#cbfc67}
+.lvl52 li.cur>i{width:36px;height:36px;margin-top:0;line-height:32px;background:#cbfc67;color:#18200d;border-color:#cbfc67}
+.lvl52 li.nx{width:102px}.lvl52 li.nx>i{width:36px;height:36px;margin-top:0;line-height:32px;background:#2a1d0c;border-color:#ffd77f;color:#ffd77f}
+.pz52b{width:100%;min-height:70px;padding:6px 3px;border-radius:12px;background:#ffffff08;border:1px solid #ffffff14;display:grid;justify-items:center;align-content:center;gap:3px;text-align:center}
+.pz52b>b{font-size:12.5px;font-weight:800;line-height:1.15}.lvl52 li.got .pz52b>b{color:#b5b6cd}
+.lvl52 li.nx .pz52b{border-color:#ffd77f;background:#2a1d0c}.lvl52 li.nx .pz52b>b{color:#ffd77f;font-size:15px}
+.pz52b.wide52{padding:6px}
+.bst52{display:flex;align-items:center;gap:4px;padding:3px 6px;border-radius:9px;background:#00000040;text-align:left}.bst52 svg{width:12px;height:15px;flex:none}
+.bst52>span{font-size:11px;font-weight:800;line-height:1.15;color:#fff}.bst52 small{display:block;color:#cbfc67;font-size:10.5px}
+.st52{display:grid;place-items:center;min-height:16px}.st52 .chk52{width:16px;height:16px}.st52 em{font-style:normal;font-size:10px;font-weight:800;color:#cbfc67}
+.pass52>button.primary{margin-top:12px}
+.cap52{display:block;margin:14px 0 6px;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;font-weight:800;color:#a7a9c8}
+.ahead52{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.ah52{display:block;padding:8px 9px;border-radius:14px;background:#ffffff08;border:1px solid #ffffff14;min-width:0}
+.ah52 i{font-style:normal;margin-right:5px;padding:1px 6px;border-radius:7px;background:#ffffff17;font-size:12px;font-weight:800}
+.ah52 b{font-size:13px;font-weight:800;color:#ffd77f;white-space:nowrap}.ah52 small{display:block;margin-top:4px;font-size:11.5px;color:#c5c6e2;white-space:nowrap}
+.boosts52,.lvls52{display:grid;gap:8px}.boosts52 h3,.lvls52 h3{font-size:18px;font-weight:800;white-space:nowrap}
+.boost52{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #ffffff12}
+.bi52{flex:none;width:52px;height:40px;border-radius:12px;display:block;text-align:center;line-height:40px;background:#2a1d0c;color:#ffd77f;font-weight:800}
+.boost52>.bt52{flex:1;display:grid;min-width:0}.bt52 small{display:block}.boost52 b{font-size:14px}.boost52>button{flex:none;padding:8px 12px}
+.on52 .bi52{background:#1d2a12;color:#cbfc67}.expired52,.done52.boost52{opacity:.6}
+.grid30{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.grid30 span{display:grid;justify-items:center;padding:5px 2px;border-radius:10px;background:#ffffff08;font-size:11px;font-weight:700;white-space:nowrap}
+.grid30 i{font-style:normal;font-size:12px;font-weight:800;color:#a7a9c8}.grid30 em{font-style:normal;color:#cbfc67;font-size:10px}.grid30 .got{background:#1d2a12}
+
+/* shop */
+.lead52{margin-top:-6px}
+.ex52{display:grid;gap:10px}
+.exr52{display:flex;align-items:center;gap:12px}.exr52>span:last-child{display:grid;gap:2px;justify-items:start;min-width:0}
+.pic52.sq52{flex:none;width:64px;height:64px;border-radius:16px;background:#3a2e12;border:1px solid #ffd77f33;display:grid;place-items:center}.sq52 svg{width:54px;height:54px}
+.exr52 b{font-size:17px;font-weight:800}.exr52 small{font-size:13px;color:#c5c6e2;display:block}
+.exc52{display:flex;align-items:center;gap:8px}
+.step52{flex:none;display:flex;align-items:center;gap:2px;padding:3px;border-radius:14px;background:#0d0e18;border:1px solid #ffffff1f}
+.step52 button{width:36px;height:36px;min-height:36px;padding:0;border-radius:11px;background:#22233a;border:0;font-size:20px;line-height:1}
+.step52 b{min-width:58px;display:inline-flex;justify-content:center;align-items:center;gap:3px;font-size:15px;font-weight:800}
+.get52{display:grid;min-width:0}.get52 small{font-size:11px}.get52 b{font-size:18px;font-weight:800;color:#ffd77f;white-space:nowrap}
+.exc52>button,.exc52>.why52{margin-left:auto;flex:none}.exc52>button{padding:10px 14px}
+.sec52{font-size:19px;font-weight:800;letter-spacing:-.4px;margin-top:4px}
+.two52{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.item52{display:grid;gap:4px;align-content:start;padding:8px 8px 12px;border-radius:20px;background:#1a1b2b;border:1px solid #ffffff14;min-width:0}
+.item52 .pic52{position:relative;height:88px;border-radius:14px;display:flex;align-items:center;justify-content:center;overflow:hidden;border:1px solid #ffffff12}
+.item52 .pic52 svg{height:76px;width:auto;max-width:100%}
+.green52 .pic52{background:radial-gradient(circle at 50% 70%,#2a5a3a,#13261d)}.blue52 .pic52{background:radial-gradient(circle at 50% 60%,#1f3d66,#0f1a30)}.item52.red52 .pic52{background:radial-gradient(circle at 50% 60%,#5a1a2a,#2c0d16)}
+.bd52{position:absolute;top:6px;left:6px;padding:2px 7px;border-radius:8px;background:#000000a0;color:#fff;font-size:11px;font-weight:700}.bd52.r52{left:auto;right:6px;background:#ffd77f;color:#2a1a05;font-weight:800}
+.item52>b,.item52 div>b{font-size:16px;font-weight:800;margin-top:4px;padding:0 4px}
+.item52 small{font-size:12.5px;color:#b5b6cd;padding:0 4px;line-height:1.35}
+.buy52{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 4px 0}
+.buy52>button{padding:8px 14px;min-height:40px}
+.item52.wide52{grid-template-columns:112px minmax(0,1fr);gap:10px;padding:8px}.item52.wide52 .pic52{height:100%;min-height:104px}
+.item52.wide52>div:last-child{display:grid;gap:4px;align-content:center;min-width:0}.item52.wide52 b{padding:0;margin:0}.item52.wide52 small{padding:0}
+.odds52{display:flex;flex-wrap:wrap;gap:4px;align-items:center}.odds52 i{font-style:normal;padding:2px 7px;border-radius:8px;background:#1d3550;color:#9fdcff;font-size:11.5px;font-weight:800}
+.odds52 i.r{background:#2e2350;color:#bba4ff}.odds52 i.l{background:#3a2e12;color:#ffd77f}.odds52 small{font-size:10.5px;color:#a7a9c8}
+.item52.wide52 .buy52{padding:2px 0 0}
+.three52{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cos52{display:grid;gap:3px;align-content:start;padding:6px 6px 8px;border-radius:18px;background:#1a1b2b;border:1px solid #ffffff14;min-width:0}
+.cos52 .pic52{height:84px;border-radius:12px;display:grid;place-items:center;background:#1d2a4a;border:1px solid #ffffff12}.cos52 .pic52 svg{height:70px;width:auto;max-width:100%}
+.cos52:nth-child(2) .pic52{background:#183024}.cos52:nth-child(3) .pic52{background:#3a1420}
+.cos52>b{font-size:14px;font-weight:800;margin-top:4px;padding:0 3px}.cos52>small{font-size:11.5px;color:#b5b6cd;min-height:2.7em;padding:0 3px;line-height:1.3}
+.cos52>.flk52{padding:0 3px;font-size:16px}
+.cos52>button,.cos52>.have52,.cos52>.why52{width:100%;margin-top:4px;min-height:38px;padding:8px 4px}
+.have52{display:flex;align-items:center;justify-content:center;gap:4px;border:1px solid #34d38a55;background:#14271e;color:#5fe0a0;border-radius:12px;padding:8px;font-size:13px;font-weight:800}
+.why52{display:block;background:#ffffff0d;color:#a7a9c8;border-radius:12px;padding:8px 10px;font-size:12px;text-align:center;font-weight:700}
+.buy52 .why52{padding:6px 8px}
+
+/* gift opening */
+@keyframes ny-shake{25%{transform:rotate(-4deg)}75%{transform:rotate(4deg)}}
+@keyframes ny-pop{40%{transform:scale(1.08)}}
+@keyframes ny-lid{to{transform:translateY(-14px) rotate(-22deg);opacity:0}}
+@keyframes ny-fly{0%{transform:translate(-50%,0);opacity:0}20%{opacity:1}100%{transform:translate(-50%,-64px);opacity:0}}
+.shake52{animation:ny-shake .32s ease-in-out infinite}
+.pop52{animation:ny-pop .45s ease-out}
+.pop52 .lid52{transform-box:fill-box;transform-origin:50% 100%;animation:ny-lid .45s ease-out forwards}
+.fly52{position:absolute;left:50%;top:34%;z-index:3;white-space:nowrap;font-size:17px;font-weight:800;color:#ffd77f;text-shadow:0 2px 6px #000a;pointer-events:none;animation:ny-fly .9s ease-out forwards;display:inline-flex;align-items:center;gap:2px}
+.fly52.f2{top:58%;color:#9fdcff;font-size:14px;animation-delay:.12s;opacity:0}
+
+/* calm modes */
+@media (prefers-reduced-motion:reduce){#nySnow::before,#nySnow::after,.bulb52,.shake52,.pop52,.pop52 .lid52{animation:none!important}.fly52{display:none}}
+body:is(.low22,.lite,[data-level=eco]) #nySnow{display:none!important}
+body:is(.low22,.lite,[data-level=eco]) :is(.bulb52,.shake52){animation:none}
+body:is(.low22,[data-level=eco]) .ny-art [filter]{display:none}
+@media (max-width:370px){.ny52{padding-left:12px;padding-right:12px}.grid52{gap:6px}.day52>b{font-size:12px}.who52{grid-template-columns:12px 26px minmax(0,1fr) 30px 44px 50px;gap:5px}.tabs52 button{padding:9px 12px}.step52 b{min-width:50px}.exc52>button{padding:10px 10px}.cos52>small{font-size:11px}}
+.final52.fnow52{border-color:#ffd77f;box-shadow:0 0 16px #ffd77f44}
 </style></head>
 <body><header id="head"></header><main id="root"></main><div role="status" id="notice"></div><dialog id="dialog"></dialog>
 <script>
@@ -755,6 +996,7 @@ function handCard(c,click=false,can=false,fresh=false){
 const cards=h=>h.map(c=>handCard(c)).join('');
 function openTable(k){
  window.closeTable46?.()
+ NY.open=false;NY.gen++;document.body.dataset.ny=''
  if(['uno','durak','poker','21','nard','city','mafia'].includes(k)){
   try{localStorage.setItem('p28.lastTable',k)}catch{}
  }
@@ -1386,6 +1628,7 @@ function club45(start='hall'){
  }})
 }
 function home(){
+ if(NY.open){if(s.season?.active){if(NY.s&&s.season.snow!==NY.s.snow&&Date.now()-NY.load>10000)nyLoad();return}NY.open=false;NY.gen++;try{tg?.BackButton?.hide()}catch{}}
  $('head').innerHTML=`<div class="brand34"><i aria-hidden="true"></i>P28 <span>Club</span></div><button class="purse17" data-a="b11:open:transactions" aria-label="История операций"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#bcead9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v5l4 2"/></svg>История</button>`;
  const list=['uno','durak','poker','21','nard','city','mafia'];
  const live=list.filter(k=>s.tables[k]?.n&&['lobby','game'].includes(s.tables[k].phase)).sort((a,b)=>(s.tables[b].mine-s.tables[a].mine)||(s.tables[b].phase==='game')-(s.tables[a].phase==='game'))
@@ -1397,6 +1640,7 @@ function home(){
  <button class="portal45" onclick="location.replace('/business?city=1'+launchHash)"><span><small>P28 CITY</small>Город</span><strong>3D ↗</strong></button>
  <button class="portal45" onclick="club45()"><span><small>P28 CLUB</small>Зал клуба</span><strong>3D ↗</strong></button></div>
  ${wallet37()}
+ ${nyCard52()}
  ${day41()}
  ${featured20(list,live)}
  ${live.length?`<div class="live34">${live.map(row).join('')}</div>`:''}
@@ -1404,7 +1648,7 @@ function home(){
  <div class="h17"><b>В клубе</b></div>
  <div class="services34">${[['go:stocks','Биржа','market'],['go:business','Бизнес','city'],['go:sport','Футбол','sport'],['go:markets','Прогнозы','forecast'],['arc:view','Казино','poker'],...(s.admin?[['go:admin','Админка','admin']]:[])].map(([a,label,icon])=>`<button data-a="${a}">${cover34(icon)}<b>${label}</b><span aria-hidden="true">›</span></button>`).join('')}</div>
  </div>${rail9()}`
- applyShelf20();
+ applyShelf20();nyLayer();
  for(const b of root.querySelectorAll('[data-filter20]'))b.onclick=()=>{shelf20=b.dataset.filter20;applyShelf20()};
 }
 // Real cards as the games draw them: .pc for card games, .uno17 like the Uno table.
@@ -1619,6 +1863,332 @@ function tourPts41(){
  const p=s.tourPts
  return '<div class="sheet"><b class="gold">Турнир дня</b>'+(p?Object.entries(p).sort((a,b)=>b[1]-a[1]).map(([q,n])=>'<div class="between"><span>'+name(q)+'</span><b>'+n+' очк.</b></div>').join(''):'<p>Партия закончилась после 23:00 и в зачёт не идёт.</p>')+'<small>Суммы в партии — турнирные фишки. Кошелёк не менялся.</small></div>'
 }
+// Новогодний сезон, волна 1: карточка на главной, хаб сезона (календарь, ёлка, задания, пропуск, лавка), снег и гирлянда.
+const NY={open:false,tab:'calendar',s:null,busy:false,skew:0,load:0,gen:0}
+const NYTABS=[['calendar','Календарь'],['tree','Ёлка'],['tasks','Задания'],['pass','Пропуск'],['shop','Лавка']]
+const nyCalm=()=>document.body.dataset.level==='eco'||document.body.matches('.low22,.low,.lite')||!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+const nyNow=()=>Math.floor((Date.now()+NY.skew)/1000)
+const nyMsk=(t,o)=>new Date(t*1000).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',...o})
+const nyPl=(n,a,b,c)=>{n=Math.abs(n)%100;const k=n%10;return n>10&&n<20?c:k===1?a:k>1&&k<5?b:c}
+const nyLeft=t=>{const n=Math.max(0,t-nyNow()),d=Math.floor(n/86400),h=Math.floor(n%86400/3600),m=Math.floor(n%3600/60);return {d,h,m}}
+const nyHM=t=>{const x=nyLeft(t);return (x.d?x.d+' д ':'')+(x.d||x.h?x.h+' ч ':'')+x.m+' мин'}
+// Vector art. Gradients and filters are declared per picture (ids get a unique suffix), so a hidden copy never breaks another.
+const D52={
+ gold:'<linearGradient id="$" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset=".45" stop-color="#ffd77f"/><stop offset="1" stop-color="#d99a3e"/></linearGradient>',
+ berry:'<linearGradient id="$" x1="0" y1="0" x2=".4" y2="1"><stop offset="0" stop-color="#ff7a88"/><stop offset=".5" stop-color="#e2384f"/><stop offset="1" stop-color="#a8182f"/></linearGradient>',
+ violet:'<linearGradient id="$" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e3d8ff"/><stop offset=".45" stop-color="#a98bff"/><stop offset="1" stop-color="#5a3bc4"/></linearGradient>',
+ pine1:'<linearGradient id="$" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3aa772"/><stop offset="1" stop-color="#1c6447"/></linearGradient>',
+ pine2:'<linearGradient id="$" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f9566"/><stop offset="1" stop-color="#175a3f"/></linearGradient>',
+ shade:'<linearGradient id="$" x1="0" y1="0" x2="1" y2="0"><stop offset=".5" stop-color="#03140d" stop-opacity="0"/><stop offset=".52" stop-color="#03140d" stop-opacity=".28"/><stop offset="1" stop-color="#03140d" stop-opacity=".42"/></linearGradient>',
+ trunk:'<linearGradient id="$" x2="1"><stop offset="0" stop-color="#7a4a2a"/><stop offset="1" stop-color="#4a2a16"/></linearGradient>',
+ ring:'<linearGradient id="$" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe7a6"/><stop offset="1" stop-color="#cbfc67"/></linearGradient>',
+ felt:'<radialGradient id="$" cx=".5" cy=".4" r=".7"><stop offset="0" stop-color="#2f8f63"/><stop offset="1" stop-color="#16503a"/></radialGradient>',
+ shine:'<radialGradient id="$" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></radialGradient>',
+ silver:'<linearGradient id="$" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#a9d6f2"/><stop offset="1" stop-color="#e9f6ff"/></linearGradient>',
+ glow:'<filter id="$" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="2.6"/></filter>',
+ glow4:'<filter id="$" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="4.5"/></filter>'}
+let nyId=0
+function nySvg(vb,body,cls='',attr=''){
+ const n=++nyId,used=[...new Set([...body.matchAll(/url\(#(\w+)\)/g)].map(m=>m[1]))]
+ return `<svg class="ny-art ${cls}" viewBox="${vb}" aria-hidden="true" ${attr}><defs>${used.map(k=>(D52[k]||'').replace('id="$"',`id="${k}${n}"`)).join('')}</defs>${body.replace(/url\(#(\w+)\)/g,(_,k)=>`url(#${k}${n})`)}</svg>`
+}
+const nyArm=(()=>{let d='';for(let i=0;i<6;i++){const a=(90+i*60)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),p=(r,x,y)=>`${(12+r*x).toFixed(2)} ${(12-r*y).toFixed(2)}`
+ d+=`M12 12L${p(10,c,s)}`;for(const k of[-1,1]){const b=a+k*.733,bx=12+5.5*c,by=12-5.5*s;d+=`M${bx.toFixed(2)} ${by.toFixed(2)}L${(bx+3.6*Math.cos(b)).toFixed(2)} ${(by-3.6*Math.sin(b)).toFixed(2)}`}}return d})()
+const sf52=(c='')=>`<svg class="sf52 ${c}" viewBox="0 0 24 24" fill="none" stroke="#9fdcff" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="${nyArm}"/></svg>`
+const flk=(n,c='')=>`<span class="flk52 ${c}">${fmt(n)}${sf52()}</span>`
+const star52=(cx,cy,R,r,n=5)=>'M'+Array.from({length:n*2},(_,i)=>{const q=i%2?r:R,a=(-90+i*180/n)*Math.PI/180;return (cx+q*Math.cos(a)).toFixed(1)+','+(cy+q*Math.sin(a)).toFixed(1)}).join(' L')+'Z'
+function gift52(cx,cy,s,{body='url(#berry)',ribbon='#ffd77f',lid='#ff6f7f',open=false}={}){
+ const box=`<rect x="-12" y="-4" width="24" height="17" rx="3" fill="${body}"/><rect x="-2.4" y="-4" width="4.8" height="17" fill="${ribbon}"/>`
+ const top=`<rect x="-14" y="-10" width="28" height="7.5" rx="2.5" fill="${lid}"/><rect x="-2.6" y="-10" width="5.2" height="7.5" fill="${ribbon}"/>`
+ const bow=`<path d="M0-10C-4-16-11-15-9-11.5-7.5-9.5-3-10 0-10ZM0-10C4-16 11-15 9-11.5 7.5-9.5 3-10 0-10Z" fill="${ribbon}"/><circle cy="-10" r="1.9" fill="${ribbon}"/>`
+ return `<g transform="translate(${cx} ${cy}) scale(${s})">${box}${open?`<g transform="translate(-3 -7) rotate(-14 0 -6)">${top}</g><rect x="-12" y="-4" width="24" height="3" fill="#000" opacity=".35"/>`:`<g class="lid52">${top}${bow}</g>`}</g>`
+}
+const DIM={body:'#2b2d4a',ribbon:'#5d5f86',lid:'#35375a'}
+function bauble52(cx,cy,r,fill,glow){
+ return (glow?`<circle cx="${cx}" cy="${cy}" r="${r*1.25}" fill="${glow}" opacity=".6" filter="url(#glow)"/>`:'')+`<rect x="${cx-r*.32}" y="${cy-r*1.22}" width="${r*.64}" height="${r*.38}" rx="${r*.1}" fill="#e6c27a"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}"/><ellipse cx="${cx-r*.38}" cy="${cy-r*.38}" rx="${r*.28}" ry="${r*.17}" fill="#fff" opacity=".55" transform="rotate(-30 ${cx-r*.38} ${cy-r*.38})"/>`
+}
+const BULB=['#ffd77f','#ff5a6e','#9fdcff','#cbfc67']
+function garland52(){
+ let d='M8 1',b=''
+ for(let i=0;i<6;i++){const a=8+i*57.3,z=a+57.3,m=(a+z)/2;d+=`Q${m.toFixed(1)} 17 ${z.toFixed(1)} 1`
+  for(let k=1;k<=3;k++){const t=k/4,x=(1-t)**2*a+2*(1-t)*t*m+t*t*z,y=2*(1-t)*t*16+1,c=BULB[(i*3+k)%4]
+   b+=`<g class="bulb52" style="--b:${c}"><circle cx="${x.toFixed(1)}" cy="${(y+5).toFixed(1)}" r="6.5" fill="${c}" opacity=".5" filter="url(#glow)"/><rect x="${(x-1.8).toFixed(1)}" y="${(y-.5).toFixed(1)}" width="3.6" height="3" rx=".8" fill="#2c2e3f"/><ellipse cx="${x.toFixed(1)}" cy="${(y+5.6).toFixed(1)}" rx="2.9" ry="3.9" fill="${c}"/><ellipse cx="${(x-.9).toFixed(1)}" cy="${(y+4.6).toFixed(1)}" rx=".9" ry="1.5" fill="#fff" opacity=".75"/></g>`}}
+ return nySvg('0 0 360 26',`<path d="${d}" fill="none" stroke="#0a0b12" stroke-width="1.6" opacity=".9"/><path d="${d}" fill="none" stroke="#4b4f66" stroke-width=".8"/>${b}`,'garland52','preserveAspectRatio="xMidYMin slice"')
+}
+// Big club tree: toys and lights below the fill line glow, the rest wait as dashed outlines. The star lights at 100%.
+const TIER52=[[252,300,30,3],[280,345,46,4],[318,392,62,5],[362,440,78,6],[408,486,92,7]]
+const TOY52=[[-6,290,'b','#ff5a6e'],[9,276,'b','#ffd77f'],[-22,330,'b','#9fdcff'],[14,322,'i','#d8f1ff'],[28,338,'b','#bba4ff'],[-3,313,'b','#cbfc67'],[-40,383,'b','#ffd77f'],[-12,370,'b','#ff5a6e'],[18,360,'b','#9fdcff'],[44,380,'l','#ffd77f'],[2,386,'b','#bba4ff'],[-58,430,'b','#ff5a6e'],[-30,418,'l','#ffd77f'],[-6,430,'b','#9fdcff'],[22,408,'b','#ffd77f'],[52,426,'b','#ff5a6e'],[-18,400,'i','#d8f1ff'],[-74,478,'b','#9fdcff'],[-46,466,'b','#bba4ff'],[-18,476,'b','#ffd77f'],[10,460,'b','#ff5a6e'],[38,474,'l','#ffd77f'],[66,470,'b','#cbfc67'],[82,482,'b','#ff5a6e']]
+function tree52(pct){
+ const fill=506-(506-246)*pct/100,tier=(top,bot,hw,n)=>{let d=`M0 ${top}C${hw*.18} ${top+(bot-top)*.35} ${hw*.62} ${bot-(bot-top)*.22} ${hw} ${bot}`;const st=2*hw/n;for(let i=0;i<n;i++){const a=hw-i*st;d+=`Q${a-st/2} ${bot+6} ${a-st} ${bot}`}return d+`C${-hw*.62} ${bot-(bot-top)*.22} ${-hw*.18} ${top+(bot-top)*.35} 0 ${top}Z`}
+ const snow=(bot,hw,n)=>{let d=`M${hw} ${bot}`;const st=2*hw/n;for(let i=0;i<n;i++){const a=hw-i*st;d+=`Q${a-st/2} ${bot+6} ${a-st} ${bot}`}return d}
+ let g='<ellipse cx="0" cy="440" rx="96" ry="70" fill="#ffd77f" opacity=".1" filter="url(#glow4)"/><rect x="-9" y="480" width="18" height="22" rx="3" fill="url(#trunk)"/>'
+ TIER52.map((x,i)=>[x,i]).reverse().forEach(([[top,bot,hw,n],i])=>{const d=tier(top,bot,hw,n)
+  g+=`<path d="${d}" fill="#0b2a1e" transform="translate(0 3)" opacity=".7"/><path d="${d}" fill="url(#pine${1+i%2})"/><path d="${d}" fill="url(#shade)"/><path d="${snow(bot,hw,n)}" fill="none" stroke="#f4fbff" stroke-width="3.2" stroke-linecap="round" opacity=".92"/>`})
+ ;[[268,304,22,36],[312,356,40,54],[360,402,56,70],[410,452,72,86],[452,494,84,96]].forEach(([ya,yb,wa,wb],j)=>{const p0=[-wa,ya+8],p1=[wb,yb],c=[(p0[0]+p1[0])/2,Math.max(p0[1],yb)+16]
+  g+=`<path d="M${p0}Q${c} ${p1}" fill="none" stroke="#173e2f" stroke-width="1.2"/>`
+  for(let k=0;k<7;k++){const t=(k+.5)/7,x=(1-t)**2*p0[0]+2*(1-t)*t*c[0]+t*t*p1[0],y=(1-t)**2*p0[1]+2*(1-t)*t*c[1]+t*t*p1[1],col=BULB[(k+j)%4]
+   g+=y>fill?`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.2" fill="${col}" opacity=".75" filter="url(#glow)"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.9" fill="${col}"/>`:`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.7" fill="#5f7d70"/>`}})
+ for(const [dx,y,k,c] of TOY52){
+  if(y<=fill){g+=`<circle cx="${dx}" cy="${y}" r="5.4" fill="#0c2a1f" opacity=".3"/><circle cx="${dx}" cy="${y}" r="5.4" fill="none" stroke="#d9fff0" stroke-opacity=".32" stroke-dasharray="2 2"/>`;continue}
+  if(k==='b')g+=bauble52(dx,y,6.2,{'#ff5a6e':'url(#berry)','#ffd77f':'url(#gold)','#bba4ff':'url(#violet)'}[c]||c,c)
+  else if(k==='i')g+=`<path d="M${dx-1.6} ${y-6}h3.2l-1.6 15z" fill="${c}"/>`
+  else g+=`<circle cx="${dx}" cy="${y}" r="7" fill="${c}" opacity=".5" filter="url(#glow)"/><path d="M${dx-6} ${y+3}c0-6 2.5-8.5 6-8.5s6 2.5 6 8.5l1.6 2.4h-15.2z" fill="url(#gold)" stroke="#b07a2a" stroke-width=".6"/>`}
+ const lit=pct>=100
+ g+=`<path d="${star52(0,246,17,7)}" fill="#ffd77f" opacity="${lit?.6:.12}" filter="url(#glow4)"/><path d="${star52(0,246,15,6.3)}" fill="${lit?'url(#gold)':'#2c2e45'}" stroke="#ffd77f" stroke-opacity=".55" stroke-width="1.3" stroke-linejoin="round"/>`
+ g+='<ellipse cx="0" cy="517" rx="100" ry="5" fill="#e8f6ff" opacity=".2"/>'+gift52(-52,505,1.15,{lid:'#ff7183'})+gift52(50,507,1,{body:'#2d6fa8',ribbon:'#e6f6ff',lid:'#3c86c4'})+gift52(-20,510,.85,{body:'#6d4fd6',lid:'#8466ea'})+gift52(22,511,.75,{body:'#1f8a5e',ribbon:'#ff5a6e',lid:'#2aa572'})
+ return nySvg('-112 226 224 300',g,'tree52')
+}
+function miniTree52(pct){
+ const r=37,c=2*Math.PI*r,len=(c*Math.min(100,pct)/100).toFixed(1)
+ let g=`<circle r="${r+5}" fill="#0b1426" fill-opacity=".55"/><circle r="${r}" fill="none" stroke="#fff" stroke-opacity=".1" stroke-width="5"/><circle r="${r}" fill="none" stroke="url(#ring)" stroke-width="5" stroke-linecap="round" stroke-dasharray="${len} ${c.toFixed(1)}" transform="rotate(-90)"/><g transform="translate(0 28)"><rect x="-3" y="-8" width="6" height="8" rx="1" fill="url(#trunk)"/>`
+ ;[[-48,-26,14],[-38,-16,19],[-27,-6,24]].map((x,i)=>[x,i]).reverse().forEach(([[t,b,hw],i])=>{g+=`<path d="M0 ${t}Q${hw*.35} ${t+(b-t)*.45} ${hw} ${b}Q${hw*.5} ${b+3.5} 0 ${b+1.5}Q${-hw*.5} ${b+3.5} ${-hw} ${b}Q${-hw*.35} ${t+(b-t)*.45} 0 ${t}Z" fill="url(#pine${1+i%2})"/><path d="M${-hw} ${b}Q${-hw*.5} ${b+3.5} 0 ${b+1.5}Q${hw*.5} ${b+3.5} ${hw} ${b}" fill="none" stroke="#f4fbff" stroke-width="2" stroke-linecap="round" opacity=".85"/>`})
+ ;[[-12,-9,0],[9,-11,1],[-2,-15,2],[15,-5,3],[-17,-5,0],[6,-21,1],[-7,-24,3],[3,-31,2],[-5,-37,0],[5,-42,1]].forEach(([x,y,k],i)=>{g+=i<Math.round(pct/10)?`<circle cx="${x}" cy="${y}" r="2.3" fill="${BULB[k]}"/>`:`<circle cx="${x}" cy="${y}" r="2" fill="none" stroke="#ffffff55" stroke-width=".9" stroke-dasharray="1.2 1.2"/>`})
+ g+=`<path d="${star52(0,-51,6.5,2.8)}" fill="${pct>=100?'#ffd77f':'#3a3c55'}" stroke="#ffd77f88"/></g>`
+ return nySvg('-46 -46 92 92',g,'mini52')
+}
+// Shop art (lifted from the mockups and kept small).
+const ART52={
+ rub:()=>nySvg('-34 -34 68 68','<ellipse cx="14" cy="14" rx="19" ry="19" fill="#b8862e"/><ellipse cx="14" cy="12" rx="19" ry="19" fill="url(#gold)"/><ellipse cx="2" cy="4" rx="21" ry="21" fill="#a67524"/><ellipse cx="2" cy="1" rx="21" ry="21" fill="url(#gold)"/><circle cx="2" cy="1" r="15.5" fill="none" stroke="#c48f2e" stroke-width="1.8"/><path d="M-3.5 10V-9H4Q10-9 10-3.2 10 2.6 4 2.6H-7.5M-7.5 6.4H5" stroke="#7a5310" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="-18" cy="-17" r="13" fill="#0f2233" stroke="#9fdcff" stroke-width="1.5"/><g transform="translate(-27.5 -26.5) scale(.79)"><path d="'+nyArm+'" stroke="#bfe9ff" stroke-width="2.1" fill="none" stroke-linecap="round"/></g>'),
+ garland:()=>{let a='';for(let k=0;k<7;k++){const x=-42+k*12;a+=`<path d="M${x}-24h12v10q-6 7-12 0Z" fill="${k%2?'#f8f8ff':'#ff5a6e'}"/>`}
+  return nySvg('-56 -40 112 80','<rect x="-38" y="-14" width="76" height="44" rx="4" fill="#2c2f4a"/><rect x="-30" y="2" width="34" height="20" rx="3" fill="#ffd77f"/><path d="M-13 2v20M-30 12h34" stroke="#2c2f4a" stroke-width="1.6"/><rect x="11" y="4" width="18" height="26" rx="2" fill="#1a1b2b"/><path d="M-42-24h84l-2 12h-80Z" fill="#c8243c"/>'+a+'<path d="M-44-24q4-6 14-4 8-4 18 0 10-4 20 0 10-4 20 0 10-3 16 4Z" fill="#f4fbff"/>'+[-30,-18,-6,6,18,30].map((x,i)=>`<circle cx="${x}" cy="-8" r="2.4" fill="${BULB[i%4]}"/>`).join('')+'<path d="M-52 30q22-6 52-2 30-4 52 2v6h-104Z" fill="#e8f4ff"/>')},
+ charm:()=>nySvg('-40 -46 80 96','<circle cy="6" r="30" fill="#9fdcff" opacity=".18" filter="url(#glow4)"/><path d="M-14-40Q0-18 0-16 0-18 14-40" stroke="#c8243c" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cy="-15" r="3.2" fill="#ffd77f"/><circle cy="8" r="22" fill="#7a5310"/><circle cy="6" r="22" fill="url(#gold)"/><circle cy="6" r="17" fill="#1c3550"/><g transform="translate(-11 -5) scale(.92)"><path d="'+nyArm+'" stroke="#bfe9ff" stroke-width="2.2" fill="none" stroke-linecap="round"/></g><path d="M0 28v6" stroke="#c8243c" stroke-width="3"/><path d="M-5 34h10l2 12h-14Z" fill="#ff5a6e"/>'),
+ chest:()=>nySvg('-44 -46 88 82','<ellipse cy="-2" rx="30" ry="22" fill="#ffd77f" opacity=".3" filter="url(#glow4)"/><rect x="-30" y="-4" width="60" height="34" rx="5" fill="#7a3a1c"/><path d="M-30 8h60M-30 19h60" stroke="#5a2a12"/><path d="M-31-6l4-20q27-10 54 0l4 20Z" fill="#8f4724"/><rect x="-23.5" y="-4" width="7" height="34" fill="url(#gold)"/><rect x="16.5" y="-4" width="7" height="34" fill="url(#gold)"/><rect x="-7" y="-2" width="14" height="13" rx="2.5" fill="url(#gold)"/><circle cy="4" r="2" fill="#5a3a10"/><ellipse cy="-6" rx="24" ry="5" fill="#fff1c2" opacity=".9"/><circle cy="-16" r="10" fill="#ff5a6e"/><circle cy="-16" r="10" fill="url(#shine)"/><rect x="-3" y="-29" width="6" height="4" rx="1" fill="url(#gold)"/>'+[[-32,-30,3.5],[34,-22,2.8],[24,-40,2.2]].map(([x,y,r])=>`<path d="${star52(x,y,r*2,r*.5,4)}" fill="#fff6d8"/>`).join('')),
+ frame:n=>nySvg('-40 -40 80 80',`<circle r="36" fill="#9fdcff" opacity=".2" filter="url(#glow4)"/><circle r="25" fill="url(#violet)"/><text y="8" text-anchor="middle" font-size="22" font-weight="800" fill="#fff">${esc(n)}</text><circle r="30" fill="none" stroke="url(#silver)" stroke-width="4.5"/>`+[-40,-15,10,35,-60,58].map((a,i)=>{const r=(90+a)*Math.PI/180,x=30*Math.cos(r),y=30*Math.sin(r),l=[7,10,8,6,5,5][i];return `<path d="M${(x-2.4).toFixed(1)} ${y.toFixed(1)}L${x.toFixed(1)} ${(y+l).toFixed(1)}L${(x+2.4).toFixed(1)} ${y.toFixed(1)}Z" fill="#e6f6ff"/>`}).join('')+[-130,-50,-90].map(a=>{const r=a*Math.PI/180;return `<circle cx="${(30*Math.cos(r)).toFixed(1)}" cy="${(30*Math.sin(r)).toFixed(1)}" r="5" fill="#0f2233" stroke="#e6f6ff"/>`}).join('')),
+ table:()=>nySvg('-50 -30 100 52','<ellipse cy="4" rx="46" ry="24" fill="#5a3a22"/><ellipse cy="1" rx="46" ry="24" fill="#7a4e2c"/><ellipse cy="1" rx="39" ry="19" fill="url(#felt)"/><path d="M-44-6q4-12 20-15 6-5 16-2 10-5 20 0 12-3 18 3 12 4 15 14-7-8-19-10-12-3-26-2-16 0-28 3-10 3-16 9Z" fill="#f4fbff"/>'+[[-14,4,'#ff5a6e'],[-6,8,'#9fdcff'],[12,2,'#ffd77f']].map(([x,y,c])=>`<ellipse cx="${x}" cy="${y}" rx="7" ry="3.6" fill="${c}"/><ellipse cx="${x}" cy="${y}" rx="4.4" ry="2.2" fill="none" stroke="#fff" stroke-width="1.1" stroke-dasharray="1.6 1.4"/>`).join('')+'<g transform="rotate(-12 20 -2)"><rect x="16" y="-10" width="11" height="15" rx="1.8" fill="#f8f8ff"/><path d="M21.5-5l2 2.5-2 2.5-2-2.5Z" fill="#c8243c"/></g>'),
+ title:()=>nySvg('-48 -40 96 70','<path d="M-44 6l10-4v18l-10 4 5-9Z" fill="#8f1a2c"/><path d="M44 6l-10-4v18l10 4-5-9Z" fill="#8f1a2c"/><rect x="-36" width="72" height="24" rx="5" fill="#c8243c" stroke="#ffd77f" stroke-width="1.4"/><text y="16" text-anchor="middle" font-size="10.5" font-weight="800" fill="#fff3d6">Дед Мороз</text><path d="M-18-6q2-24 20-28 14-2 22 10-4-4-10-2-6 4 2 20Z" fill="#e23347"/><rect x="-22" y="-9" width="42" height="9" rx="4.5" fill="#f4fbff"/><circle cx="25" cy="-24" r="5.5" fill="#f4fbff"/>'+`<path d="${star52(-34,-20,6,1.5,4)}" fill="#ffd77f"/><path d="${star52(36,-6,4.8,1.2,4)}" fill="#ffd77f"/>`)}
+const nyIco={
+ cards:nySvg('-20 -20 40 40','<rect x="-15" y="-13" width="16" height="22" rx="3" fill="#f8f8ff" transform="rotate(-14)"/><rect x="-3" y="-12" width="16" height="22" rx="3" fill="#f8f8ff" transform="rotate(10)"/><path d="M5-1c0-3 4-3 4 0 0-3 4-3 4 0 0 3-4 5-4 6-0-1-4-3-4-6Z" fill="#ff5a6e" transform="rotate(10)"/>'),
+ gift:nySvg('-20 -20 40 40',gift52(0,2,1.15)),
+ chip:nySvg('-20 -20 40 40','<circle r="13" fill="#c8243c" stroke="#ffd77f"/><circle r="13" fill="none" stroke="#fff" stroke-width="3.2" stroke-dasharray="3.2 3.1"/><circle r="7.2" fill="#a51c33" stroke="#ffd77f"/>'),
+ chest:ART52.chest(),
+ ball:nySvg('-20 -20 40 40','<circle r="13" fill="#f8f8ff"/><path d="M0-6l6 4-2 7h-8l-2-7Z" fill="#24253b"/><path d="M0-13v7M6-2l7-2M4 5l4 6M-4 5l-4 6M-6-2l-7-2" stroke="#24253b" stroke-width="1.6"/>'),
+ tree:miniTree52(100),
+ cup:nySvg('-20 -20 40 40','<path d="M-9-12h18v6q0 10-9 12-9-2-9-12Z" fill="url(#gold)"/><path d="M-9-9h-4q0 7 6 8M9-9h4q0 7-6 8" stroke="#ffd77f" stroke-width="2" fill="none"/><rect x="-2" y="6" width="4" height="5" fill="#d99a3e"/><rect x="-7" y="11" width="14" height="4" rx="1.5" fill="#ffd77f"/>'),
+ biz:nySvg('-20 -20 40 40','<rect x="-11" y="-13" width="22" height="27" rx="3" fill="#6f8cff"/>'+[-6,0,6].flatMap(x=>[-7,-1,5].map(y=>`<rect x="${x-1.6}" y="${y}" width="3.2" height="3.5" rx=".6" fill="#e6ecff"/>`)).join(''))}
+const TASK52={play2:'cards',games3:'cards',win2:'cards',casino3k:'chip',chest:'chest',bet1k:'ball',tree30:'tree',tour2:'cup',biz:'biz'}
+const TIERN={easy:'Лёгкое',medium:'Среднее',hard:'Трудное'}
+const MARK52={25:'Счастливый час в казино',50:'Банк турнира ×2: 90 000 ₽',75:'по 20 000 ₽ и игрушка каждому',100:'по 30 000 ₽, «Звезда», +20% выручки'}
+
+// ---------------------------------------------------------------- home card
+function nyCard52(){
+ const b=s.season
+ if(!b?.active)return ''
+ const g=b.gift||{}
+ const burn=b.burnIn?`<small class="burn52">Снежинки сгорят через ${nyHM(b.end+1)}</small>`:''
+ return `<section class="ny52 home52">${garland52()}
+ <button class="top52" data-a="ny:open:calendar"><span class="t52"><small>Сезон · до 8 января</small><b>Новый год в P28</b><span class="bal52">${sf52()}<b>${fmt(b.snow)}</b> ${nyPl(b.snow,'снежинка','снежинки','снежинок')}</span></span>
+ <span class="ring52">${miniTree52(b.tree.pct)}<em>Ёлка ${b.tree.pct}%</em></span></button>
+ <div class="gift52"><span class="box52">${nyIco.gift}</span><span class="clip"><b>${b.canOpen?'Подарок дня '+(g.step||''):'Подарок открыт'}</b><small>${b.canOpen?`<em>${cash11(g.rub||0)}</em> +${fmt(g.snow||0)}${sf52()}`:g.rub?`завтра <em>${cash11(g.rub)}</em>`:'Задания дня '+b.tasksDone+'/'+b.tasks}</small></span>
+ ${b.canOpen?btn('ny:gift','Открыть подарок','primary'):btn('ny:open:tasks','Задания '+b.tasksDone+'/'+b.tasks,'soft go52')}</div>${burn}</section>`
+}
+
+// ---------------------------------------------------------------- hub
+async function nyCall(data){
+ const r=await fetch('/table',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:tg?.initData,k:'home',op:'season',...data}),signal:AbortSignal.timeout?.(13000)})
+ const v=await r.json()
+ if(v.error)throw Error(v.error)
+ return v
+}
+function nySync(v){
+ const z=v.season
+ NY.s=z;NY.load=Date.now()
+ if(!z)return
+ NY.skew=z.now*1000-Date.now()
+ if(s?.season){const c=z.calendar,i=c.canOpen?c.next.index:Math.min(c.current+1,c.ladder.length-1)
+  Object.assign(s.season,{snow:z.snow,canOpen:c.canOpen,opened:!c.canOpen,tree:{toys:z.tree.toys,goal:z.tree.goal,pct:z.tree.pct},tasksDone:z.tasks.list.filter(x=>x.done).length,gift:{step:c.ladder[i].step,rub:c.ladder[i].rub,snow:c.ladder[i].snow}})}
+}
+async function nyLoad(){
+ const n=++NY.gen
+ try{const v=await nyCall({act:'view'});if(n!==NY.gen||!NY.open)return;nySync(v);if(!v.season?.active)return nyClose();nyHub()}
+ catch(e){if(n===NY.gen&&NY.open){tell(e.message);if(!NY.s)$('nyBody')&&($('nyBody').innerHTML='<div class="sheet"><p>'+esc(e.message)+'</p>'+btn('ny:retry','Повторить','soft')+'</div>')}}
+}
+function nyOpen(tab){
+ if(!s?.season?.active)return
+ if(tab)NY.tab=tab
+ NY.open=true;try{tg?.BackButton?.show()}catch{}
+ dialog.open&&dialog.close();window.scrollTo(0,0)
+ nyHub();if(!NY.s||Date.now()-NY.load>4000)nyLoad()
+}
+function nyClose(){
+ if(!NY.open)return false
+ NY.open=false;NY.gen++;try{tg?.BackButton?.hide()}catch{}
+ if(room==='home'&&s){home();window.scrollTo(0,0)}
+ return true
+}
+function nyLayer(){
+ const on=room==='home'&&!!s?.season?.active
+ document.body.dataset.ny=on?'on':''
+ if(on&&!$('nySnow'))document.body.insertAdjacentHTML('afterbegin','<div id="nySnow" aria-hidden="true"></div>')
+}
+function nyHub(){
+ const z=NY.s,b=s.season,days=Math.floor(Math.max(0,(b?.end||0)-nyNow())/86400)
+ $('head').innerHTML=`<button class="back52" data-a="ny:close" aria-label="Назад в клуб"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+ <div class="ttl52"><b>Новый год в P28</b><small>${sf52()}${z?.burnIn&&z.burnIn<2*86400?'снежинки сгорят через '+nyHM(z.end+1):'до 8 января · ещё '+days+' '+nyPl(days,'день','дня','дней')}</small></div>
+ <span class="chip52">${sf52()}<b>${fmt(z?.snow??b?.snow??0)}</b></span>`
+ const tabs=`<nav class="tabs52" aria-label="Разделы сезона">${NYTABS.map(([k,t])=>`<button data-a="ny:tab:${k}" class="${NY.tab===k?'on':''}" aria-pressed="${NY.tab===k}">${t}</button>`).join('')}</nav>`
+ const body=!z?'<div class="sheet load52">Открываем сезон…</div>':({calendar:nyCalendar,tree:nyTree,tasks:()=>nyTasks()+nyPass(true),pass:()=>nyPass(false),shop:nyShop})[NY.tab]()
+ root.innerHTML=`<div class="stack hub52">${tabs}<div id="nyBody" class="stack">${body}</div></div>${rail9()}`
+ nyLayer()
+ const on=root.querySelector('.tabs52 .on');if(on&&on.scrollIntoView&&on.offsetLeft>root.clientWidth*.6)on.parentNode.scrollLeft=on.offsetLeft-40
+}
+
+// ---------------------------------------------------------------- calendar
+function nyCalendar(){
+ const c=NY.s.calendar,L=c.ladder,n=L.length,cur=c.canOpen?c.next.index:c.current
+ const done=i=>c.canOpen?i<cur:i<=cur
+ const tile=(x,i)=>{
+  const last=i===n-1,today=c.canOpen&&i===cur,label='День '+(i+1)
+  if(last){const span=(n-1)%4,col=span?`span ${4-span}`:'1/-1'
+   return `<div class="day52 final52${done(i)?' done52':''}${today?' fnow52':''}" style="grid-column:${col}"><span class="fg52">${nySvg('-24 -24 48 44',gift52(0,4,1.55,{body:'#4a3a5c',ribbon:'#d9b46a',lid:'#5a4870',open:done(i)}))}</span><span><small>${label} · финал</small><b>${cash11(x.rub)} <em>+${x.snow}${sf52()}</em></b><small>и редкая или легендарная игрушка коллекции</small></span>${today?btn('ny:gift','Открыть','primary'):done(i)?CHK52:'<i class="leg52"></i>'}</div>`}
+  if(today)return `<button class="day52 today52" data-a="ny:gift" id="nyToday" aria-label="Открыть подарок дня ${i+1}: ${cash11(x.rub)}">${BOW52}<b class="amt52">${cash11(x.rub)}</b><span class="go52b">Открыть</span></button>`
+  const ok=done(i)
+  return `<div class="day52${ok?' done52':''}"><small>${label}</small>${ok?CHK52:x.rare?'<i class="rare52"></i>':LOCK52}${nySvg('-16 -14 32 28',gift52(0,3,.95,ok?{body:'#3b3122',ribbon:'#c9a25e',lid:'#4a3d29',open:true}:DIM))}<b>${cash11(x.rub)}</b></div>`}
+ const st=c.streak,next=L[Math.min(cur+(c.canOpen?0:1),n-1)],tomorrow=c.canOpen?L[Math.min(cur+1,n-1)]:next
+ const ch=c.charm,charm=ch.owned?(ch.used?'<span class="pill52 dim52">использован</span>':'<span class="pill52 ok52p">1 в запасе</span>'):''
+ return `<section class="ny52 cal52">${garland52()}<h2>Календарь подарков</h2><p class="sub52">Открывай каждый день: подарок растёт до ${cash11(L[n-1].rub)}</p>
+ <div class="grid52">${L.map(tile).join('')}</div>
+ <div class="streak52"><div class="between"><b>Серия ${st} ${nyPl(st,'день','дня','дней')} <span>без пропусков</span></b><small>завтра <em>${cash11(tomorrow.rub)}</em></small></div>
+ <div class="bars52">${L.map((_,i)=>`<i class="${done(i)?'on':c.canOpen&&i===cur?'now':''}"></i>`).join('')}</div></div></section>
+ <section class="charm52"><span class="shield52">${nySvg('-20 -22 40 44','<path d="M0-18 15-12v10q0 14-15 22-15-8-15-22v-10Z" fill="#13213a" stroke="#9fdcff" stroke-width="2"/><g transform="translate(-9 -11) scale(.75)"><path d="'+nyArm+'" stroke="#bfe9ff" stroke-width="2.2" fill="none" stroke-linecap="round"/></g>')}</span>
+ <span><b>Оберег ${charm}</b><small>Сам спасёт серию, если пропустишь один день</small><small>${ch.owned?'Один на сезон':'В лавке за 250'+sf52()+' · один на сезон'}</small></span>${ch.owned?'':btn('ny:tab:shop','В лавку','soft')}</section>
+ <p class="note52">${nyClock()}Снежинки сгорают <b>8 января в 23:59</b>, рубли остаются</p>`
+}
+const CHK52='<svg class="chk52" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#2fd17f"/><path d="M6 10.2l2.7 2.8 5.3-6" fill="none" stroke="#0b1a12" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+const LOCK52='<svg class="lock52" viewBox="0 0 16 16" fill="none" stroke="#8d8fb0" stroke-width="1.6" aria-hidden="true"><rect x="3.5" y="7" width="9" height="7.5" rx="1.8"/><path d="M5.2 7V4.8a2.8 2.8 0 0 1 5.6 0V7"/></svg>'
+const BOW52=nySvg('-20 -10 40 18','<g class="lid52"><path d="M0 0c-6-11-19-10-16-2 2 4 10 3 16 2zM0 0c6-11 19-10 16-2-2 4-10 3-16 2z" fill="#ffd77f" stroke="#c98d2c" stroke-width=".8"/><circle r="3.6" fill="#ffe7a6" stroke="#c98d2c" stroke-width=".8"/></g>','bow52')
+const nyClock=()=>'<svg class="clk52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
+async function nyGift(){
+ if(NY.busy)return
+ if(!NY.open){NY.tab='calendar';nyOpen()}
+ if(!NY.s){await nyLoad()}
+ if(!NY.s?.calendar?.canOpen)return
+ NY.busy=true
+ const el=$('nyToday'),calm=nyCalm()
+ el?.classList.add('shake52')
+ try{
+  const v=await nyCall({act:'open'}),g=v.gift
+  try{tg?.HapticFeedback?.notificationOccurred('success')}catch{}
+  if(el&&!calm){
+   el.classList.remove('shake52');el.classList.add('pop52')
+   el.insertAdjacentHTML('beforeend',`<span class="fly52">+${cash11(g.rub)}</span><span class="fly52 f2">+${g.snow}${sf52()}</span>`)
+   await new Promise(r=>setTimeout(r,900))
+  }
+  nySync(v);if(NY.open)nyHub();tell(v.receipt)
+ }catch(e){el?.classList.remove('shake52');tell(e.message)}
+ finally{NY.busy=false}
+}
+
+// ---------------------------------------------------------------- tree
+function nyTree(){
+ const t=NY.s.tree,me=s.me,next=t.marks.find(m=>!m.reached)
+ const track=t.marks.slice().reverse().map(m=>{const st=m.reached?'done':m===next?'next':'far'
+  return `<li class="${st}52" style="--k:${(100-m.pct)/100}"><i>${st==='done'?'✓':st==='next'?nySvg('-12 -12 24 24',gift52(0,1.5,.42,{lid:'#ff7183'})):nySvg('-8 -8 16 16',`<path d="${star52(0,.5,6,2.6)}" fill="#5b5d78"/>`)}</i><b>${m.pct}% · ${fmt(m.need)}</b><small>${MARK52[m.pct]}</small></li>`}).join('')
+ const h=t.happy,now=nyNow(),day=x=>nyMsk(x,{day:'numeric',month:'long'}),dd=x=>nyMsk(x,{year:'numeric',month:'2-digit',day:'2-digit'})
+ const when=h?(now>=h.at&&now<h.until?'идёт сейчас, до 22:00':now<h.at?(dd(h.at)===dd(now)?'сегодня':dd(h.at)===dd(now+86400)?'завтра':day(h.at))+' 21:00–22:00':''):''
+ const happy=h&&now<h.until?`<div class="happy52">${nyIco.chip}<span><b>Счастливый час <em>${when}</em></b><small>вернём 20% проигрыша, снежинки за ставки ×2</small></span></div>`:''
+ const tour=t.tourDouble&&t.tourDouble>=dd(now).split('.').reverse().join('-')?`<div class="happy52 gold52">${nyIco.cup}<span><b>Турнир дня ×2 <em>${t.tourDouble===dd(now).split('.').reverse().join('-')?'сегодня':nyMsk(Date.parse(t.tourDouble+'T12:00:00+03:00')/1000,{day:'numeric',month:'long'})}</em></b><small>банк 90 000 ₽ вместо 45 000 ₽</small></span></div>`:''
+ const max=Math.max(1,...t.contributors.map(x=>x.n)),cols=['#ff9f6e','#bba4ff','#6ee0c0','#ffd77f','#ff7d93','#8fc7ff']
+ const people=t.contributors.map((x,i)=>`<div class="who52${x.u===me?' me52':''}"><b class="${i<3?'gold':''}">${i+1}</b><span class="ava52" style="background:${cols[i%cols.length]}">${esc(Array.from(x.name||'?')[0])}</span><span class="clip">${esc(x.name)}${x.u===me?'<em>вы</em>':''}</span><i class="bar52"><i style="width:${x.n*100/max}%;background:${cols[i%cols.length]}"></i></i><strong>${fmt(x.n)}<span class="toy52"></span></strong>${i<3?`<span class="pz52">${sf52()}${[300,200,100][i]}</span>`:'<span class="pz52 no52"></span>'}</div>`).join('')
+ return `<section class="ny52 tree52s">${garland52()}<div class="between top52s"><div><h2>Ёлка клуба</h2><p class="sub52"><em>${fmt(t.toys)}</em> / ${fmt(t.goal)} игрушек${next?` · до ${next.pct}% ещё ${fmt(next.need-t.toys)}`:' · звезда горит'}</p></div><strong class="pct52">${t.pct}%</strong></div>
+ <div class="treebox52">${tree52(t.pct)}<div class="track52" style="--f:${Math.min(100,t.pct)/100};--k:${(100-Math.min(100,t.pct))/100}"><span class="rail52"><i></i></span><span class="now52">${t.pct}%</span><ol>${track}</ol></div></div>
+ ${happy}${tour}<small class="today52s">Сегодня ты повесил ${t.today} из ${t.cap}: партии, ставки, задания и турнир</small></section>
+ <section class="sheet people52"><div class="between"><h3>Вклад игроков</h3><small>топ-3 на 100%</small></div>${people||'<p>Пока никто не повесил игрушек. Сыграй партию, и ёлка начнёт наряжаться.</p>'}</section>`
+}
+
+// ---------------------------------------------------------------- tasks and the pass
+function nyTasks(){
+ const k=NY.s.tasks,list=k.list,n=list.filter(x=>x.done).length,can=list.some(x=>x.canReroll)
+ const card=x=>`<div class="task52 ${x.tier}52${x.done?' done52':''}"><span class="ti52">${nyIco[TASK52[x.code]]||nyIco.gift}</span><div class="clip52"><div class="between"><small class="tier52">${TIERN[x.tier]}</small><small class="rw52">${flk(x.snow)} <em>+${x.xp} опыта</em></small></div><b>${esc(x.title)}</b>
+ <div class="pr52"><i><i style="width:${Math.min(100,x.progress*100/x.target)}%"></i></i>${x.done?CHK52:`<small>${fmt(x.progress)}/${fmt(x.target)}</small>`}</div></div></div>`
+ return `<div class="between head52"><h2>Задания дня</h2><small>${nyClock()}новые через ${nyHM(k.resets).replace(/^0 д /,'')}</small></div>
+ ${list.map(card).join('')||'<div class="sheet"><p>Задания появятся после первого захода за день.</p></div>'}
+ <div class="duo52"><div class="all52${k.allDone?' got52':''}">${nySvg('-12 -12 24 24',bauble52(0,1.5,8,'url(#gold)'))}<span><b>Все три</b><small>+${k.bonus.snow}${sf52()} и игрушка</small></span><span class="dots52">${list.map(x=>`<i class="${x.done?'on':''}"></i>`).join('')}</span></div>
+ <button class="reroll52" data-a="ny:reroll" ${can?'':'disabled'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5"/></svg><span><b>Заменить одно</b><small>задание · <em>${k.rerolled?'замена использована':can?'1 бесплатно':'нечего менять'}</em></small></span></button></div>`
+}
+function nyReroll(){
+ const list=NY.s.tasks.list.filter(x=>x.canReroll)
+ if(!list.length)return tell(NY.s.tasks.rerolled?'Бесплатная замена сегодня уже использована':'Заменить нечего')
+ modal('Заменить задание','<p>Одно задание в день можно заменить бесплатно. Новое будет того же уровня.</p><div class="stack">'+list.map(x=>btn('ny:swap:'+x.slot,TIERN[x.tier]+' · '+x.title,'soft wide left52')).join('')+'</div>')
+}
+function nyPass(short){
+ const p=NY.s.pass,lv=p.level,L=p.levels,nx=L[lv]||null,from=Math.max(0,Math.min(lv-3,L.length-7)),win=L.slice(from,from+7)
+ const prize=x=>x.boost?`<span class="bst52">${nySvg('-10 -12 20 24','<path d="M0-10v4M-6-4h12l-2 14h-8Z" fill="#ff5a6e"/><ellipse cy="2" rx="4" ry="6" fill="#ffd77f"/>')}<span>${x.scope==='all'?'Мега-буст':'Буст'} +${x.boost}%<small>3 дня</small></span></span>`:''
+ const node=x=>`<li class="${x.level<=lv?'got':''}${x.level===lv?' cur':''}${nx&&x.level===nx.level?' nx':''}"><i>${x.level}</i><div class="pz52b${x.boost?' wide52':''}"><b>${cash11(x.rub)}</b>${prize(x)}<span class="st52">${x.claimed?CHK52:x.level<=lv?'<em>забрать</em>':nx&&x.level===nx.level?'':LOCK52}</span></div></li>`
+ const later=L.filter(x=>x.boost&&x.level>(nx?nx.level:lv)),mega=later.find(x=>x.scope==='all'),pick=later.filter(x=>x!==mega).slice(0,mega?2:3).concat(mega?[mega]:[])
+ const ahead=pick.map(x=>`<span class="ah52"><i>${x.level}</i><b>${cash11(x.rub)}</b><small>⚡ ${x.scope==='all'?'мега-буст':'буст +'+x.boost+'%'}</small></span>`).join('')
+ const claim=p.claimable.length?btn('ny:claim','Забрать награды · '+p.claimable.length+' '+nyPl(p.claimable.length,'уровень','уровня','уровней'),'primary wide'):''
+ const card=`<section class="ny52 pass52">${garland52()}<div class="ph52"><span class="lv52"><small>ур.</small><b>${lv}</b></span><div><h2>Новогодний пропуск</h2><small>Уровень ${lv} из ${p.max} · бесплатно для всех</small></div></div>
+ <div class="between xp52"><small>Опыт <b>${fmt(p.xp)}</b> / ${fmt(nx?nx.xp:p.total)}</small>${nx?`<small class="blue52">ещё ${fmt(nx.xp-p.xp)} до ${nx.level} уровня</small>`:'<small class="blue52">пропуск пройден</small>'}</div>
+ <div class="xpb52"><i style="width:${nx?Math.min(100,(p.xp-(L[lv-1]?.xp||0))*100/nx.cost):100}%"></i></div>
+ <ol class="lvl52">${win.map(node).join('')}</ol>${claim}
+ ${ahead?`<small class="cap52">Впереди</small><div class="ahead52">${ahead}</div>`:''}</section>`
+ if(short)return card
+ const bo=NY.s.boosts,firm=x=>x.scope==='all'?'все твои фирмы':x.firm?esc(x.firm):'фирма на выбор'
+ const boosts=bo.length?bo.map(x=>`<div class="boost52 ${x.state}52"><span class="bi52">+${x.pct}%</span><span class="bt52"><b>${x.src==='shop'?'«Гирлянда»':x.scope==='all'?'Мега-буст':'Буст пропуска'} · ${x.days} ${nyPl(x.days,'день','дня','дней')}</b><small>${x.state==='ready'?'ждёт запуска · '+firm(x):x.state==='on'?firm(x)+' · до '+nyMsk(x.until,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):x.state==='done'?firm(x)+' · отработал':'не запущен до конца сезона'}</small></span>${x.state==='ready'?btn('ny:boost:'+x.id,'Запустить','primary'):''}</div>`).join(''):'<p>Бусты появятся на 5, 10, 15, 20, 25 и 30 уровнях и в лавке.</p>'
+ return card+`<section class="sheet boosts52"><div class="between"><h3>Бусты бизнеса</h3><small>до 8 января</small></div>${boosts}<small>Буст прибавляет к выручке всей фирмы, поэтому выигрывают все совладельцы. На одну фирму действует самый сильный.</small></section>
+ <section class="sheet lvls52"><h3>Все уровни</h3><div class="grid30">${L.map(x=>`<span class="${x.level<=lv?'got':''}"><i>${x.level}</i>${cash11(x.rub)}${x.boost?'<em>+'+x.boost+'%</em>':''}</span>`).join('')}</div><small>Опыт: 120 за задание дня, 10 за засчитанную партию, 40 за Турнир дня, 1 за каждые 2 снежинки.</small></section>`
+}
+
+// ---------------------------------------------------------------- shop
+let nyQty=500
+function nyShop(){
+ const z=NY.s,it=Object.fromEntries(z.shop.map(x=>[x.id,x])),bal=z.snow,r=it.rub,unit=r.price
+ const max=Math.max(unit,Math.floor(bal/unit)*unit);nyQty=Math.min(Math.max(unit,nyQty),max)
+ const gives=r.gives*nyQty/unit
+ const act=(x,label='Купить')=>x.owned&&x.cosmetic?'<span class="have52">✓ Твоё</span>':x.id==='charm'&&x.owned?'<span class="have52">✓ Есть</span>':!x.available?`<span class="why52">${esc(x.why||'Недоступно')}</span>`:bal<x.price?`<span class="why52">не хватает ${fmt(x.price-bal)}</span>`:btn('ny:buy:'+x.id,label,'primary')
+ const shopCard=(x,tone,art,badge,lines)=>`<div class="item52 ${tone}"><div class="pic52">${art}${badge}</div><b>${esc(x.id==='garland'?'Гирлянда':x.name)}</b><small>${lines}</small><div class="buy52">${flk(x.price,'big52')}${act(x)}</div></div>`
+ const cos=(x,art,name,line)=>`<div class="cos52${x.owned?' own52':''}"><div class="pic52">${art}</div><b>${name}</b><small>${line}</small>${flk(x.price,'big52')}${act(x)}</div>`
+ return `<div class="between head52"><h2>Новогодняя лавка</h2><span class="pill52 red52">${nyClock()}сгорают 8 января</span></div><p class="sub52 lead52">Бусты дают в 2–4 раза больше, чем обмен на рубли</p>
+ <section class="sheet ex52"><div class="exr52"><span class="pic52 sq52">${ART52.rub()}</span><span><b>Снежинки в рубли</b><small>${unit}${sf52()} → ${cash11(r.rub)} из фонда клуба</small><span class="pill52">без лимита</span></span></div>
+ <div class="exc52"><div class="step52">${btn('ny:qty:-','−','icon')}<b>${fmt(nyQty)}${sf52()}</b>${btn('ny:qty:+','+','icon')}</div><span class="get52"><small>получишь</small><b>${cash11(gives)}</b></span>${r.available&&bal>=unit?btn('ny:buy:rub','Обменять','primary'):`<span class="why52">${esc(r.why||'не хватает '+fmt(unit-bal))}</span>`}</div></section>
+ <h3 class="sec52">Бусты и подарки</h3>
+ <div class="two52">${shopCard(it.garland,'green52',ART52.garland(),'<span class="bd52">Бизнес</span><span class="bd52 r52">+25%</span>','+25% выручки фирме на 3 дня · 1 на фирму')}${shopCard(it.charm,'blue52',ART52.charm(),'<span class="bd52">1 на сезон</span>','Прощает один пропуск в календаре')}</div>
+ <div class="item52 red52 wide52"><div class="pic52">${ART52.chest()}</div><div><b>Сундучок с игрушкой</b><small>Случайная игрушка для коллекции</small><div class="odds52"><i>75%</i><i class="r">22%</i><i class="l">3%</i><small>обычн. · редк. · лег.</small></div><div class="buy52">${flk(it.chest.price,'big52')}${act(it.chest)}</div></div></div>
+ <div class="between head52"><h3 class="sec52">Косметика</h3><small>остаётся навсегда</small></div>
+ <div class="three52">${cos(it.frame,ART52.frame(Array.from(s.name||'P')[0]),'Рамка «Иней»','рамка профиля')}${cos(it.table,ART52.table(),'Зимний стол','сукно и фишки у твоего места')}${cos(it.title,ART52.title(),'Титул','«Дед Мороз клуба»')}</div>`
+}
+function nyFirms(){return NY.s.firms||[]}
+function nyBuy(item){
+ const z=NY.s,x=z.shop.find(i=>i.id===item);if(!x)return
+ if(item==='garland'){
+  const list=nyFirms()
+  if(!list.length)return modal('Гирлянда','<p>Буст вешается на фирму с дневной выручкой, где у тебя есть доля. Купи долю в бизнесе, и гирлянда станет доступна.</p>'+btn('go:business','Открыть бизнес','soft wide'))
+  return modal('Гирлянда · '+fmt(x.price)+' ❄','<p>+25% выручки выбранной фирме на 3 дня. Прибавка идёт ко всей выручке, поэтому выигрывают все совладельцы.</p><div class="stack">'+list.map(f=>`<button class="soft wide left52" data-a="ny:sure:garland:${f.id}" ${f.boost?'disabled':''}>${esc(f.name)}<small>${f.boost?'уже с бустом +'+f.boost+'%':f.level+' уровень'}</small></button>`).join('')+'</div>')
+ }
+ const what=item==='rub'?`${fmt(nyQty)} ❄ на ${cash11(x.gives*nyQty/x.price)} из фонда клуба`:`«${x.name}» за ${fmt(x.price)} ❄`
+ modal(item==='rub'?'Обменять снежинки?':'Купить в лавке?',`<p>${esc(what)}. ${item==='rub'?'Рубли сначала гасят просроченный долг, если он есть.':esc(x.about)+'.'}</p>${btn('ny:sure:'+item,item==='rub'?'Обменять':'Купить','primary wide')}${btn('close','Отмена','soft wide')}`)
+}
+async function nyAct(data,ok){
+ if(NY.busy)return
+ NY.busy=true;dialog.open&&dialog.close()
+ try{const v=await nyCall(data);nySync(v);if(NY.open)nyHub();tell(v.receipt||ok||'Готово');try{tg?.HapticFeedback?.notificationOccurred('success')}catch{}}
+ catch(e){tell(e.message)}
+ finally{NY.busy=false}
+}
+const nyNonce=()=>Array.from(crypto.getRandomValues(new Uint32Array(3)),x=>x.toString(36)).join('-')
+function nyBoost(id){
+ const x=NY.s.boosts.find(b=>b.id===id);if(!x)return
+ if(x.scope==='all')return modal('Мега-буст +'+x.pct+'%','<p>Прибавка ко всем твоим фирмам на '+x.days+' дня с этой минуты.</p>'+btn('ny:run:'+id+':0','Запустить','primary wide')+btn('close','Отмена','soft wide'))
+ const list=nyFirms()
+ if(!list.length)return modal('Буст +'+x.pct+'%','<p>Буст вешается на фирму с дневной выручкой, где у тебя есть доля.</p>'+btn('go:business','Открыть бизнес','soft wide'))
+ modal('Буст +'+x.pct+'% на '+x.days+' дня','<p>Выбери фирму. Буст начнёт работать сразу.</p><div class="stack">'+list.map(f=>`<button class="soft wide left52" data-a="ny:run:${id}:${f.id}">${esc(f.name)}<small>${f.boost?'сейчас +'+f.boost+'%, сработает сильнейший':f.level+' уровень'}</small></button>`).join('')+'</div>')
+}
+function ny52(id){
+ const [,a,v,w]=id.split(':')
+ if(a==='open')return nyOpen(v)
+ if(a==='close')return nyClose()
+ if(a==='retry')return nyLoad()
+ if(a==='tab'){dialog.open&&dialog.close();NY.tab=v;nyHub();window.scrollTo(0,0);return}
+ if(a==='gift')return nyGift()
+ if(a==='reroll')return nyReroll()
+ if(a==='swap')return nyAct({act:'reroll',slot:+v})
+ if(a==='claim')return nyAct({act:'claim'})
+ if(a==='qty'){const u=NY.s.shop.find(x=>x.id==='rub').price;nyQty+=v==='+'?u:-u;nyHub();return}
+ if(a==='buy')return nyBuy(v)
+ if(a==='sure')return nyAct({act:'buy',item:v,nonce:nyNonce(),...(v==='garland'?{biz:+w}:{}),...(v==='rub'?{n:nyQty/NY.s.shop.find(x=>x.id==='rub').price}:{})})
+ if(a==='boost')return nyBoost(+v)
+ if(a==='run')return nyAct({act:'boost',id:+v,...(+w?{biz:+w}:{})})
+}
 function day41(){
  const t=s.tour;if(!t||typeof t!=='object')return ''
  const me=t.me,state=t.open?'Идёт до 23:00':t.settled?'Итоги подведены':'Сегодня с 20:00 до 23:00'
@@ -1735,6 +2305,7 @@ function amount(id){
  $('slider').oninput=()=>$('n').value=$('slider').value;$('n').oninput=()=>$('slider').value=$('n').value
 }
 function click(id){
+ if(id.startsWith('ny:'))return ny52(id)
  if(id.startsWith('arc:'))return arcade13(id)
  if(id.startsWith('b11:'))return handle11(id)
  const [k,v]=id.split(':');if(extras(id,k,v))return;
@@ -2211,7 +2782,7 @@ document.addEventListener('pointerup',drop);document.addEventListener('pointerca
 document.addEventListener('click',e=>{if(performance.now()<skipTap)return;const b=e.target.closest('button[data-a]');if(!b)return;
  if(!noise9)fx9();try{tg?.HapticFeedback?.selectionChanged?.()}catch{}click(b.dataset.a)});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){silence();drop();stopReplay();if(!busy){serial++;watch?.abort()}}else{listen();if(!busy){watch=null;poll()}}});
-tg?.BackButton?.onClick(()=>window.closeP28?.()||(dialog.open?dialog.close():openTable('home')));
+tg?.BackButton?.onClick(()=>window.closeP28?.()||(dialog.open?dialog.close():NY.open?nyClose():openTable('home')));
 const start=tg?.initDataUnsafe?.start_param||'',suffix=start.match(/_p28_(home|uno|durak|poker|nard|mafia|city|21|sport|sportlive|markets|casino|bank|missions|shop|rich|card|transactions|exchange|profile|settings|achievements)$/);
 tg?.ready();tg?.expand();
 arrival11=new URLSearchParams(location.search).get('open')||(location.pathname!=='/club'?suffix?.[1]:null)
