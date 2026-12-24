@@ -65,7 +65,7 @@ class Stability(unittest.TestCase):
         def require(ok, message):
             if not ok:
                 raise ValueError(message)
-        auth=extract("server.py","auth",dict(TOKEN="test-token",require=require,parse_qsl=parse_qsl))
+        auth=extract("server.py","signed",dict(TOKEN="test-token",require=require,parse_qsl=parse_qsl))
         with self.assertRaises(ValueError):
             auth("hash=a&hash=b")
         with self.assertRaises(ValueError):

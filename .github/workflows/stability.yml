@@ -12,5 +12,5 @@ jobs:
           python-version: '3.12'
       - run: pip install "aiohttp>=3.13,<4" Pillow
       - run: python -m compileall -q .
-      - run: python -m unittest -v test_p29_stability test_p31_games test_p32_finance test_p33_sport test_economy37 test_joint test_gov test_tourney test_city45 test_overdue test_stocks test_server_poll test_club_clock test_panel test_admin test_timer
+      - run: python -m unittest -v test_p29_stability test_p31_games test_p32_finance test_p33_sport test_economy37 test_joint test_gov test_tourney test_city45 test_overdue test_stocks test_server_poll test_club_clock test_panel test_admin test_timer test_casino test_membership
 

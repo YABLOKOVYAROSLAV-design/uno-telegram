@@ -108,7 +108,7 @@ class Odds21(TestCase):
 
 
 class Jackpot(TestCase):
-    """Progressive jackpot: 2% of each stake, chance by stake size, pot to the wallet, seed from the fund."""
+    """Progressive jackpot: 2% of each stake, chance by stake size and pot, pot to the wallet, no money from the fund."""
     C = -1001
 
     def setUp(self):
@@ -152,20 +152,16 @@ class Jackpot(TestCase):
             rev = casino.transact(self.connect, auth, dict(auth='x'))['rev']
         return casino.transact(self.connect, auth, dict(auth='x', action=action, arg=arg, rev=rev, risk=risk, rules=21))
 
-    def test_seed_from_fund_once(self):
+    def set_pot(self, n):
+        self.play()
+        with self.closing(self.connect()) as db, db:
+            db.execute('UPDATE jackpot SET pot=? WHERE c=?', (n, self.C))
+
+    def test_starts_empty_and_fund_pays_nothing(self):
         self.fund_in(200_000)
-        self.assertEqual(self.play()['jackpot']['pot'], 50_000)
-        self.assertEqual(self.play('2')['jackpot']['pot'], 50_000)
-        self.assertEqual(self.fund(), 150_000)
-
-    def test_seed_what_fund_has(self):
-        self.fund_in(30_000)
-        self.assertEqual(self.play()['jackpot']['pot'], 30_000)
-        self.assertEqual(self.fund(), 0)
-
-    def test_no_fund_no_seed(self):
         self.assertEqual(self.play()['jackpot']['pot'], 0)
-        self.assertEqual(self.fund(), 0)
+        self.assertEqual(self.play('2')['jackpot']['pot'], 0)
+        self.assertEqual(self.fund(), 200_000)
 
     def test_two_percent_costs_player_nothing(self):
         self.fund_in(100_000)
@@ -174,32 +170,31 @@ class Jackpot(TestCase):
         with patch('casino.lucky', return_value=False), patch('casino.randbelow', side_effect=[0, 1, 2]):
             b = self.play('1', 'slots', 5000)
         self.assertEqual(b['balance'], before - 5000)          # three different symbols pay zero, nothing else taken
-        self.assertEqual(b['jackpot']['pot'], 50_000 + 100)    # 2% of 5 000
+        self.assertEqual(b['jackpot']['pot'], 100)             # 2% of 5 000
         self.assertEqual(b['jackpot']['won'], 0)
-        self.assertEqual(self.fund(), 50_000)                  # the fund only paid the seed
+        self.assertEqual(self.fund(), 100_000)                 # the fund pays nothing into the pot
 
-    def test_hit_pays_pot_posts_and_reseeds(self):
+    def test_hit_pays_pot_posts_and_restarts_from_zero(self):
         self.fund_in(200_000)
+        self.set_pot(50_000)
         self.play('2')
         with patch('casino.lucky', return_value=False), patch('casino.randbelow', side_effect=[0, 1, 2]):
             self.play('2', 'slots', 10_000)                     # pot 50 200
-        self.play('1')
         before = self.safe('1')
         with patch('casino.lucky', return_value=True), patch('casino.randbelow', side_effect=[0, 1, 2]):
             b = self.play('1', 'slots', 1000)                   # pot 50 220 falls to Аня
         self.assertEqual(b['jackpot']['won'], 50_220)
         self.assertEqual(b['balance'], before - 1000 + 50_220)
-        self.assertEqual(b['jackpot']['pot'], 50_000)          # restarted from the fund
+        self.assertEqual(b['jackpot']['pot'], 0)               # grows again from stakes only
         self.assertEqual(b['jackpot']['last']['name'], 'Аня')
-        self.assertEqual(self.fund(), 100_000)
+        self.assertEqual(self.fund(), 200_000)
         text = self.q("SELECT text FROM club_messages WHERE chat=? AND game='casino'", self.C)
         self.assertIn('Аня забирает 50 220 ₽', text)
-        self.assertIn('Новый джекпот стартует с 50 000 ₽', text)
+        self.assertIn('Новый джекпот копится со ставок', text)
         self.assertIn('джекпот 50 220 ₽', self.q("SELECT label FROM b11_tx WHERE u='1' AND kind='casino' ORDER BY id DESC LIMIT 1"))
 
-    def test_hit_with_empty_fund_and_quiet_group(self):
-        self.fund_in(50_000)
-        self.play()
+    def test_hit_in_quiet_group(self):
+        self.set_pot(50_000)
         with self.closing(self.connect()) as db, db:
             db.execute("INSERT INTO club_quiet VALUES(?,'casino')", (self.C,))
         with patch('casino.lucky', return_value=True), patch('casino.randbelow', side_effect=[0, 1, 2]):
@@ -208,7 +203,6 @@ class Jackpot(TestCase):
         self.assertEqual(self.q("SELECT count(*) FROM club_messages WHERE game='casino'"), 0)
 
     def test_only_new_stakes_are_tickets(self):
-        self.fund_in(100_000)
         calls = []
         lucky = lambda stake, vol: calls.append(stake) or False
         with patch('casino.lucky', side_effect=lucky):
@@ -217,7 +211,26 @@ class Jackpot(TestCase):
                 b = self.play('1', 'route', 0, rev=b['rev'])
                 b = self.play('1', 'take', None, rev=b['rev'])
         self.assertEqual(calls, [2500])
-        self.assertEqual(b['jackpot']['pot'], 50_050)
+        self.assertEqual(b['jackpot']['pot'], 50)
+
+    def test_big_pot_is_not_a_positive_bet(self):
+        # The audit case: a whale waits for a big pot and bets the top stake. The pot's expected value for a
+        # stake must stay at or below the 2% that the stake puts in, at any pot and any stake.
+        import bank
+        t = 1_800_000_000
+        with self.closing(self.connect()) as db, db:
+            for started in (t, t - 30 * bank.DAY):
+                for pot in (0, 10_000, 200_000, 820_000, 5_000_000):
+                    vol = casino.volume(db, self.C, t, started, pot)
+                    for stake in casino.STAKES:
+                        expected = casino.chance(stake, vol) * pot / casino.MILLION
+                        self.assertLessEqual(expected, stake * casino.JACKPOT_CUT / 100, (pot, stake))
+        # With a pot of 820 000 the top stake now expects at most 300 ₽ from the pot, not tens of thousands.
+        self.assertLessEqual(casino.chance(15_000, 820_000 * casino.FAIR) * 820_000 / casino.MILLION, 300)
+
+    def test_view_shows_the_fair_volume(self):
+        self.set_pot(100_000)
+        self.assertEqual(self.play()['jackpot']['per1000'], 5000)   # 1 in 5 000 per 1 000 ₽ at a pot of 100 000
 
     def test_chance_and_adaptive_volume(self):
         import bank

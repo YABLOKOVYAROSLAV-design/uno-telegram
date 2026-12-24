@@ -1279,7 +1279,7 @@ function jp13(){
  $13('jpn13').textContent=fmt(j.pot)
  box.classList.toggle('won13',!!j.won)
  const last=j.last?' Последний: '+esc(j.last.name)+', '+fmt(j.last.n)+' ₽.':''
- $13('jpi13').innerHTML=j.won?'Джекпот твой: '+fmt(j.won)+' ₽! Он уже в кошельке.':j.cut+'% каждой ставки идёт сюда. Шанс сорвать: 1 из '+fmt(j.per1000)+' на каждую 1 000 ₽ ставки.'+last
+ $13('jpi13').innerHTML=j.won?'Джекпот твой: '+fmt(j.won)+' ₽! Он уже в кошельке.':j.cut+'% каждой ставки идёт сюда. Шанс сорвать: 1 из '+fmt(j.per1000)+' на каждую 1 000 ₽ ставки. Чем больше джекпот, тем реже он падает.'+last
 }
 async function call13(data){
  const b=await request11({op:'arcade',rules:21,rev:C13.s?.rev,...data})

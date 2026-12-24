@@ -315,7 +315,8 @@ def setup():
             db.execute("INSERT OR IGNORE INTO album VALUES(?,?,?,?)",(chat,rev,day,json.dumps(entry)))
 
 
-def auth(raw):
+def signed(raw):
+    """Checks the Mini App signature only: who opened which table. auth() also checks group membership."""
     require(bool(TOKEN), "Авторизация недоступна")
     require(isinstance(raw, str) and len(raw)<=16384, "Некорректная авторизация")
     fields = parse_qsl(raw, strict_parsing=True, max_num_fields=64)
@@ -332,6 +333,68 @@ def auth(raw):
         photo = ""
     return re.sub(r"(?:_film_[0-9]+|_p28_(?:home|city|durak|poker|nard|mafia|21|casino|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements|uno|sport|sportlive|markets|stocks|business|admin))$","",pairs["start_param"]), str(user["id"]), user["first_name"], photo
 
+
+# Group membership (since the audit of 24.12.2026). A room key travels in the Mini App link, so anyone who gets
+# the link could open the club and receive the 200 000 ₽ start. Every request now also asks Telegram whether the
+# player is in the group that owns the room. Answers are cached: a member for a few hours, a non-member for a
+# minute, so someone who has just joined gets in quickly.
+MEMBER_TTL = 3 * 3600
+OUTSIDER_TTL = 60
+UNSURE_TTL = 300
+NOT_MEMBER = "Клуб открыт только участникам группы. Вступи в группу и открой раздел заново"
+members = {}
+members_lock = threading.Lock()
+
+
+def known(chat, uid):
+    """Has this player been in the club before? Used only when Telegram can't be asked."""
+    with closing(connect()) as db:
+        return bool(db.execute("SELECT 1 FROM b11_user WHERE c=? AND u=? UNION ALL SELECT 1 FROM scores WHERE chat=? AND uid=? LIMIT 1",
+                               (chat, uid, chat, uid)).fetchone())
+
+
+def in_group(chat, uid):
+    """(member, seconds to trust the answer). Asks Telegram; on an outage lets known players in for a while."""
+    if chat > 0:
+        return str(chat) == uid, MEMBER_TTL      # a private chat with the bot: only its own user
+    try:
+        m = telegram("getChatMember", {"chat_id": chat, "user_id": int(uid)}, timeout=5)
+    except HTTPError as e:
+        if e.code == 400:
+            return False, OUTSIDER_TTL           # Telegram does not know this user in the group
+        return known(chat, uid), UNSURE_TTL
+    except Exception:
+        return known(chat, uid), UNSURE_TTL
+    status = m.get("status")
+    ok = status in ("creator", "administrator", "member") or (status == "restricted" and bool(m.get("is_member")))
+    return ok, MEMBER_TTL if ok else OUTSIDER_TTL
+
+
+def member(key, uid):
+    """Raises unless uid is in the group of the room. Blocking on a cache miss: call it off the event loop."""
+    now = time.time()
+    with members_lock:
+        hit = members.get((key, uid))
+    if hit and hit[1] > now:
+        require(hit[0], NOT_MEMBER)
+        return
+    with closing(connect()) as db:
+        row = db.execute("SELECT chat FROM rooms WHERE key=?", (key,)).fetchone()
+    if not row:
+        return                                   # the handlers themselves say that the table was not found
+    ok, ttl = in_group(row[0], uid)
+    with members_lock:
+        if len(members) > 5000:
+            members.clear()
+        members[(key, uid)] = (ok, now + ttl)
+    require(ok, NOT_MEMBER)
+
+
+def auth(raw):
+    """Signature and group membership. Can call Telegram, so on the event loop use await asyncio.to_thread(auth, raw)."""
+    identity = signed(raw)
+    member(identity[0], identity[1])
+    return identity
 
 def metrics(s,p,a,penalty,before,victim):
     stats=s.setdefault("metrics",{})
@@ -998,7 +1061,7 @@ async def stream(request):
     await ws.prepare(request)
     try:
         msg=await ws.receive(timeout=8)
-        key,uid,_,_=auth(msg.data)
+        key,uid,_,_=await asyncio.to_thread(auth,msg.data)
     except (ValueError,TypeError,KeyError,AttributeError,asyncio.TimeoutError):
         await ws.close(code=1008)
         return ws
@@ -1053,7 +1116,7 @@ async def post(request):
         args=await request.json()
         require(isinstance(args,dict),"Нужен объект")
         if args.get("op")=="view" and args.get("wait") and isinstance(args.get("known"),int) and args.get("day")==today():
-            key,user,_,_=auth(args.get("auth"))
+            key,user,_,_=await asyncio.to_thread(auth,args.get("auth"))
             await await_revision(key,args["known"],user)
             args=dict(args,wait=False)
         result=await asyncio.to_thread(api,args)
@@ -1108,7 +1171,7 @@ async def clubpost(request):
     try:
         a=await request.json()
         require(type(a)==dict and type(a.get('auth'))==str,'Откройте /club в группе')
-        identity=auth(a['auth'])
+        identity=await asyncio.to_thread(auth,a['auth'])
         require(type(a.get('k'))==str and (a['k']=='home' or a['k'] in club.GAMES),'Неизвестный стол')
         room=identity[0],a['k']
         if a.get('wait') and a.get('op','view')=='view':
@@ -1402,7 +1465,7 @@ async def table_stream(request):
         msg=await ws.receive_json(timeout=8)
         text=msg['auth'];k=msg['k']
         require(k in club.GAMES,'Стол недоступен')
-        identity=auth(text);route=(identity[0],k)
+        identity=await asyncio.to_thread(auth,text);route=(identity[0],k)
         notices.setdefault(route,set()).add(ev)
         prev=None
         async def watch():
@@ -1411,7 +1474,7 @@ async def table_stream(request):
             due=None
             while not ws.closed:
                 ev.clear()
-                auth(text)
+                await asyncio.to_thread(auth,text)
                 data=await asyncio.to_thread(club.transact,connect,lambda raw:identity,args)
                 if data.get('moved10'):
                     for e in notices.get(route,()):e.set()
@@ -1497,10 +1560,10 @@ def app():
     return service
 
 
-def telegram(method, data):
+def telegram(method, data, timeout=40):
     request = Request("https://api.telegram.org/bot"+TOKEN+"/"+method,json.dumps(data).encode(),{"Content-Type":"application/json"})
     try:
-        with urlopen(request,timeout=40) as response:
+        with urlopen(request,timeout=timeout) as response:
             return json.load(response)["result"]
     except Exception as error:
         status = f"HTTP {error.code}" if isinstance(error, HTTPError) else type(error).__name__
@@ -1623,7 +1686,7 @@ async def bankpost(request):
         d=await asyncio.to_thread(casino.transact if a.get("op")=="arcade" else bank.transact,connect,auth,a)
         if a.get('op') in ('buy','sell','equip','shop'):
             for g in club.GAMES:
-                for ev in notices.get((auth(a['auth'])[0],g),()):ev.set()
+                for ev in notices.get((signed(a['auth'])[0],g),()):ev.set()
         resp=web.json_response(d,headers={'Cache-Control':'no-store'})
         resp.enable_compression()
         return resp

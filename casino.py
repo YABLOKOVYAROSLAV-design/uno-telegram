@@ -2,10 +2,13 @@
 
 Jackpot (since 42): one pot per club. 2% of every stake goes into it out of the house edge: the player pays
 nothing extra and the payout tables do not change (the casino edge used to vanish, now 2 of its ~10 points stay
-in the pot). Every stake is a lottery ticket with a chance proportional to its size, tuned so the pot falls
-about once a week: before a week of data 1 in 350 per 1 000 staked, after that 1 in "last 7 days of stakes".
-The winner takes the whole pot to the wallet, the bot posts to the group, and the pot restarts at 50 000 paid
-from the club fund (what the fund has, if it has less). No money is printed beyond the fund-paid seed.
+in the pot). Every stake is a lottery ticket with a chance proportional to its size: 1 in "rubles staked per
+hit" for each ruble. That volume is the largest of three: 350 000 before a week of data, last week's stakes after
+that, and 50 times the pot. The last one keeps the jackpot fair: a stake's expected share of the pot is never more
+than the 2% it puts in, so a big pot can't turn the casino into a positive bet (since the audit of 24.12.2026;
+before it a whale could expect about 104 back per 100 staked once the pot was large).
+The winner takes the whole pot to the wallet, the bot posts to the group, and the pot starts again from zero and
+grows only from stakes. The club fund pays nothing into it, so no money appears from outside the stakes.
 """
 from contextlib import closing
 from math import comb
@@ -31,12 +34,12 @@ PLINKO = {risk: half + half[-2::-1] for risk, half in {
 GAMES = ('flight', 'mine', 'slots', 'plinko', 'dice')
 RETIRED = ('tower',)   # games that were removed: an open round is closed and paid out as it stands
 
-JACKPOT_SEED = 50_000      # paid from the club fund when the pot starts and after each hit
 JACKPOT_CUT = 2            # percent of every stake into the pot, out of the house edge
 JACKPOT_VOLUME = 350_000   # rubles staked per expected hit until the pot is a week old (1 in 350 per 1 000)
 JACKPOT_FLOOR = 100_000    # the adaptive volume never goes below this, so a quiet week cannot make it cheap
 JACKPOT_DAYS = 7           # the adaptive volume is the sum of stakes over this many full Moscow days
 JACKPOT_MAX = 50_000       # highest chance of one stake, per million (5%)
+FAIR = 100 // JACKPOT_CUT  # rubles staked per hit are at least this many pots: a stake expects at most its cut back
 MILLION = 1_000_000
 
 
@@ -57,31 +60,24 @@ def money(n):
     return f'{n:,}'.replace(',', ' ') + ' ₽'
 
 
-def seed(db, c, t, label):
-    """Take the seed out of the club fund: the full seed, or what the fund has."""
-    n = min(JACKPOT_SEED, max(0, bank.fund_total(db, c)))
-    if n:
-        db.execute("INSERT INTO b11_fund(c,u,t,kind,n,label) VALUES(?,'',?,'jackpot',?,?)", (c, t, -n, label))
-    return n
-
-
 def jackpot(db, c, t):
-    """The club's pot as (pot, seed, started). Starts it, seeded from the fund, on first sight."""
+    """The club's pot as (pot, seed, started). Starts it empty on first sight: it grows from stakes only."""
     row = db.execute('SELECT pot,seed,started FROM jackpot WHERE c=?', (c,)).fetchone()
     if row:
         return row
-    n = seed(db, c, t, 'Джекпот казино · стартовый взнос')
-    db.execute('INSERT INTO jackpot VALUES(?,?,?,?)', (c, n, n, t))
-    return n, n, t
+    db.execute('INSERT INTO jackpot VALUES(?,0,0,?)', (c, t))
+    return 0, 0, t
 
 
-def volume(db, c, t, started):
-    """Rubles staked per expected hit: the last full week of stakes once the pot is a week old."""
+def volume(db, c, t, started, pot=0):
+    """Rubles staked per expected hit: the last full week of stakes once the pot is a week old,
+    and never less than FAIR pots, so the pot a stake can win is worth at most what it put in."""
     if t - started < JACKPOT_DAYS * bank.DAY:
-        return JACKPOT_VOLUME
-    staked = bank.first(db, 'SELECT coalesce(sum(n),0) FROM jackpot_day WHERE c=? AND d>=? AND d<?',
-                        c, day(t - JACKPOT_DAYS * bank.DAY), day(t))
-    return max(JACKPOT_FLOOR, staked)
+        vol = JACKPOT_VOLUME
+    else:
+        vol = max(JACKPOT_FLOOR, bank.first(db, 'SELECT coalesce(sum(n),0) FROM jackpot_day WHERE c=? AND d>=? AND d<?',
+                                            c, day(t - JACKPOT_DAYS * bank.DAY), day(t)))
+    return max(vol, pot * FAIR)
 
 
 def chance(stake, vol):
@@ -103,16 +99,15 @@ def ticket(db, c, u, name, stake, t):
     d = day(t)
     db.execute('INSERT INTO jackpot_day VALUES(?,?,?) ON CONFLICT(c,d) DO UPDATE SET n=n+excluded.n', (c, d, stake))
     db.execute("DELETE FROM jackpot_day WHERE c=? AND d<?", (c, day(t - 2 * JACKPOT_DAYS * bank.DAY)))
-    if not lucky(stake, volume(db, c, t, started)):
+    if not lucky(stake, volume(db, c, t, started, pot)):
         db.execute('UPDATE jackpot SET pot=? WHERE c=?', (pot, c))
         return 0
     bank.log(db, c, u, t, 'casino', pot, pot, 'Казино · джекпот ' + money(pot))
     db.execute('INSERT INTO jackpot_hit(c,u,name,n,stake,t) VALUES(?,?,?,?,?,?)', (c, u, name, pot, stake, t))
-    n = seed(db, c, t, 'Джекпот казино · новый стартовый взнос')
-    db.execute('UPDATE jackpot SET pot=?,seed=? WHERE c=?', (n, n, c))
+    db.execute('UPDATE jackpot SET pot=0,seed=0 WHERE c=?', (c,))
     if not db.execute("SELECT 1 FROM club_quiet WHERE chat=? AND game='casino'", (c,)).fetchone():
         text = f'🎰 Джекпот казино сорван! {name} забирает {money(pot)} со ставки {money(stake)}.'
-        text += f'\nНовый джекпот стартует с {money(n)}.' if n else '\nНовый джекпот копится со ставок.'
+        text += '\nНовый джекпот копится со ставок.'
         db.execute("INSERT INTO club_messages(chat,game,room,text) SELECT chat,'casino',key,? FROM rooms WHERE chat=?", (text, c))
     return pot
 
@@ -120,7 +115,7 @@ def ticket(db, c, u, name, stake, t):
 def jackpot_view(db, c, t):
     pot, _, started = jackpot(db, c, t)
     last = db.execute('SELECT name,n,t FROM jackpot_hit WHERE c=? ORDER BY id DESC LIMIT 1', (c,)).fetchone()
-    return dict(pot=pot, cut=JACKPOT_CUT, per1000=volume(db, c, t, started) // 1000,
+    return dict(pot=pot, cut=JACKPOT_CUT, per1000=volume(db, c, t, started, pot) // 1000,
                 last=dict(name=last[0], n=last[1], t=last[2]) if last else None)
 
 

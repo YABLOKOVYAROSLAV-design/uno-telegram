@@ -678,7 +678,7 @@ def install(app, connect, auth):
         try:
             b = await request.json()
             check(isinstance(b, dict) and isinstance(b.get('auth'), str), 'Открой /markets в группе')
-            key, u, n, _ = auth(b['auth'])
+            key, u, n, _ = await asyncio.to_thread(auth, b['auth'])
             with closing(connect()) as db:
                 c = chat_of(db, key)
             op = b.get('op', 'view')
