@@ -382,7 +382,7 @@ def install(app, connect, auth, db_path, backup=None, wake=None):
         try:
             b = await request.json()
             need(isinstance(b, dict) and isinstance(b.get('auth'), str), 'Откройте админку через /admin panel')
-            identity = auth(b['auth'])
+            identity = await asyncio.to_thread(auth, b['auth'])
             out = await asyncio.to_thread(handle, connect, identity, b, files, backup, wake)
             r = web.json_response(out, headers={'Cache-Control': 'no-store'}, dumps=lambda v: json.dumps(v, ensure_ascii=False))
             r.enable_compression()

@@ -1157,7 +1157,7 @@ def install(app, connect, auth):
             b = await request.json()
             check(type(b) == dict and type(b.get('auth')) == str, 'Откройте /stocks из группы')
             if b.get('op') == 'chart':
-                auth(b['auth'])
+                await asyncio.to_thread(auth, b['auth'])
                 check(b.get('code') in INST and b.get('range') in RANGES, 'Проверьте инструмент')
                 if 'session' not in session_box:
                     session_box['session'] = aiohttp.ClientSession(trust_env=True, timeout=aiohttp.ClientTimeout(total=12), headers={'User-Agent': 'Mozilla/5.0 (P28 paper exchange)'})
@@ -1184,7 +1184,7 @@ def install(app, connect, auth):
         await ws.prepare(request)
         try:
             raw = await ws.receive_json(timeout=8)
-            auth(raw['auth'])
+            await asyncio.to_thread(auth, raw['auth'])
             last = {}
             watch = set()
             while not ws.closed:

@@ -630,7 +630,7 @@ def install(app,connect,auth):
     async def api(request):
         try:
             b=await request.json()
-            key,u,n,_=auth(b['auth'])
+            key,u,n,_=await asyncio.to_thread(auth,b['auth'])
             with closing(connect()) as db,db:
                 c=db.execute('SELECT chat FROM rooms WHERE key=?',(key,)).fetchone()[0]
                 if b.get('view')!='ticker' and bank.economy.started(db,c):
