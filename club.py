@@ -9,13 +9,14 @@ import zlib
 import time
 from game import require, today, TITLES, rng
 import mafia
+import bag
 import season
 import tourney
 
 GAMES = {'durak':('Дурак',2,6),'poker':('Покер',2,9),'21':('21 очко',1,6),
-         'nard':('Нарды',2,2),'city':('Кварталы',2,6),'mafia':('Мафия',4,10)}
+         'nard':('Нарды',2,2),'city':('Кварталы',2,6),'mafia':('Мафия',4,10),'bag':(bag.NAME,3,6)}
 # Tables with a buy-in. Since 13.0 every buy-in and payout goes through the wallet (b11_user.safe) in rubles.
-MONEY = {'durak':'₽','poker':'₽','21':'₽'}
+MONEY = {'durak':'₽','poker':'₽','21':'₽','bag':'₽'}
 RANKS='23456789TJQKA'
 SUITS='♠♥♦♣'
 
@@ -783,12 +784,12 @@ def gocity(s,p,op,a):
         if s['queue']:
             s['postbank']=True;start_auction(s,s['queue'].pop(0),s['turn'])
 
-START={'21':start21,'poker':startpoker,'durak':startdurak,'nard':startnard,'city':startcity,'mafia':mafia.start}
-GO={'21':go21,'poker':gopoker,'durak':godurak,'nard':gonard,'city':gocity,'mafia':mafia.go}
+START={'21':start21,'poker':startpoker,'durak':startdurak,'nard':startnard,'city':startcity,'mafia':mafia.start,'bag':bag.start}
+GO={'21':go21,'poker':gopoker,'durak':godurak,'nard':gonard,'city':gocity,'mafia':mafia.go,'bag':bag.go}
 
 def table(k,rev=0,button=0):
     s=dict(k=k,rev=rev,button=button,phase='lobby',ps=[],names={},log=[],ready=[],abort=[],
-                stake={'21':100,'durak':100,'poker':1000}.get(k,0),variant='throw',cheat=False,turn=None)
+                stake={'21':100,'durak':100,'poker':1000,'bag':1000}.get(k,0),variant='throw',cheat=False,turn=None)
     if k in tourney.CHIPS and tourney.open_now():set_tour(s,True)
     return s
 
@@ -841,7 +842,7 @@ def legal(s,p):
             if s.get('black10') and len(h)==2 and p not in s.get('_fees11',{}):
                 ops['double']='Удвоить'
                 if h[0][0]==h[1][0] and len(s['_deck'])>=2:ops['split']='Разделить'
-        else:ops={'poker':poker_ops,'durak':durak_ops,'nard':nard_ops,'city':city_ops}[k](s,p)
+        else:ops={'poker':poker_ops,'durak':durak_ops,'nard':nard_ops,'city':city_ops,'bag':bag.ops}[k](s,p)
     elif s.get('offer') and p==s['turn']:ops={'reject':'Отозвать'}
     if k=='durak' and s.get('cheat') and p in s['active'] and p!=s['defender'] and not partners(s,p,s['defender']) and not s['taking'] and any(y for x,y in s['pairs']):
         ops['challenge']='Проверить'
@@ -947,6 +948,7 @@ def settle_club(db,chat,key,s):
         lines=['P28  /  Мафия · '+('мафия захватила город' if s['side']=='maf' else 'город победил'),*[x for x in s['log'] if x.startswith(('Утро','День'))]]
         lines.append('Роли')
         lines.extend(('★ ' if q in s['winners'] else '')+s['names'][q]+' · '+mafia.ROLES[s['_roles'][q]] for q in s['ps'])
+    if k=='bag':lines=[bag.line(s,changes or by(s),s['names'])]
     if k=='21':lines.append('Банк · '+str(score21(s,s['_bank'])))
     if k=='durak' and s['loser']:lines.append('Дурак · '+s['names'][s['loser']])
     if tour:
@@ -954,6 +956,9 @@ def settle_club(db,chat,key,s):
         lines.append('Очки турнира · '+', '.join(s['names'][q]+' '+str(n) for q,n in sorted(got.items(),key=lambda x:-x[1])) if got else 'Турнир дня · '+tourney.why_not(s['ps']))
     if not quiet(db,chat,k):
         db.execute('INSERT INTO club_messages(chat,game,room,text) VALUES(?,?,?,?)',(chat,k,key,'\n'.join(lines)[:3800]))
+    if k=='bag':
+        # Новогодний сезон: the winner may find a toy (15%) and «выиграй Мешок со ставкой от 2 500 ₽» counts
+        season.won(db,chat,k,s['rev']+1,s['winners'],0 if tour else s['stake'],int(time.time()))
 
 def transition(db,chat,key,s,p,name,a,photo=""):
     k=s['k'];op=a['op'];ps=s['ps'];money=paid_table(s)
@@ -986,8 +991,8 @@ def transition(db,chat,key,s,p,name,a,photo=""):
         q=p if op=='leave' else op.split(':')[1];ps.remove(q);s.get('ballot',{}).pop(q,None);s.get('photos',{}).pop(q,None);s['ready']=[];say(s,s['names'].pop(q)+' покидает стол')
     elif op=='config10':
         field=a.get('field');v=a.get('n')
-        options={'durak':{'pack10':[24,36,52],'teams10':[0,1]},'21':{'black10':[0,1]},'nard':{'long10':[0,1],'target10':[1,3,5,7]},'poker':{'series10':[1,3,5,7]},'city':{},'mafia':{}}
-        options[k]['timer10']=mafia.DAY_TIMERS if k=='mafia' else TIMERS
+        options={'durak':{'pack10':[24,36,52],'teams10':[0,1]},'21':{'black10':[0,1]},'nard':{'long10':[0,1],'target10':[1,3,5,7]},'poker':{'series10':[1,3,5,7]},'city':{},'mafia':{},'bag':{}}
+        if k!='bag':options[k]['timer10']=mafia.DAY_TIMERS if k=='mafia' else TIMERS   # the bag always runs a 20 s turn
         require(type(v)==int and type(field)==str and v in options[k].get(field,[]),'Проверь формат')
         require(not (field=='timer10' and v==0 and paid_table(s)),'На столе со взносом таймер хода нужен всегда')
         s[field]=v;s['ready']=[]
@@ -1081,7 +1086,7 @@ def transition(db,chat,key,s,p,name,a,photo=""):
         settle_club(db,chat,key,s)
     return s
 
-def stakes(k):return [500,1000,2000,5000,10000,25000,50000,100000] if k=='poker' else [100,250,500,1000,2500,5000,10000,25000,50000]
+def stakes(k):return [500,1000,2000,5000,10000,25000,50000,100000] if k=='poker' else bag.STAKES if k=='bag' else [100,250,500,1000,2500,5000,10000,25000,50000]
 
 def view(db,chat,s,p):
     k=s['k'];done=s['phase']=='done'
@@ -1095,6 +1100,7 @@ def view(db,chat,s,p):
         v['span10']=mafia.NIGHT if s.get('stage')=='night' else limit10(s)
         if '_roles' in s:mafia.view(s,p,v)
     if done and k=='durak':v['fair9']=s.get('_fair9',{})
+    if k=='bag':bag.view(s,p,v)
     if k=='city':v['curve9']=s.get('_curve9',[])
     if k in tourney.CHIPS:v.update(tour=bool(s.get('tour')),tourOpen=tourney.open_now(),tourCloses=tourney.closes())
     if k in MONEY:
@@ -1155,6 +1161,12 @@ def transact(connect,auth,a):
             bank.ensure(db,chat,p,name)
             bank.daily(db,chat,p,now)
             return season.api(db,chat,p,a,now)
+        if k=='home' and op=='duel':
+            # Снежная дуэль: challenges, the duel screen and its picks (act view|challenge|accept|decline|cancel|ready|pick)
+            import duel
+            now=int(time.time())
+            bank.ensure(db,chat,p,name)
+            return duel.api(db,chat,p,a,now)
         if k=='home' and op=='quiet':
             game=a.get('game')
             require(game in NOTIFY,'Такой игры нет')
@@ -1239,7 +1251,7 @@ def play(db,chat,key,s,p,name,a,photo=''):
     return s
 
 # Turn timer: once the player to move has been idle for the chosen time, the server makes a safe move for them.
-TIMER={'poker':60,'21':60,'durak':60,'nard':90,'city':90,'mafia':mafia.DAY}
+TIMER={'poker':60,'21':60,'durak':60,'nard':90,'city':90,'mafia':mafia.DAY,'bag':bag.TURN}
 TIMERS=[0,30,60,90,120]
 CLOCKLESS={'cancel','vote','bonus','quick','expire','clear','config10','stake','cheat'}
 def limit10(s):
@@ -1251,7 +1263,7 @@ def overdue(s,now):
     return p if p==actor(s) and now>=s['clock10']['at']+limit10(s) else None
 def auto_op(s,p):
     ops=legal(s,p);k=s['k']
-    if k=='21':return 'stand' if 'stand' in ops else None
+    if k in ('21','bag'):return 'stand' if 'stand' in ops else None
     if k=='poker':return 'call' if ops.get('call')=='Чек' else 'fold' if 'fold' in ops else None
     if k=='durak':
         for o in ('take','pass'):
@@ -1289,9 +1301,10 @@ def trace(db,chat,s,p,op,startlog):
         s['match']=s['rev']+1
         db.execute('DELETE FROM club_replay WHERE chat=? AND game=? AND match=0',(chat,s['k']))
     if 'match' not in s:s['match']=s['rev']+1
-    frame={k:s[k] for k in ('pairs','board','bets','cash','pos','build','owners','dice','rows','trump','show','why','winners','outcomes','five','paid','stake','bankValue','previous') if k in s and (k!='previous' or s.get('previous')!=startlog[1])}
+    frame={k:s[k] for k in ('pairs','board','bets','cash','pos','build','owners','dice','rows','trump','show','why','winners','outcomes','five','paid','stake','bankValue','previous','scores','state','mitten','last') if k in s and (k!='previous' or s.get('previous')!=startlog[1])}
     if s['k']=='21':frame['bank']=s['_bank'] if s['phase']=='done' else s['_bank'][:1]
     if '_hands' in s:frame['counts']={q:len(h) for q,h in s['_hands'].items()}
+    if s['k']=='bag' and '_bag' in s:frame['bag']=bag.counts(s['_bag'])
     prefix=startlog[0]
     while prefix and s['log'][:len(prefix)]!=prefix:prefix=prefix[1:]
     text=' · '.join(s['log'][len(prefix):]) or {'end':'Конец хода','undo':'Отмена','pass':'Пас','trade':'Предложение','reject':'Отказ','vote':'Подсчёт'}.get(op,'Ход')
@@ -1302,7 +1315,7 @@ def trace(db,chat,s,p,op,startlog):
 def remember(db,chat,s):
     k=s['k'];mid=s['rev']+1
     s['recordId']=mid
-    body={key:s[key] for key in ('names','ps','winners','loser','stake','paid','mapid','local','outcomes','why','five','pots','board','show','reasons','bets','refund','trades','income','out','variant','cheat','owners','build','worth','cash','pledge','edition','previous','reveal','dead','side','night') if key in s}
+    body={key:s[key] for key in ('names','ps','winners','loser','stake','paid','mapid','local','outcomes','why','five','pots','board','show','reasons','bets','refund','trades','income','out','variant','cheat','owners','build','worth','cash','pledge','edition','previous','reveal','dead','side','night','scores','state','before','draws') if key in s}
     body.update(match=s.get('match',mid),id=mid,k=k,day=today(),time=int(time.time()))
     for field in ('rake11','hands10','scores10','rounds10','pack10','teams10','long10','target10','black10','series10','trumpSeen'):
         if field in s:body[field]=s[field]
