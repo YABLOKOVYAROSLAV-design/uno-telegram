@@ -81,18 +81,23 @@ SHOP = {
 }
 DEBTOR_OK = ('rub', 'charm')  # a player with an overdue debt may buy only these
 
-# Daily tasks: code -> (title, metric, target). Мешок and Снежная дуэль tasks come with wave 2.
+# Daily tasks: code -> (title, metric, target). 'play:bag' counts counted matches of one game, 'win:duel' wins in it.
 TASKS = {
     'easy': {'play2': ('Сыграй 2 партии за любыми столами', 'play', 2),
+             'bag1': ('Сыграй в Мешок', 'play:bag', 1),
              'casino3k': ('Поставь в казино всего 3 000 ₽', 'casino', 3000),
              'chest': ('Открой сундучок в лавке', 'chest', 1)},
     'medium': {'games3': ('Сыграй в 3 разных игры', 'games', 3),
+               'duelwin': ('Выиграй Снежную дуэль', 'win:duel', 1),
                'bet1k': ('Сделай ставку на спорт или прогноз от 1 000 ₽', 'bigbet', 1),
                'tree30': ('Повесь на ёлку 30 игрушек', 'tree', 30)},
     'hard': {'win2': ('Выиграй 2 партии у людей за столами', 'win', 2),
              'tour2': ('Сыграй 2 игры в Турнире дня', 'tour', 2),
-             'biz': ('Улучши бизнес или открой филиал', 'biz', 1)},
+             'biz': ('Улучши бизнес или открой филиал', 'biz', 1),
+             'bag2500': ('Выиграй Мешок со ставкой от 2 500 ₽', 'bagwin', 1)},
 }
+WIN_TOY = 15                  # percent: the winner of Мешок or Снежная дуэль finds a toy
+BAG_BIG = 2500                # stake for «выиграй Мешок со ставкой от 2 500 ₽»
 TIERS = ('easy', 'medium', 'hard')
 
 
@@ -151,7 +156,15 @@ def schema(db):
     CREATE TABLE IF NOT EXISTS season_flag(c INTEGER,k TEXT,t INTEGER,PRIMARY KEY(c,k));
     CREATE TABLE IF NOT EXISTS season_happy(c INTEGER,at INTEGER,u TEXT,staked INTEGER NOT NULL DEFAULT 0,
         paid INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(c,at,u));
+    CREATE TABLE IF NOT EXISTS season_trade(id INTEGER PRIMARY KEY,c INTEGER,kind TEXT,u TEXT,toy INTEGER,item TEXT,
+        dest TEXT,want TEXT,price INTEGER,t INTEGER,status TEXT NOT NULL DEFAULT 'open',buyer TEXT,done INTEGER,fee INTEGER);
+    CREATE INDEX IF NOT EXISTS season_trade_open ON season_trade(c,status);
+    CREATE TABLE IF NOT EXISTS season_toylog(id INTEGER PRIMARY KEY,c INTEGER,u TEXT,t INTEGER,act TEXT,detail TEXT);
     """)
+    import bazaar
+    import duel
+    bazaar.schema(db)
+    duel.schema(db)
 
 
 # ---------------------------------------------------------------- frame
@@ -383,6 +396,9 @@ def make_tasks(db, c, u, t):
 def progress(db, c, u, metric, base):
     if metric == 'games':
         return first(db, "SELECT count(distinct g) FROM season_ev WHERE c=? AND u=? AND metric='play' AND id>?", c, u, base)
+    if ':' in metric:
+        kind, g = metric.split(':')
+        return first(db, 'SELECT coalesce(sum(n),0) FROM season_ev WHERE c=? AND u=? AND metric=? AND g=? AND id>?', c, u, kind, g, base)
     return first(db, 'SELECT coalesce(sum(n),0) FROM season_ev WHERE c=? AND u=? AND metric=? AND id>?', c, u, metric, base)
 
 
@@ -562,6 +578,25 @@ def match(db, c, g, rev, players, winners, t=None):
         event(db, c, u, t, 'play', 1, g)
         if win:
             event(db, c, u, t, 'win', 1, g)
+
+
+def won(db, c, g, rev, winners, stake, t=None):
+    """After a Мешок or Снежная дуэль match: a winner whose match counted for the season (the anti-farm caps)
+    finds a collection toy with a 15% chance, and a Мешок win at a stake from 2 500 ₽ counts for its task."""
+    t = int(time.time() if t is None else t)
+    if not active(db, t):
+        return []
+    got = []
+    for u in dict.fromkeys(winners or ()):
+        if not first(db, 'SELECT 1 FROM season_match WHERE c=? AND g=? AND rev=? AND u=? AND counted=1 AND win=1', c, g, rev, u):
+            continue
+        if g == 'bag' and stake >= BAG_BIG:
+            event(db, c, u, t, 'bagwin', 1, g)
+        if secrets.randbelow(100) < WIN_TOY:
+            toy = give_toy(db, c, u, t, g, f'win:{g}:{rev}')
+            if toy:
+                got.append((u, toy))
+    return got
 
 
 def bet(db, c, u, t, stake, src):
@@ -790,6 +825,9 @@ def claim(db, c, u, t):
 def firm(db, c, u, bid):
     import business
     need(type(bid) is int, 'Выбери фирму')
+    if bid < 0:                     # a Ёлочный базар: boosts from the shop and the pass work there too
+        import bazaar
+        return bazaar.boost_target(db, c, u, -bid)
     b = business.row(db, bid)
     need(b and b['c'] == c and b['status'] == 'live', 'Фирма не найдена')
     need(u in business.holders(db, bid), 'Буст можно повесить только на фирму, где у тебя есть доля')
@@ -840,7 +878,10 @@ def boosts(db, c, u, t):
     for i, pct, days, scope, src, bid, start, until in db.execute(
             'SELECT id,pct,days,scope,src,biz,start,until FROM season_boost WHERE c=? AND u=? ORDER BY id', (c, u)):
         name = None
-        if bid:
+        if bid and bid < 0:
+            import bazaar
+            name = bazaar.stall_name(db, -bid)
+        elif bid:
             b = business.row(db, bid)
             name = business.KINDS[b['kind']]['name'] if b else None
         state = 'ready' if start is None and t <= END else 'expired' if start is None else 'on' if until > t else 'done'
@@ -906,7 +947,7 @@ def buy(db, c, u, t, item, nonce, bid=None, n=1):
         db.execute('INSERT INTO season_boost(c,u,pct,days,scope,src,biz,start,until,t,key) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
                    (c, u, it['pct'], it['days'], 'firm', 'shop', bid, t, t + it['days'] * DAY, t, key))
         import business
-        return f"«Гирлянда» +{it['pct']}% · {business.KINDS[b['kind']]['name']} на {it['days']} дня"
+        return f"«Гирлянда» +{it['pct']}% · {b['name'] if bid < 0 else business.KINDS[b['kind']]['name']} на {it['days']} дня"
     if item == 'chest':
         spend(db, c, u, t, it['price'], label, key)
         toy = give_toy(db, c, u, t, 'chest', key)
@@ -924,6 +965,240 @@ def owned(db, c, u):
         return [x for x, in db.execute('SELECT item FROM season_owned WHERE c=? AND u=? ORDER BY t', (c, u))]
     except sqlite3.OperationalError:
         return []
+
+
+# ---------------------------------------------------------------- the toy collection (wave 2)
+
+SET_RUB, FIRST_RUB, HALF_SNOW = 50_000, 25_000, 300
+WORKSHOP = 3                 # duplicates for one toy of the next rarity
+UP = {'common': 'rare', 'rare': 'legendary'}
+BY_RARITY = {'common': COMMON, 'rare': RARE, 'legendary': LEGEND}
+TRADE_FEE = 2                # percent of a sale price to the fund
+TRADE_MIN, TRADE_MAX, TRADE_OPEN = 100, 1_000_000, 10
+TITLES = {'keeper': 'Хранитель ёлки', 'king': 'Ёлочный король'}
+SOURCES = [dict(src='calendar', title='Календарь', n='1 в день, на 7-й и 14-й ступени редкая или легендарная'),
+           dict(src='tasks', title='Все три задания дня', n='1'),
+           dict(src='tree', title='Ёлка клуба', n='1 на отметке 75%, «Звезда» на отметке 100%'),
+           dict(src='win', title='Победа в Мешке или Дуэли', n='с шансом 15%'),
+           dict(src='bazaar', title='Ёлочный базар', n='1 в день совладельцу с долей от 25%'),
+           dict(src='chest', title='Сундучок в лавке', n='1 за 120 ❄')]
+
+
+def reserved(db, c, u):
+    """Ids of the player's toys that wait in an open trade offer."""
+    return {i for i, in db.execute("SELECT toy FROM season_trade WHERE c=? AND u=? AND status='open'", (c, u))}
+
+
+def toy_rows(db, c, u):
+    """{kind: [toy ids, oldest first]}"""
+    out = {k: [] for k in TOYS}
+    for i, k in db.execute('SELECT id,toy FROM season_toy WHERE c=? AND u=? ORDER BY t,id', (c, u)):
+        out.setdefault(k, []).append(i)
+    return out
+
+
+def spare(db, c, u):
+    """{kind: copies that can go into the workshop}: free copies beyond the one that stays on the shelf."""
+    rows, held = toy_rows(db, c, u), reserved(db, c, u)
+    return {k: max(0, len([i for i in ids if i not in held]) - 1) for k, ids in rows.items()}
+
+
+def toylog(db, c, u, t, act, detail):
+    db.execute('INSERT INTO season_toylog(c,u,t,act,detail) VALUES(?,?,?,?,?)', (c, u, t, act, json.dumps(detail, ensure_ascii=False)))
+
+
+def workshop(db, c, u, t, rarity='common', pick=None):
+    """Three duplicates of one rarity become one random toy of the next rarity. pick: optional list of 3 kinds."""
+    need(active(db, t), 'Мастерская закрыта')
+    need(rarity in UP, 'Из легендарных ничего не собрать')
+    free = spare(db, c, u)
+    if pick is None:
+        pick = []
+        left = {k: free[k] for k in BY_RARITY[rarity]}
+        while len(pick) < WORKSHOP and any(left.values()):
+            k = max(sorted(left), key=lambda x: left[x])
+            pick.append(k)
+            left[k] -= 1
+    need(isinstance(pick, list) and len(pick) == WORKSHOP and all(isinstance(k, str) and k in TOYS for k in pick),
+         f'Нужно {WORKSHOP} повтора одной редкости')
+    need(all(TOYS[k][1] == rarity for k in pick), f'Нужно {WORKSHOP} повтора одной редкости')
+    for k in set(pick):
+        need(free[k] >= pick.count(k), f'Не хватает повторов: {TOYS[k][0]}')
+    rows, held = toy_rows(db, c, u), reserved(db, c, u)
+    gone = []
+    for k in set(pick):
+        ids = [i for i in rows[k] if i not in held][1:]     # the oldest free copy stays on the shelf
+        gone += ids[-pick.count(k):]
+    db.execute(f"DELETE FROM season_toy WHERE c=? AND u=? AND id IN ({','.join('?' * len(gone))})", (c, u, *gone))
+    up = UP[rarity]
+    pool = BY_RARITY[up]
+    toy = give_toy(db, c, u, t, 'workshop', 'work:' + secrets.token_hex(8), toy=pool[secrets.randbelow(len(pool))])
+    toylog(db, c, u, t, 'workshop', dict(gave=pick, got=toy))
+    return toy
+
+
+def half(db, c, u, t):
+    """All five common toys on the shelf: 300 ❄ once per season (the toys stay)."""
+    need(active(db, t), 'Сезон закрыт')
+    have = toy_rows(db, c, u)
+    need(all(have[k] for k in COMMON), 'Нужны все 5 обычных игрушек')
+    need(snow(db, c, u, t, 'collection', HALF_SNOW, 'Коллекция · все 5 обычных', 'half'), 'Награда за половину уже получена')
+    return HALF_SNOW
+
+
+def full_set(db, c, u, t):
+    """All ten toys: 50 000 ₽ from the fund and the title «Хранитель ёлки»; the first collector in the club +25 000 ₽.
+    Can be claimed until 8 January 23:59."""
+    need(active(db, t), 'Награду за набор можно было забрать до 8 января 23:59')
+    have = toy_rows(db, c, u)
+    need(all(have[k] for k in TOYS), 'Собери все 10 игрушек')
+    need(db.execute('INSERT OR IGNORE INTO season_owned VALUES(?,?,?,?)', (c, u, 'keeper', t)).rowcount, 'Награда за набор уже получена')
+    rub = pay_from_fund(db, c, u, SET_RUB, t, 'set', 'Коллекция игрушек · полный набор')
+    first_ = flag(db, c, 'firstset', t)
+    extra = pay_from_fund(db, c, u, FIRST_RUB, t, 'setfirst', 'Коллекция игрушек · первый в клубе') if first_ else 0
+    if first_:
+        db.execute('INSERT OR IGNORE INTO season_flag VALUES(?,?,?)', (c, 'firstset:' + u, t))
+        post(db, c, f'🎄 {name_of(db, c, u)} первым в клубе собрал(а) все 10 игрушек коллекции: '
+                    f'титул «{TITLES["keeper"]}»' + (f' и {money(rub + extra)} из фонда.' if rub + extra else '.'))
+    toylog(db, c, u, t, 'set', dict(rub=rub, first=extra))
+    return rub, extra
+
+
+def first_collector(db, c):
+    return first(db, "SELECT substr(k,10) FROM season_flag WHERE c=? AND k LIKE 'firstset:%'", c) or None
+
+
+def free_toy(db, c, u, kind):
+    """Id of a copy of kind that is not waiting in another offer (the newest one), or 0."""
+    held = reserved(db, c, u)
+    ids = [i for i in toy_rows(db, c, u).get(kind, []) if i not in held]
+    return ids[-1] if ids else 0
+
+
+def member(db, c, u):
+    return bool(first(db, 'SELECT 1 FROM b11_user WHERE c=? AND u=?', c, u))
+
+
+def trade_create(db, c, u, t, a):
+    """sell: {item, price, to?} a toy for rubles (to anyone, or to one player). swap: {item, want, to} one for one."""
+    need(active(db, t), 'Обмен закрыт')
+    kind = a.get('kind')
+    item = a.get('item')
+    need(kind in ('sell', 'swap'), 'Выбери продажу или обмен')
+    need(isinstance(item, str) and item in TOYS, 'Выбери игрушку')
+    need(first(db, "SELECT count(*) FROM season_trade WHERE c=? AND u=? AND status='open'", c, u) < TRADE_OPEN,
+         f'Не больше {TRADE_OPEN} открытых предложений')
+    toy = free_toy(db, c, u, item)
+    need(toy, 'Этой игрушки нет на полке или она уже в другом предложении')
+    dest = a.get('to')
+    if dest is not None:
+        dest = str(dest)
+        need(dest != u and member(db, c, dest), 'Выбери игрока')
+    if kind == 'sell':
+        price = a.get('price')
+        need(type(price) is int and TRADE_MIN <= price <= TRADE_MAX, f'Цена от {money(TRADE_MIN)} до {money(TRADE_MAX)}')
+        tid = db.execute('INSERT INTO season_trade(c,kind,u,toy,item,dest,price,t) VALUES(?,?,?,?,?,?,?,?)',
+                         (c, kind, u, toy, item, dest, price, t)).lastrowid
+        return tid, f'«{TOYS[item][0]}» выставлена за {money(price)}'
+    want = a.get('want')
+    need(isinstance(want, str) and want in TOYS and want != item, 'Выбери, какую игрушку хочешь взамен')
+    need(dest, 'Обмен предлагают конкретному игроку')
+    tid = db.execute('INSERT INTO season_trade(c,kind,u,toy,item,dest,want,price,t) VALUES(?,?,?,?,?,?,?,0,?)',
+                     (c, kind, u, toy, item, dest, want, t)).lastrowid
+    return tid, f'Предложение отправлено: «{TOYS[item][0]}» за «{TOYS[want][0]}»'
+
+
+def move_toy(db, c, toy, to, tid):
+    db.execute("UPDATE season_toy SET u=?,key=key||'>t'||? WHERE id=? AND c=?", (to, tid, toy, c))
+
+
+def trade_answer(db, c, u, t, tid, yes):
+    need(type(tid) is int, 'Выбери предложение')
+    row = db.execute("SELECT kind,u,toy,item,dest,want,price FROM season_trade WHERE id=? AND c=? AND status='open'", (tid, c)).fetchone()
+    need(row, 'Предложение уже закрыто')
+    kind, seller, toy, item, dest, want, price = row
+    if not yes:
+        need(u in (seller, dest), 'Это не твоё предложение')
+        db.execute("UPDATE season_trade SET status=?,done=? WHERE id=?", ('cancel' if u == seller else 'declined', t, tid))
+        return 'Предложение снято' if u == seller else 'Ты отказался(ась)'
+    need(active(db, t), 'Обмен закрыт')
+    need(u != seller, 'Это твоё предложение')
+    need(dest in (None, u), 'Предложение адресовано другому игроку')
+    need(first(db, 'SELECT 1 FROM season_toy WHERE id=? AND c=? AND u=?', toy, c, seller), 'У продавца уже нет этой игрушки')
+    if kind == 'sell':
+        bank.collect_user(db, c, u, t)       # an overdue debt is paid before any new spending
+        need(first(db, 'SELECT safe FROM b11_user WHERE c=? AND u=?', c, u) >= price, 'В кошельке не хватает ' + money(price))
+        fee = price * TRADE_FEE // 100
+        bank.log(db, c, u, t, 'toy', price, -price, f'Коллекция · покупка «{TOYS[item][0]}»')
+        bank.log(db, c, seller, t, 'toy', price - fee, price - fee, f'Коллекция · продажа «{TOYS[item][0]}» · комиссия {money(fee)}')
+        bank.to_fund(db, c, seller, t, 'toy', fee, f'Коллекция · {TRADE_FEE}% с продажи игрушки')
+        move_toy(db, c, toy, u, tid)
+        db.execute("UPDATE season_trade SET status='done',buyer=?,done=?,fee=? WHERE id=?", (u, t, fee, tid))
+        # Every other offer of the seller that waited on the same copy is closed by the reserve rule; none can.
+        toylog(db, c, u, t, 'buy', dict(trade=tid, item=item, price=price))
+        return f'«{TOYS[item][0]}» теперь твоя за {money(price)}'
+    mine_ = free_toy(db, c, u, want)
+    need(mine_, f'Для обмена нужна свободная «{TOYS[want][0]}»')
+    move_toy(db, c, toy, u, tid)
+    move_toy(db, c, mine_, seller, tid)
+    db.execute("UPDATE season_trade SET status='done',buyer=?,done=?,fee=0 WHERE id=?", (u, t, tid))
+    toylog(db, c, u, t, 'swap', dict(trade=tid, got=item, gave=want))
+    return f'Обмен состоялся: «{TOYS[item][0]}» за «{TOYS[want][0]}»'
+
+
+def trades(db, c, u):
+    def one(i, kind, seller, item, dest, want, price, tt):
+        return dict(id=i, kind=kind, seller=seller, sellerName=name_of(db, c, seller), item=item, itemName=TOYS[item][0],
+                    rarity=TOYS[item][1], to=dest, toName=name_of(db, c, dest) if dest else None, want=want,
+                    wantName=TOYS[want][0] if want else None, price=price, fee=price * TRADE_FEE // 100, t=tt,
+                    mine=seller == u, haveIt=bool(toy_rows(db, c, u).get(item)),
+                    canAccept=seller != u and dest in (None, u) and (kind == 'sell' or bool(free_toy(db, c, u, want))))
+    rows = [one(*r) for r in db.execute(
+        "SELECT id,kind,u,item,dest,want,price,t FROM season_trade WHERE c=? AND status='open' ORDER BY id DESC", (c,))]
+    incoming = [r for r in rows if r['to'] == u]
+    return dict(incoming=incoming, mine=[r for r in rows if r['mine']],
+                market=[r for r in rows if not r['mine'] and r['to'] is None], fee=TRADE_FEE,
+                min=TRADE_MIN, max=TRADE_MAX, limit=TRADE_OPEN, senders=sorted({r['sellerName'] for r in incoming}))
+
+
+def collection(db, c, u, t):
+    have = toy_rows(db, c, u)
+    free = spare(db, c, u)
+    held = reserved(db, c, u)
+    kinds = [dict(toy=k, name=v[0], rarity=v[1], count=len(have[k]), spare=free[k],
+                  reserved=len([i for i in have[k] if i in held])) for k, v in TOYS.items()]
+    owned_ = sum(1 for x in kinds if x['count'])
+    got_half = bool(first(db, "SELECT 1 FROM season_snow WHERE c=? AND u=? AND key='half'", c, u))
+    got_set = bool(first(db, "SELECT 1 FROM season_owned WHERE c=? AND u=? AND item='keeper'", c, u))
+    firster = first_collector(db, c)
+    on = active(db, t)
+    shop = {r: dict(spare=sum(free[k] for k in BY_RARITY[r]), need=WORKSHOP, gives=UP[r],
+                    can=on and sum(free[k] for k in BY_RARITY[r]) >= WORKSHOP) for r in UP}
+    return dict(kinds=kinds, have=owned_, total=len(TOYS), missing=[x['name'] for x in kinds if not x['count']],
+                dupes=sum(max(0, x['count'] - 1) for x in kinds),
+                odds=dict(common=75, rare=22, legendary=3), workshop=shop,
+                half=dict(snow=HALF_SNOW, can=on and not got_half and all(have[k] for k in COMMON), claimed=got_half),
+                set=dict(rub=SET_RUB, first=FIRST_RUB, title=TITLES['keeper'], until=END, claimed=got_set,
+                         can=on and not got_set and owned_ == len(TOYS),
+                         firstTaken=bool(firster), firstName=name_of(db, c, firster) if firster else None, firstMe=firster == u),
+                trades=trades(db, c, u), sources=SOURCES, titles=[TITLES[k] for k in ('keeper', 'king') if k in owned(db, c, u)])
+
+
+def collection_api(db, c, u, t, a):
+    do = a.get('do')
+    if do == 'workshop':
+        toy = workshop(db, c, u, t, a.get('rarity', 'common'), a.get('pick'))
+        return f'Мастерская: «{TOYS[toy][0]}»'
+    if do == 'half':
+        return f'Коллекция · +{flakes(half(db, c, u, t))}'
+    if do == 'set':
+        rub, extra = full_set(db, c, u, t)
+        return f'Титул «{TITLES["keeper"]}»' + (f' · +{money(rub + extra)}' if rub + extra else '') + (' · первый в клубе!' if extra else '')
+    if do in ('sell', 'swap'):
+        return trade_create(db, c, u, t, dict(a, kind=do))[1]
+    if do in ('accept', 'decline', 'cancel'):
+        return trade_answer(db, c, u, t, a.get('id'), do == 'accept')
+    raise ValueError('Неизвестное действие')
 
 
 # ---------------------------------------------------------------- scheduler
@@ -955,6 +1230,10 @@ def tick(db, t=None):
         at = first(db, 'SELECT at FROM season_mark WHERE c=? AND pct=25', c)
         if at and t >= at + 3600 and flag(db, c, f'happy:{at}', t):
             settle_happy(db, c, at, t)
+        import bazaar
+        import duel
+        bazaar.tick(db, c, t)       # Ёлочный базар: pools, daily profit, the buyout on 8 January 23:59
+        duel.tick(db, c, t)         # Снежная дуэль: expired challenges, rounds that ran out
         if t > END and flag(db, c, 'burn', t):
             burn(db, c, t)
 
@@ -1064,6 +1343,10 @@ def state(db, c, u, t):
                    matches=first(db, 'SELECT count(*) FROM season_match WHERE c=? AND u=? AND d=? AND counted=1', c, u, day(t))),
         toyNames={k: dict(name=v[0], rarity=v[1]) for k, v in TOYS.items()})
     out['pass'] = pass_state(db, c, u)
+    import bazaar
+    out['collection'] = collection(db, c, u, t)
+    out['bazaar'] = bazaar.view(db, c, u, t)
+    out['titles'] = [TITLES[k] for k in ('keeper', 'king') if k in out['owned']]
     return dict(season=out)
 
 
@@ -1076,7 +1359,7 @@ def missions(db, c, u, t):
     return dict(snow=balance(db, c, u), tasks=task_list(db, c, u, t), end=END)
 
 
-ACTS = ('view', 'open', 'reroll', 'claim', 'buy', 'boost')
+ACTS = ('view', 'open', 'reroll', 'claim', 'buy', 'boost', 'collection', 'bazaar')
 
 
 def api(db, c, u, a, t):
@@ -1106,6 +1389,11 @@ def api(db, c, u, a, t):
         receipt = buy(db, c, u, t, a.get('item'), a.get('nonce'), a.get('biz'), a.get('n', 1))
     elif act == 'boost':
         receipt = activate(db, c, u, t, a.get('id'), a.get('biz'))
+    elif act == 'collection':
+        receipt = collection_api(db, c, u, t, a)
+    elif act == 'bazaar':
+        import bazaar
+        receipt = bazaar.api(db, c, u, t, a)
     out = state(db, c, u, t)
     if receipt:
         out['receipt'] = receipt

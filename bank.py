@@ -30,7 +30,7 @@ TAX_NOTE=('Налог считается раз в неделю, в понеде
     'Списывается из кошелька, затем со вклада; что не хватило, становится долгом по налогу с пени 1 % в день.')
 SPORT_FEE=2 # percent of the profit of a winning coupon, on the part staked from the wallet, to the fund
 TAX=[(100000,1),(300000,2)]  # weekly: 1% of capital above 100 000, 2% above 300 000
-LABELS={'uno':'Уно','durak':'Дурак','poker':'Покер','21':'21','nard':'Нарды','city':'Кварталы','mafia':'Мафия'}
+LABELS={'uno':'Уно','durak':'Дурак','poker':'Покер','21':'21','nard':'Нарды','city':'Кварталы','mafia':'Мафия','bag':'Мешок','duel':'Снежная дуэль'}
 TIERS=[(0,'Silver'),(100000,'Gold'),(500000,'Platinum'),(1000000,'Black'),(5000000,'Imperial'),(10000000,'Legend')]
 # Category, name, price, two palette colours. Cosmetics never change outcomes.
 ITEMS={}
@@ -315,12 +315,14 @@ def ingame(db,c,u):
     try:forecasts=first(db,"SELECT coalesce(sum(stake),0) FROM pm_bet WHERE c=? AND u=? AND pay IS NULL",c,u)
     except Exception:forecasts=0
     tables=0
-    try:rows=db.execute("SELECT body FROM club_tables WHERE chat=? AND game IN ('durak','poker','21')",(c,)).fetchall()
+    try:rows=db.execute("SELECT body FROM club_tables WHERE chat=? AND game IN ('durak','poker','21','bag')",(c,)).fetchall()
     except Exception:rows=[]
     for raw, in rows:
         s=json.loads(raw)
         if s.get('phase')=='game' and u in s.get('ps',[]):
-            tables+=s.get('_fees11',{}).get(u,s.get('stake',0)*s.get('series10',1))
+            if not s.get('tour'):tables+=s.get('_fees11',{}).get(u,s.get('stake',0)*s.get('series10',1))
+    try:tables+=first(db,"SELECT coalesce(sum(CASE WHEN a=? THEN stake ELSE 0 END)+sum(CASE WHEN b=? AND status IN ('ready','live') THEN stake ELSE 0 END),0) FROM season_duel WHERE c=? AND status IN ('open','ready','live') AND (a=? OR b=?)",u,u,c,u,u)
+    except Exception:pass   # Снежная дуэль: stakes held in escrow
     invest=portfolio(db,c,u)
     biz=business(db,c,u)[0]
     return dict(sport=sport,forecasts=forecasts,tables=tables,invest=invest,business=biz,total=sport+forecasts+tables+invest+biz)
