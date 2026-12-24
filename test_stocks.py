@@ -1,8 +1,10 @@
 """P28 Invest broker account. Run with python -m unittest test_stocks."""
 from contextlib import closing
+from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 from unittest import TestCase, mock
+import asyncio
 import json
 import sqlite3
 import tempfile
@@ -180,11 +182,132 @@ class Broker(TestCase):
         self.trade('NVDA', P(500), now + 1); stocks.sweep(self.connect, now + 2)
         with closing(self.connect()) as db, db:
             db.execute("UPDATE inv_pos SET since=since-5*86400")
+            db.execute("UPDATE inv_tx SET t=t-5*86400 WHERE kind='buy'")
             stocks.us_events(db, 'NVDA', {'splits': {'1': dict(date=now - 86400, numerator=10, denominator=1)},
                                           'dividends': {'2': dict(date=now - 3600, amount=0.01)}}, now)
         a = self.act()
         self.assertEqual(a['positions']['NVDA']['q'], 10)
         self.assertTrue(any(h['label'].startswith('Дивиденды') for h in a['history']))
+
+    # ---- corporate events: only units held at the ex-date count
+    def deal(self, code, side, q, px, t):
+        self.trade(code, P(px), t)
+        self.act('order', code=code, side=side, kind='market', q=q)
+        self.trade(code, P(px), t + 1); stocks.sweep(self.connect, t + 2)
+        return self.act()
+
+    def dollars(self, code, px):
+        self.share(code, px, cur='USD')
+        self.act('deposit', amount=100_000)
+        self.act('fx', side='buy', usd=100_000)                   # $1000
+
+    def events(self, code, now, **ev):
+        with closing(self.connect()) as db, db:
+            stocks.us_events(db, code, ev, now)
+        return self.act()
+
+    def test_split_ignores_shares_bought_after_ex_date(self):
+        self.dollars('NVDA', 500)
+        t0 = self.clock
+        self.deal('NVDA', 'buy', 1, 500, t0 + 10)
+        ex = t0 + 100
+        self.deal('NVDA', 'buy', 5, 50, ex + 50)                   # at the post-split price, before the feed reports the split
+        split = {'1': dict(date=ex, numerator=10, denominator=1)}
+        a = self.events('NVDA', ex + 100, splits=split)
+        self.assertEqual(a['positions']['NVDA']['q'], 15)          # 1 → 10, plus 5 bought later; not 6 × 10
+        self.assertEqual(self.events('NVDA', ex + 200, splits=split)['positions']['NVDA']['q'], 15)   # once only
+
+    def test_reverse_split_and_seller_after_ex_date(self):
+        self.dollars('PENNY', 1)
+        t0 = self.clock
+        self.deal('PENNY', 'buy', 10, 1, t0 + 10)
+        ex = t0 + 100
+        self.deal('PENNY', 'buy', 3, 10, ex + 50)
+        a = self.events('PENNY', ex + 100, splits={'1': dict(date=ex, numerator=1, denominator=10)})
+        self.assertEqual(a['positions']['PENNY']['q'], 4)          # 10 → 1, plus 3 bought later; not 13 // 10
+        # A forward split already sold at the new price: the split units still arrive.
+        self.share('ACME', 100, cur='USD')
+        self.deal('ACME', 'buy', 2, 100, ex + 60)
+        ex2 = ex + 200
+        a = self.deal('ACME', 'sell', 2, 50, ex2 + 10)
+        self.assertNotIn('ACME', a['positions'])
+        a = self.events('ACME', ex2 + 100, splits={'1': dict(date=ex2, numerator=2, denominator=1)})
+        self.assertEqual(a['positions']['ACME']['q'], 2)
+
+    def test_us_dividend_paid_on_holding_at_ex_date(self):
+        self.dollars('KO', 60)
+        t0 = self.clock
+        self.deal('KO', 'buy', 2, 60, t0 + 10)
+        self.share('PEP', 100, cur='USD')
+        self.deal('PEP', 'buy', 2, 100, t0 + 20)
+        ex = t0 + 100
+        self.deal('KO', 'buy', 5, 60, ex + 10)                     # too late for this dividend
+        before = self.act()['usd']
+        self.deal('PEP', 'sell', 2, 100, ex + 20)                  # sold after the ex-date: still owed
+        sold = self.act()['usd']
+        self.events('KO', ex + 100, dividends={'1': dict(date=ex, amount=1)})
+        a = self.events('PEP', ex + 100, dividends={'1': dict(date=ex, amount=1)})
+        net = 100 - 100 * stocks.NDFL // 100
+        self.assertEqual(a['usd'] - sold, 4 * net)                 # 2 KO + 2 PEP at $1, not 7 KO
+        self.assertGreater(sold, before)
+        self.assertEqual(self.events('KO', ex + 200, dividends={'1': dict(date=ex, amount=1)})['usd'], a['usd'])
+
+    def test_dividend_before_a_processed_split_uses_old_units(self):
+        self.dollars('NVDA', 500)
+        t0 = self.clock
+        self.deal('NVDA', 'buy', 1, 500, t0 + 10)
+        exd, exs = t0 + 100, t0 + 200
+        self.events('NVDA', exs + 10, splits={'1': dict(date=exs, numerator=10, denominator=1)})
+        usd = self.act()['usd']
+        a = self.events('NVDA', exs + 20, dividends={'1': dict(date=exd, amount=1)})
+        self.assertEqual(a['usd'] - usd, 100 - 100 * stocks.NDFL // 100)   # one share held on the dividend date
+
+    def test_price_gap_holds_us_fills_until_events_are_checked(self):
+        self.addCleanup(stocks.ca_suspect.clear); self.addCleanup(stocks.ca_checked.clear); self.addCleanup(stocks.ca_sig.clear)
+        self.dollars('NVDA', 500)
+        t0 = self.clock
+        self.deal('NVDA', 'buy', 1, 500, t0 + 10)
+        stocks.note_gap('NVDA', P(50), P(500), P(500), t0 + 20)    # the feed prints a split-sized gap
+        self.clock = t0 + 25
+        self.act('order', code='NVDA', side='sell', kind='market', q=1)
+        self.trade('NVDA', P(50), t0 + 30); stocks.sweep(self.connect, t0 + 31)
+        self.assertEqual(self.act()['positions']['NVDA']['q'], 1)  # not sold before the split is known
+        stocks.note_gap('NVDA', P(51), P(500), P(50), t0 + 40)      # same gap again: nothing new
+        self.assertEqual(stocks.ca_suspect['NVDA'], t0 + 20)
+
+        class Resp:
+            async def __aenter__(self): return self
+            async def __aexit__(self, *a): return False
+            async def json(self, content_type=None):
+                return {'chart': {'result': [{'events': {'splits': {'1': dict(date=t0 + 15, numerator=10, denominator=1)}}}]}}
+        session = mock.Mock(get=mock.Mock(return_value=Resp()))
+        self.clock = t0 + 50
+        asyncio.run(stocks.check_events(session, self.connect, 'NVDA'))
+        self.assertTrue(stocks.ca_clear('NVDA', t0 + 50))
+        self.trade('NVDA', P(50), t0 + 60); stocks.sweep(self.connect, t0 + 61)
+        a = self.act()
+        self.assertEqual(a['positions']['NVDA']['q'], 9)           # 10 after the split, 1 sold
+
+    def test_russian_dividend_is_credited_at_registry_date(self):
+        self.act('deposit', amount=100_000)
+        t0 = self.clock
+        day = datetime.fromtimestamp(t0 + 2 * 86400, stocks.MSK).date().isoformat()
+        ex = stocks.day_ts(day)
+        self.deal('SBER', 'buy', 100, 300, t0 + 10)
+        self.deal('SBER', 'buy', 50, 300, ex + 10)                 # after the registry date
+        future = datetime.fromtimestamp(ex + 9 * 86400, stocks.MSK).date().isoformat()
+        data = {'dividends': {'columns': ['secid', 'registryclosedate', 'value', 'currencyid'],
+                              'data': [['SBER', day, 33.3, 'RUB'], ['SBER', future, 40, 'RUB']]}}
+        rub = self.act()['rub']
+        self.clock = ex + 100
+        with mock.patch.object(stocks, 'moex_get', mock.AsyncMock(return_value=data)):
+            asyncio.run(stocks.check_events(None, self.connect, 'SBER'))
+            asyncio.run(stocks.check_events(None, self.connect, 'SBER'))   # once only
+        a = self.act()
+        gross = 100 * 3330
+        self.assertEqual(a['rub'] - rub, gross - gross * stocks.NDFL // 100)
+        self.assertTrue(any(h['label'].startswith('Дивиденды') and h['code'] == 'SBER' for h in a['history']))
+        self.assertIn(future, [x['day'] for x in a['dividends']])
 
     def test_migration_from_first_exchange(self):
         with closing(self.connect()) as db, db:
