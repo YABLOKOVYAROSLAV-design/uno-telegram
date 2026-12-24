@@ -53,8 +53,10 @@ def day(t):return datetime.fromtimestamp(t,MSK).date().isoformat()
 def need(v,err='Проверь сумму'):
     if not v:raise ValueError(err)
 def schema(db):
+    import season
     bank_schema(db)
     economy.schema(db)
+    season.schema(db)
     db.executescript("""
     CREATE TABLE IF NOT EXISTS b11_epoch(w INTEGER PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS b11_user(c INTEGER,u TEXT,n TEXT,card TEXT UNIQUE, safe INTEGER NOT NULL DEFAULT 0 CHECK(safe>=0),flow INTEGER NOT NULL DEFAULT 0,
@@ -192,6 +194,8 @@ def finish(db,c,names,players,winners,g,rev,changes=None):
             award(db,c,u,d+'mix',t,1000,'Три игры за день')
         if win and first(db,"SELECT count(distinct d) FROM b11_games WHERE c=? AND u=? AND g=? AND win=1 AND rivals<>''",c,u,g)>=5:
             award(db,c,u,'rare'+g,t,5000,'Победы в пять разных дней · '+LABELS[g])
+    import season   # Новогодний сезон: snowflakes, pass, tree and tasks for the finished match (idempotent per match)
+    season.match(db,c,g,rev,players,winners,t)
 def settle(db,t):
     periodic(db,t)
     tax_week(db,t)
@@ -364,7 +368,8 @@ def state(db,c,u,t):
     games=first(db,"SELECT count(distinct g) FROM b11_games WHERE c=? AND u=? AND d=? AND rivals<>''",c,u,d)
     progress=dict(db.execute("SELECT g,count(distinct d) FROM b11_games WHERE c=? AND u=? AND win=1 AND rivals<>'' GROUP BY g",(c,u)))
     club37=economy.summary(db,c,u,t)
-    return dict(economy=club37,vault=v,capital=capital,capital_parts=parts,repayment=repayment_schedule(v,p,t,pawn_schedule(db,c,u)),name=n,card=card,safe=safe,balance=balance(db,c,u,w),freebet=weekly(db,c,u,w),ingame=play,debt=debt,
+    import season
+    return dict(season=season.missions(db,c,u,t),economy=club37,vault=v,capital=capital,capital_parts=parts,repayment=repayment_schedule(v,p,t,pawn_schedule(db,c,u)),name=n,card=card,safe=safe,balance=balance(db,c,u,w),freebet=weekly(db,c,u,w),ingame=play,debt=debt,
       lendable=0 if debt or late['total'] else safe,peers=p,daily=economy.VISIT if club37 else DAILY,fund=fund_total(db,c),tax=wealth_tax(capital,economy.TAX if economy.started(db,c) else TAX),taxbase=capital,taxnote=TAX_NOTE,overdue=late,rake=RAKE,taxcuts=economy.TAX if club37 else TAX,
       level=TIERS[tier][1],next=TIERS[tier+1] if tier+1<len(TIERS) else None,idx=tier,items=ITEMS,owned=json.loads(owned),equip=json.loads(equip),history=journal(db,c,u),
       rich=wealth(db,c)[:40],games=games,progress=progress,claimed=[k[len(d):] for k, in db.execute('SELECT reason FROM b11_award WHERE c=? AND u=? AND reason LIKE ?',(c,u,d+'%'))],week=w)

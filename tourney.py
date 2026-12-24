@@ -112,6 +112,8 @@ def record(db, c, g, rev, players, groups, names, t=None):
     """Store one finished tournament match. Returns {uid: points} or None when it does not count."""
     t = int(time.time() if t is None else t)
     d = day(t)
+    import season   # a free tournament match is still a table match for the New Year season
+    season.match(db, c, g, rev, players, groups[0] if groups else [], t)
     if g not in GAMES or len(set(players)) < MIN_PLAYERS or not open_now(t):
         return None
     if db.execute('SELECT 1 FROM tour_day WHERE c=? AND d=?', (c, d)).fetchone():
@@ -123,6 +125,7 @@ def record(db, c, g, rev, players, groups, names, t=None):
         got[u] = score(place)
         db.execute('INSERT OR IGNORE INTO tour_result VALUES(?,?,?,?,?,?,?,?,?)',
                    (c, d, g, rev, u, names.get(u, 'Игрок'), place, got[u], t))
+    season.tour_match(db, c, players, t)
     return got
 
 
@@ -196,11 +199,13 @@ def settle_day(db, c, d, t):
         bank.log(db, c, r['u'], t, 'game', n, n, label)
         fund -= n
         paid[r['u']] = n
+    import season   # participation and podium snowflakes; the club tree at 50% doubles the bank from the fund
+    extra = season.tour_day(db, c, d, t, rows, paid)
     lines = [f'🏆 Турнир дня · {d[8:10]}.{d[5:7]} · итоги']
     eligible = [r for r in rows if r['eligible']]
     for i, r in enumerate(eligible[:10]):
         place = 1 + sum(1 for x in eligible if x['total'] > r['total'])
-        prize = f' · +{money(paid[r["u"]])}' if paid.get(r['u']) else ''
+        prize = f' · +{money(paid[r["u"]] + extra.get(r["u"], 0))}' if paid.get(r['u']) else ''
         lines.append(f"{place}. {r['name']} · {r['total']} очк. ({line(r)}){prize}")
     rest = [r for r in rows if not r['eligible']]
     if rest:
@@ -210,9 +215,11 @@ def settle_day(db, c, d, t):
         lines.append(f'В Фонде клуба хватило на {money(total)} из {money(wanted)}. Призы выплачены по местам, сверху вниз.')
     elif total:
         lines.append(f'Призы {money(total)} из Фонда клуба уже в кошельках.')
+    if extra:
+        lines.append(f'🎄 Ёлка клуба удвоила банк: ещё {money(sum(extra.values()))} из Фонда клуба.')
     elif not eligible:
         lines.append('Призов нет: никто не сыграл в двух разных играх.')
-    body = dict(rows=rows, paid=paid, want=want)
+    body = dict(rows=rows, paid=paid, want=want, extra=extra)
     db.execute('UPDATE tour_day SET body=? WHERE c=? AND d=?', (json.dumps(body, ensure_ascii=False), c, d))
     if not db.execute("SELECT 1 FROM club_quiet WHERE chat=? AND game='tour'", (c,)).fetchone():
         db.execute("INSERT INTO club_messages(chat,game,room,text) SELECT chat,'home',key,? FROM rooms WHERE chat=?",

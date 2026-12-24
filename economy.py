@@ -68,6 +68,8 @@ def visit(db,c,u,t):
     bank.award(db,c,u,d+'daily',t,VISIT,'Бонус дня')
     if run % 7 == 0:
         bank.award(db,c,u,d+'streak',t,STREAK,'Семь дней подряд')
+    import season   # Новогодний сезон: 20 ❄ for the first visit and today's tasks, on top of the bonuses above
+    season.visit(db,c,u,t)
 
 
 def summary(db,c,u,t):

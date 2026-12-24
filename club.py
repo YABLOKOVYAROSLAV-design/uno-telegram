@@ -9,6 +9,7 @@ import zlib
 import time
 from game import require, today, TITLES, rng
 import mafia
+import season
 import tourney
 
 GAMES = {'durak':('Дурак',2,6),'poker':('Покер',2,9),'21':('21 очко',1,6),
@@ -874,7 +875,7 @@ def is_admin(p):
     return p in admin.admins()
 
 # Games whose results the bot posts to the group. A row in club_quiet turns them off.
-NOTIFY=('uno',*GAMES,'sport','markets','business')
+NOTIFY=('uno',*GAMES,'sport','markets','business','season')
 def quiet(db,chat,k):
     return db.execute('SELECT 1 FROM club_quiet WHERE chat=? AND game=?',(chat,k)).fetchone() is not None
 def muted(db,chat):
@@ -1148,6 +1149,12 @@ def transact(connect,auth,a):
             return book(db,chat,p,a)
         if k=='home' and op=='tour':
             return tourney.info(db,chat,p)
+        if k=='home' and op=='season':
+            # Новогодний сезон: hub state and its actions (open, reroll, claim, buy, boost)
+            now=int(time.time())
+            bank.ensure(db,chat,p,name)
+            bank.daily(db,chat,p,now)
+            return season.api(db,chat,p,a,now)
         if k=='home' and op=='quiet':
             game=a.get('game')
             require(game in NOTIFY,'Такой игры нет')
@@ -1168,7 +1175,7 @@ def transact(connect,auth,a):
             bank.daily(db,chat,p,int(time.time()))
             tables=dict((x,json.loads(y)) for x,y in db.execute('SELECT game,body FROM club_tables WHERE chat=?',(chat,)))
             u=json.loads(row[1]);tables['uno']=dict(ps=u['players'],phase=u['phase'],photos=u.get('avatars',{}),names=u['names'],tour=u.get('tour'))
-            return dict(economy=bank.economy.summary(db,chat,p,int(time.time())),tour=tourney.info(db,chat,p),tables={x:dict(n=len(y['ps']),phase=y['phase'],mine=p in y['ps'],tour=bool(y.get('tour')),guests=[[y['names'].get(q,''),y.get('photos',{}).get(q,'')] for q in y['ps'][:5]]) for x,y in tables.items()},
+            return dict(economy=bank.economy.summary(db,chat,p,int(time.time())),tour=tourney.info(db,chat,p),season=season.brief(db,chat,p,int(time.time())),tables={x:dict(n=len(y['ps']),phase=y['phase'],mine=p in y['ps'],tour=bool(y.get('tour')),guests=[[y['names'].get(q,''),y.get('photos',{}).get(q,'')] for q in y['ps'][:5]]) for x,y in tables.items()},
                         wallets={x:wallet(db,chat,x,p)[0] for x in MONEY},safe=bank.first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',chat,p),equip=bank.persona(db,chat,p),me=p,name=name,photo=photo,admin=is_admin(p))
         row=db.execute('SELECT body FROM club_tables WHERE chat=? AND game=?',(chat,k)).fetchone()
         s=json.loads(row[0]) if row else table(k)

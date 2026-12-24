@@ -188,6 +188,7 @@ function decision38(p){
  ${p.companies.map(b=>company38(b,false)).join('')}${p.op==='joint'?stakes38(p.companies):''}
  <div class="voters38">${p.voters.map(v=>`<span class="${v.yes?'up':''}">${v.yes?'✓':'○'} ${v.me?'Вы':esc(v.name)}${v.cost?' · '+rub(v.cost):''}</span>`).join('')}</div>
  ${cost?`<p>После согласия всех спишется ${rub(cost)} ${p.op==='jointSponsor'?'из вашего взноса':'из вашего кошелька'}.</p>`:''}
+ ${p.sale?`<p class="sale38">Новогодняя скидка −${p.sale.pct}%: цена со скидкой действует, если все согласятся до ${dt(p.sale.ends)} МСК. Позже улучшение пройдёт по полной цене.</p>`:''}
  <div class="acts">${p.agreed?'':`<button class="main" onclick="answer38(${p.id},true)">${p.op==='joint'?'Вступить':'Согласиться'}</button>`}
  <button onclick="answer38(${p.id},false)">${p.agreed?'Отменить предложение':'Отклонить'}</button></div></article>`
 }
@@ -287,11 +288,11 @@ function vote36(id){
 }
 function branches36(b){
  if(!b.revenue||b.kind==='fc'||!b.mine)return ''
- const cost=Math.floor(S.catalog.find(c=>c.kind===b.kind).price/3)
+ const cost=b.branchCost??Math.floor(S.catalog.find(c=>c.kind===b.kind).price/3),was=b.sale&&b.branchFull>cost?`<s class="was52">${rub(b.branchFull)}</s> `:''
  return `<h3>Филиалы · ${b.branches.length}/3</h3><small>${b.branches.map(z=>esc(S.city.zones[z])).join(' · ')}</small>
  ${b.branches.length<3?`<p>Открытие оплачиваете вы. Доли не меняются. Филиал добавит 25% спроса района и 20% затрат на содержание.</p>
  <select aria-label="Район филиала" id="branch36">${S.city.zones.map((v,i)=>b.branches.includes(i)||b.plan.zone===i?'':`<option value="${i}">${esc(v)}</option>`).join('')}</select>
- <button onclick="if(confirm('Открыть филиал за ${rub(cost)} из кошелька?'))act({op:'branch',id:${b.id},zone:+$('branch36').value,n:${cost}})">Открыть за ${rub(cost)}</button>`:''}`
+ <button onclick="if(confirm('Открыть филиал за ${rub(cost)} из кошелька?'))act({op:'branch',id:${b.id},zone:+$('branch36').value,n:${cost}})">Открыть за ${was}${rub(cost)}${was?' <span class="off52">−'+b.sale.pct+'%</span>':''}</button>`:''}`
 }
 function manage36(id){
  const b=myBiz36(id),p=b.plan,C=S.city,cost=Math.max(1500,Math.floor(b.invested/40))

@@ -340,13 +340,19 @@ def action(db,c,u,q,t):
         zones=branch_zones(db,bid)
         need('revenue' in biz.KINDS[kind] and kind!='fc' and len(zones)<3,'Доступно до трёх филиалов')
         need(type(zone) is int and 0<=zone<len(ZONES) and zone!=p['zone'] and zone not in zones,'Выберите свободный район')
-        cost=biz.KINDS[kind]['price']//3
-        need(type(n) is int and n==cost,'Цена изменилась')
-        biz.pay(db,c,u,n,t,'Открытие филиала')
-        bank.to_fund(db,c,u,t,'biz',n,'Открытие филиала')
+        import season
+        full=biz.KINDS[kind]['price']//3
+        cost=season.price(db,full,t)    # Новогодняя распродажа: −30% until the season ends
+        # The card shows branchCost; a page that still sends the full price is charged the sale price too.
+        need(type(n) is int and n in (cost,full),'Цена изменилась')
+        n=cost
+        label='Открытие филиала'+(' · распродажа −30%' if cost<full else '')
+        biz.pay(db,c,u,n,t,label)
+        bank.to_fund(db,c,u,t,'biz',n,label)
         db.execute('INSERT INTO city_branch VALUES(?,?,?)',(bid,zone,n))
         db.execute('UPDATE biz SET invested=invested+? WHERE id=?',(n,bid))
         db.execute('INSERT OR IGNORE INTO city_plan(biz,brand,zone,tariff) VALUES(?,?,?,?)',(bid,'',DEFAULT[kind],'normal'))
+        season.invest(db,c,{u:n},t)
         msg='Открыт филиал · '+ZONES[zone]
     elif op=='train':
         need('revenue' in biz.KINDS[kind] and p['quality']<3 and q.get('level')==p['quality'],'Проверьте уровень команды')

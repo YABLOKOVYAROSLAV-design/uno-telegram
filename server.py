@@ -1,5 +1,5 @@
 from datetime import date, timedelta
-import club,sport,bank,admin,markets,panel,stocks,business,economy,tourney
+import club,sport,bank,admin,markets,panel,stocks,business,economy,tourney,season
 import hashlib
 import gzip
 from functools import lru_cache
@@ -1292,8 +1292,12 @@ def extras10():
                 with closing(connect()) as db,db:
                     db.execute('BEGIN IMMEDIATE')
                     tourney.tick(db)
+                # Новогодний сезон: tree rewards, Happy hour cashback, burn warnings and the end of the season.
+                with closing(connect()) as db,db:
+                    db.execute('BEGIN IMMEDIATE')
+                    season.tick(db)
         except Exception as e:
-            print("Tournament:",type(e).__name__,flush=True)
+            print("Tournament or season:",type(e).__name__,flush=True)
         try:
             if time.monotonic()>=nxt:
                 nxt=time.monotonic()+300
@@ -1827,6 +1831,7 @@ if __name__=="__main__":
     release_backup()
     setup()
     economy_boot()
+    season.boot(connect)   # the New Year season starts with the first boot of this code (once)
     print("CitySport | SQLite",DB,"| Volume",os.getenv("RAILWAY_VOLUME_MOUNT_PATH","not detected"),flush=True)
     threading.Thread(target=bank.rate_worker,args=(connect,),daemon=True).start()
     threading.Thread(target=backups,daemon=True).start()
