@@ -1,6 +1,6 @@
 """P28 Invest broker account. Run with python -m unittest test_stocks."""
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from unittest import TestCase, mock
@@ -32,7 +32,8 @@ class Broker(TestCase):
         self.addCleanup(stocks.Q.clear); self.addCleanup(stocks.INST.clear)
         self.clock = int(time.time())
         self.enterContext(mock.patch.object(stocks, 'now_ts', side_effect=lambda: self.clock))
-        stocks.fx = (Decimal('80'), '19.12.2026', self.clock)
+        # Tomorrow's rate is already in, so a run in the CBR afternoon window does not pause conversion.
+        stocks.fx = (Decimal('80'), (datetime.fromtimestamp(self.clock, stocks.MSK) + timedelta(days=1)).strftime('%d.%m.%Y'), self.clock)
         self.t = int(time.time()) - 600
         self.share('SBER', 300, lot=10)
         self.rev = self.act()['rev']
@@ -308,6 +309,57 @@ class Broker(TestCase):
         self.assertEqual(a['rub'] - rub, gross - gross * stocks.NDFL // 100)
         self.assertTrue(any(h['label'].startswith('Дивиденды') and h['code'] == 'SBER' for h in a['history']))
         self.assertIn(future, [x['day'] for x in a['dividends']])
+
+    # ---- CBR rate: no window at the old rate after the next one is published
+    def wednesday(self, hh, mm):
+        d = datetime.fromtimestamp(self.clock, stocks.MSK) + timedelta(days=1)
+        d += timedelta(days=(2 - d.weekday()) % 7)
+        return int(d.replace(hour=hh, minute=mm, second=0, microsecond=0).timestamp())
+
+    def test_cbr_polled_every_five_minutes_around_publication(self):
+        wed = self.wednesday(15, 35)
+        self.assertEqual(stocks.fx_interval(wed), 300)
+        self.assertEqual(stocks.fx_interval(self.wednesday(14, 0)), 300)
+        self.assertEqual(stocks.fx_interval(self.wednesday(17, 0)), 3600)
+        self.assertEqual(stocks.fx_interval(self.wednesday(11, 0)), 3600)
+        self.assertEqual(stocks.fx_interval(wed + 3 * 86400), 3600)          # Saturday: nothing is published
+
+    def test_conversion_waits_for_the_new_rate_after_publication_time(self):
+        self.act('deposit', amount=100_000)
+        wed = self.wednesday(15, 40)
+        today = datetime.fromtimestamp(wed, stocks.MSK)
+        self.clock = wed
+        stocks.fx = (Decimal('80'), today.strftime('%d.%m.%Y'), wed - 7200)  # today's rate, fetched at 13:40
+        with self.assertRaises(ValueError):
+            self.act('fx', side='buy', usd=10_000)
+        self.clock = wed - 3600                                             # 14:40: the old rate is still the latest
+        self.act('fx', side='buy', usd=10_000)
+        self.clock = wed
+        stocks.fx = (Decimal('81'), (today + timedelta(days=1)).strftime('%d.%m.%Y'), wed)  # tomorrow's rate is in
+        a = self.act('fx', side='sell', usd=10_000)
+        self.assertEqual(a['history'][0]['px'], P(81))
+        self.clock = self.wednesday(18, 0)                                  # nothing published by 17:00: trade at the last rate
+        stocks.fx = (Decimal('81'), today.strftime('%d.%m.%Y'), self.clock - 60)
+        self.act('fx', side='buy', usd=10_000)
+
+    def test_cbr_keeps_the_newest_rate(self):
+        def xml(day, value):
+            return (f'<?xml version="1.0" encoding="windows-1251"?><ValCurs Date="{day}" name="Foreign Currency Market"><Valute ID="R01235"><NumCode>840</NumCode>'
+                    f'<CharCode>USD</CharCode><Nominal>1</Nominal><Name>Доллар США</Name><Value>{value}</Value></Valute></ValCurs>').encode('cp1251')
+
+        class Resp:
+            def __init__(self, body): self.body = body
+            async def __aenter__(self): return self
+            async def __aexit__(self, *a): return False
+            def raise_for_status(self): pass
+            async def read(self): return self.body
+        now = datetime.now(stocks.MSK)
+        tomorrow, today = (now + timedelta(days=1)).strftime('%d.%m.%Y'), now.strftime('%d.%m.%Y')
+        stocks.fx = None
+        asyncio.run(stocks.cbr(mock.Mock(get=mock.Mock(return_value=Resp(xml(tomorrow, '81,5000'))))))
+        self.assertEqual(stocks.fx[:2], (Decimal('81.5'), tomorrow))
+        asyncio.run(stocks.cbr(mock.Mock(get=mock.Mock(return_value=Resp(xml(today, '80,0000'))))))
+        self.assertEqual(stocks.fx[:2], (Decimal('81.5'), tomorrow))        # a stale copy does not roll it back
 
     def test_migration_from_first_exchange(self):
         with closing(self.connect()) as db, db:

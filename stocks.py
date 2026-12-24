@@ -375,6 +375,32 @@ async def fetch_index22(session):
         index22.update(value=float(m['CURRENTVALUE']),t=now_ts())
 
 
+# The CBR publishes the next day's rate on working days around 15:30 MSK; XML_daily returns it at once.
+# The game uses the latest published rate from the moment it is fetched (waiting for its date would leave
+# the next rate known for hours). To leave no window at the old rate, the feed polls every 5 minutes in
+# FX_POLL, and conversion pauses in FX_WAIT until the rate dated after today has arrived.
+FX_POLL = (14 * 60, 17 * 60)        # minutes of the Moscow day
+FX_WAIT = (15 * 60, 17 * 60)
+
+
+def fx_day(rate):
+    try:
+        return datetime.strptime(rate[1], '%d.%m.%Y').date()
+    except (TypeError, ValueError):
+        return None
+
+
+def fx_interval(now):
+    d = datetime.fromtimestamp(now, MSK)
+    return 300 if d.weekday() < 5 and FX_POLL[0] <= d.hour * 60 + d.minute < FX_POLL[1] else 3600
+
+
+def fx_pending(now):
+    """A working-day afternoon before the next day's rate has been fetched."""
+    d = datetime.fromtimestamp(now, MSK)
+    return bool(fx and d.weekday() < 5 and FX_WAIT[0] <= d.hour * 60 + d.minute < FX_WAIT[1] and (fx_day(fx) or d.date()) <= d.date())
+
+
 async def cbr(session):
     global fx
     async with session.get('https://www.cbr.ru/scripts/XML_daily.asp') as r:
@@ -382,6 +408,8 @@ async def cbr(session):
         root = ElementTree.fromstring(await r.read())
     day = datetime.strptime(root.attrib['Date'], '%d.%m.%Y').replace(tzinfo=MSK)
     if abs(time.time() - day.timestamp()) > 8 * 86400:
+        return
+    if fx and fx_day(fx) and day.date() < fx_day(fx):  # a stale copy never replaces a newer rate
         return
     v = root.find("./Valute[CharCode='USD']")
     fx = (Decimal(v.findtext('Value').replace(',', '.')) / int(v.findtext('Nominal')), root.attrib['Date'], time.time())
@@ -504,7 +532,7 @@ async def feeds(connect):
                         for code in codes:
                             unavailable(code)
                 jobs = []
-                if now - last['fx'] > 3600 or not fx:
+                if now - last['fx'] >= fx_interval(now) or not fx:
                     jobs.append(run('ЦБ РФ', cbr(session)))
                     last['fx'] = now
                 if now - last['moex'] >= 30:
@@ -950,6 +978,7 @@ def transfer(db, c, u, a, b, t):
 def convert(db, c, u, a, b, t):
     """Buy or sell dollars at the CBR rate with a 0.5% spread."""
     check(fx_fresh(t), 'Нет свежего курса ЦБ')
+    check(not fx_pending(t), 'ЦБ публикует новый курс. Обмен откроется через несколько минут')
     cents = b.get('usd')
     check(type(cents) == int and 0 < cents <= 10**12, 'Проверь сумму')
     rate = fx[0]
