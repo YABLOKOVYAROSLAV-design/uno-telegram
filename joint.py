@@ -199,11 +199,13 @@ def describe(db,c,u,q,t):
     spec=biz.KINDS[kind]
     body=dict(op=op,id=bid,ids=[bid])
     if op=='upgrade':
+        import season
         levels=biz.levels(kind,bool(bank.economy.started(db,c)))
         need('revenue' in spec and b['level']<len(levels),'Улучшение недоступно')
-        cost=levels[b['level']][0]
+        full=levels[b['level']][0]
+        cost=season.price(db,full,t)   # Новогодняя распродажа; approved after it ends, the upgrade costs the full price
         body.update(level=b['level'],parts=biz.split(cost,shares),
-                    title=f"Уровень {b['level']+1} за "+biz.money(cost))
+                    title=f"Уровень {b['level']+1} за "+biz.money(cost)+(' · распродажа −30%' if cost<full else ''))
     elif op=='sell':
         need(not first(db,"SELECT 1 FROM pawn_loan WHERE biz=? AND status IN ('live','overdue')",bid),'Сначала должны вернуть все займы')
         import gov
@@ -254,6 +256,9 @@ def resolve(db,c,u,q,t):
         return 'Предложение отменено'
     need(not votes[u],'Вы уже согласились')
     current,people=describe(db,c,author,body,t)
+    if body['op']=='upgrade':
+        # Only the sale price may have changed (the season sale ended): the upgrade then goes at the full price.
+        current,body=({k:v for k,v in x.items() if k not in ('parts','title')} for x in (current,body))
     need(current==body and people==set(votes),'Условия изменились. Отмените предложение и создайте новое')
     db.execute('UPDATE consent38 SET yes=1 WHERE id=? AND u=?',(pid,u))
     if sum(votes.values())+1<len(votes):return 'Ваше согласие принято'
@@ -343,7 +348,20 @@ def info(db,c,u,t):
     for pid,author,stamp,body in pending(db,c):
         votes=dict(db.execute('SELECT u,yes FROM consent38 WHERE id=? ORDER BY u',(pid,)))
         if u not in votes or stamp+DURATION<=t:continue
-        decisions.append(dict(id=pid,op=body['op'],h=body.get('h'),title=body['title'],author=biz.name_of(db,c,author),
-             expires=stamp+DURATION,agreed=bool(votes[u]),companies=[company(i) for i in body['ids']],
-             voters=[dict(name=biz.name_of(db,c,x),yes=bool(v),me=u==x,cost=body.get('parts',{}).get(x,0)) for x,v in votes.items()]))
+        parts=body.get('parts',{})
+        title=body['title']
+        sale=None
+        if body['op']=='upgrade':
+            # Shares are paid at the price of the moment of approval: the season sale may end before everyone agrees.
+            import season
+            try:
+                current,_=describe(db,c,author,body,t)
+                parts,title=current['parts'],current['title']
+            except ValueError:
+                pass
+            if season.sale_on(db,t):
+                sale=dict(pct=season.SALE,ends=season.END)
+        decisions.append(dict(id=pid,op=body['op'],h=body.get('h'),title=title,author=biz.name_of(db,c,author),
+             expires=stamp+DURATION,agreed=bool(votes[u]),companies=[company(i) for i in body['ids']],sale=sale,
+             voters=[dict(name=biz.name_of(db,c,x),yes=bool(v),me=u==x,cost=parts.get(x,0)) for x,v in votes.items()]))
     return dict(groups=groups,decisions=decisions,towers=skyline(db,c),styles=STYLES,colors=COLORS)

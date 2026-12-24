@@ -624,6 +624,8 @@ async def place(connect,c,u,b):
         bank.collect(db,t)
         sid=db.execute('INSERT INTO sp_slip(c,u,w,t,nonce,k,stake,legs) VALUES(?,?,?,?,?,?,?,?)',(c,u,w,t,b['nonce'],k,s,json.dumps(legs,ensure_ascii=False))).lastrowid
         bank.fund(db,c,u,w,t,sid)
+        import season
+        season.bet(db,c,u,t,s,'sport')   # Новогодний сезон: ❄ and tree toys for the stake
         return sid
 def install(app,connect,auth):
     busy=set()

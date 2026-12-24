@@ -415,6 +415,8 @@ def take(db, c, u, n, t, stake, label, nonce):
     safe = bank.first(db, 'SELECT safe FROM b11_user WHERE c=? AND u=?', c, u)
     check(stake <= safe, 'В кошельке недостаточно игровых ₽')
     bank.log(db, c, u, t, 'pm_stake', stake, -stake, label, nonce)
+    import season
+    season.bet(db, c, u, int(t), stake, 'markets')   # Новогодний сезон: ❄ and tree toys for the stake
 
 
 def payout(db, bet_id, c, u, stake, pay, t, label):

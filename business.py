@@ -23,6 +23,7 @@ import economy
 import city
 import gov
 import joint
+import season
 from bank import MSK, need
 
 KINDS = {
@@ -236,6 +237,11 @@ def coffee_day(db, b, d, t):
             revenue, label = revenue * 2, 'Пришёл блогер: выручка ×2'
         elif roll < ((12 if modern else 14) if 'security' in plans else (15 if modern else 17)):
             revenue, label = (revenue*80//100, 'Страховая выплата') if 'cover' in plans else (0, 'Поломка')
+        # Новогодний сезон: the strongest boost on the firm (Гирлянда, pass, mega-boost, the tree's +20%).
+        boost = season.boost_pct(db, b, t, holders(db, b['id']))
+        if boost and revenue:
+            revenue = revenue * (100 + boost) // 100
+            label += f' · буст +{boost}%'
     if 'audit' in plans:
         cost = cost*88//100
     if 'lawyer' in plans and label=='Поломка':
@@ -276,6 +282,7 @@ def collect(db, b, t, auto=False):
         for u, n in split(k, shares).items():
             if n:
                 bank.log(db, b['c'], u, t, 'biz', n, n, KINDS[b['kind']]['name'] + ' · доход' + (' · автоматически' if auto else ''))
+                season.kassa(db, b['c'], u, t, n)
         db.execute('UPDATE biz SET kassa=kassa-?,idle=0 WHERE id=?', (k, b['id']))
         note(db, b, t, 'collect', -k, 'Выплачено владельцам ' + money(k))
     elif k < 0:
@@ -676,16 +683,21 @@ def upgrade(db, c, u, bid, t, *, approved=False):
     need(approved or (u==major(db,bid) and not needs_consent(db,c,bid)),
          'Нужно согласие совладельцев')
     need(b['level'] < len(LEVELS), 'Уже максимальный уровень')
-    cost = levels(b['kind'],economy.started(db,c))[b['level']][0]
+    full = levels(b['kind'],economy.started(db,c))[b['level']][0]
+    # Новогодняя распродажа: −30% until the season ends. A co-owner approval after the end pays the full price.
+    cost = season.price(db, full, t)
+    sale = ' · распродажа −30%' if cost < full else ''
     parts = split(cost, holders(db, bid))
     for x, n in parts.items():
         need(bank.first(db, 'SELECT safe FROM b11_user WHERE c=? AND u=?', c, x) >= n, f'У {name_of(db, c, x)} не хватает {money(n)} на свою долю')
     for x, n in parts.items():
         if n:
-            bank.log(db, c, x, t, 'biz', n, -n, f"{KINDS[b['kind']]['name']} · улучшение до {b['level'] + 1} уровня")
+            bank.log(db, c, x, t, 'biz', n, -n, f"{KINDS[b['kind']]['name']} · улучшение до {b['level'] + 1} уровня" + sale)
+    # The value of the firm grows by what was really paid, so a discounted upgrade cannot be resold at full price.
     db.execute('UPDATE biz SET level=level+1,invested=invested+? WHERE id=?', (cost, bid))
-    bank.to_fund(db, c, u, t, 'biz', cost, KINDS[b['kind']]['name'] + ' · улучшение')
-    note(db, b, t, 'upgrade', 0, f"Улучшение до {b['level'] + 1} уровня за {money(cost)}")
+    bank.to_fund(db, c, u, t, 'biz', cost, KINDS[b['kind']]['name'] + ' · улучшение' + sale)
+    note(db, b, t, 'upgrade', 0, f"Улучшение до {b['level'] + 1} уровня за {money(cost)}" + sale)
+    season.invest(db, c, parts, t)
     return f"Предприятие {b['level'] + 1} уровня"
 
 
@@ -820,7 +832,8 @@ def history(db, bid, days=30):
     return [[(start + timedelta(days=i)).isoformat(), per.get((start + timedelta(days=i)).isoformat(), 0)] for i in range(days)]
 
 
-def card(db, b, u):
+def card(db, b, u, t=None):
+    t = int(time.time() if t is None else t)
     shares = holders(db, b['id'])
     modern=economy.started(db,b['c'])
     spec = spec_for(b['kind'],modern)
@@ -833,6 +846,15 @@ def card(db, b, u):
         lv = LEVELS[b['level'] - 1]
         out.update(revenue=[x * lv[1] // 100 for x in spec['revenue']], cost=spec['cost'] * lv[2] // 100,
                    next=levels(b['kind'],modern)[b['level']] if b['level'] < len(LEVELS) else None)
+        # Новогодняя распродажа: the price the player pays (and the server charges) is in next[0] and branchCost;
+        # the full price stays in nextFull and branchFull for the crossed-out label.
+        branch = KINDS[b['kind']]['price'] // 3
+        out.update(branchFull=branch, branchCost=season.price(db, branch, t), boost=season.boost_pct(db, b, t, shares))
+        if out['next']:
+            out['nextFull'] = out['next'][0]
+            out['next'] = [season.price(db, out['next'][0], t), *out['next'][1:]]
+        if season.sale_on(db, t):
+            out['sale'] = dict(pct=season.SALE, ends=season.END)
     if b['kind'] == 'pawn':
         out['loans'] = [dict(id=i, name=name_of(db, b['c'], x), n=n, owed=o, paid=p, due=d, status=s) for i, x, n, o, p, d, s in db.execute(
             "SELECT id,u,n,owed,paid,due,status FROM pawn_loan WHERE biz=? AND status IN ('live','overdue') ORDER BY due", (b['id'],))]
@@ -855,13 +877,13 @@ def view(db, c, u, t, note_=''):
     offers = [dict(id=i, biz=b, kind=row(db, b)['kind'], seller=name_of(db, c, s), buyer=name_of(db, c, x), out=s == u, pct=bp / 100, price=p, t=tt)
               for i, b, s, x, bp, p, tt in db.execute("SELECT id,biz,seller,buyer,bp,price,t FROM biz_offer WHERE status='open' AND buyer<>'*' AND (seller=? OR buyer=?) AND biz IN (SELECT id FROM biz WHERE c=?)", (u, u, c))]
     assets, owe = capital(db, c, u)
-    mine_cards=[card(db,b,u) for b in all_ if u in holders(db,b['id'])]
+    mine_cards=[card(db,b,u,t) for b in all_ if u in holders(db,b['id'])]
     return dict(city=city.info(db,c,u,t,mine_cards),gov=gov.info(db,c,u,t),note=note_, now=t, wallet=bank.first(db, 'SELECT safe FROM b11_user WHERE c=? AND u=?', c, u), me=u,
                 listings=listings(db,c,u,t),catalog=catalog, mine=mine_cards,
                 club=[dict(id=b['id'], plan=city.plan(db,b['id'],b['kind']), kind=b['kind'], name=KINDS[b['kind']]['name'], level=b['level'], week_in=b['week_in'],
                            owners=[dict(name=name_of(db, c, x), pct=bp / 100) for x, bp in holders(db, b['id']).items()]) for b in all_],
                 people=people, offers=offers, assets=assets, pledged=bank.first(db, "SELECT coalesce(sum(l.n),0) FROM biz_pledge l JOIN biz_pool p ON p.id=l.pool WHERE p.c=? AND l.u=? AND p.status='open'", c, u), debt=owe, loans=loans(db, c, u), limit=limit(db, c, u),
-                stocks=stocks_value(db, c, u), rules=dict(modern=modern,levels=LEVELS if not modern else [], resale=80 if modern else RESALE, kassa_days=0 if modern else KASSA_DAYS, manager=0 if modern else MANAGER, min_odds=MIN_ODDS,
+                stocks=stocks_value(db, c, u), rules=dict(sale=dict(pct=season.SALE, ends=season.END) if season.sale_on(db, t) else None,modern=modern,levels=LEVELS if not modern else [], resale=80 if modern else RESALE, kassa_days=0 if modern else KASSA_DAYS, manager=0 if modern else MANAGER, min_odds=MIN_ODDS,
                                                           freebet=0 if modern else FREEBET, loan_max=LOAN_MAX, loan_rate=LOAN_RATE, loan_share=LOAN_SHARE, pool_hours=POOL_HOURS))
 
 

@@ -215,9 +215,13 @@ def transact(connect,auth,a):
                 g=s['round'] or s['history'][0]
                 what='ставка' if s['round'] else 'итог '+format(delta,'+d')
                 bank.log(db,chat,uid,t,'casino',abs(delta),delta,'Казино · '+LABELS.get(g['mode'],'')+' · '+what)
+            import season
+            if fresh:
+                season.bet(db,chat,uid,t,a['arg'],'casino')   # Новогодний сезон: ❄ and tree toys for the stake
             if s['round'] is None and s['history']:
                 import business
                 business.casino_round(db,chat,uid,s['history'][0],t)
+                season.casino_result(db,chat,uid,t,s['history'][0]['stake'],s['history'][0]['pay'])
             db.execute('INSERT OR REPLACE INTO arcade13 VALUES(?,?,?,?,?,?)',(chat,uid,today,0,rev,json.dumps(s)))
             if fresh:
                 won=ticket(db,chat,uid,name,a['arg'],t)
