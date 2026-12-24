@@ -38,15 +38,21 @@ def schema(db):
     burn_old_takes(db)
 
 
+# Of the money old admin takes put into the club fund, this much stays there as a reserve for development
+# (Vanush, 2026-12-24); the rest is taken back out once.
+KEEP_OLD_TAKES = 4_000_000
+
+
 def burn_old_takes(db):
-    """Admin takes used to land in the club fund. They burn now: take the old ones back out of the fund once.
-    The fund never goes below zero, in case some of that money has already been paid out."""
+    """Admin takes used to land in the club fund. They burn now: take the old ones back out of the fund once,
+    keeping KEEP_OLD_TAKES of them per group. The fund never goes below zero, in case some of that money
+    has already been paid out."""
     if not db.execute('INSERT OR IGNORE INTO migrated12 VALUES(52)').rowcount:
         return
     t = int(time.time())
     for chat, n in db.execute("SELECT c,sum(n) FROM b11_fund WHERE kind='admin' GROUP BY c HAVING sum(n)>0").fetchall():
-        n = min(n, max(0, bank.fund_total(db, chat)))
-        if n:
+        n = min(n - KEEP_OLD_TAKES, max(0, bank.fund_total(db, chat)))
+        if n > 0:
             db.execute('INSERT INTO b11_fund(c,u,t,kind,n,label) VALUES(?,?,?,?,?,?)',
                        (chat, '', t, 'admin_fix', -n, 'Списания админа сгорают · исправление фонда'))
 

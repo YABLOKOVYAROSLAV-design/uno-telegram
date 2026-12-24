@@ -101,7 +101,15 @@ class Panel(TestCase):
                 db.execute("INSERT INTO b11_fund(c,u,t,kind,n,label) VALUES(?,'',0,?,?,'old')", (CHAT, kind, n))
             panel.schema(db)
             panel.schema(db)
-        self.assertEqual(self._fund(), 820_000)
+        # 4 000 000 of the old takes stay as a reserve, the rest leaves once.
+        self.assertEqual(self._fund(), 4_820_000)
+
+    def test_small_old_takes_stay(self):
+        with closing(self.connect()) as db, db:
+            db.execute('DELETE FROM migrated12 WHERE version=52')
+            db.execute("INSERT INTO b11_fund(c,u,t,kind,n,label) VALUES(?,'',0,'admin',300000,'old')", (CHAT,))
+            panel.schema(db)
+        self.assertEqual(self._fund(), 300_000)
 
     def test_text_command_take_burns(self):
         with closing(self.connect()) as db, db:
