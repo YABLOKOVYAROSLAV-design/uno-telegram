@@ -215,7 +215,7 @@ class Table(Seats):
         self.assertEqual([self.wallet(u) for u in '1234'], [w[u] - 2500 for u in '1234'])
         self.assertNotIn('_bag', v)
         self.assertEqual(v['bag']['left'], 34)
-        self.assertEqual(v['pot'], 10000)
+        self.assertEqual((v['pot'], v['prize']), (10000, 9800))          # «Банк 9 800 ₽» on the mockup
         self.assertEqual(bank.ingame(self.db, C, '1')['tables'], 2500)
         self.rig(['g8', 'coal', 'g2', 'g1', 'star', 'g3', 'g5', 'g4'])
         v = self.club('1', 'draw')                             # 1: 8

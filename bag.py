@@ -154,7 +154,9 @@ def view(s, p, v):
         return
     bag = s['_bag']
     alive = [q for q in s['ps'] if s['state'][q] != 'burn']
-    v.update(bag=counts(bag), coalChance=chance(bag), pot=s['stake'] * len(s['ps']),
+    pot = s['stake'] * len(s['ps'])
+    v.update(bag=counts(bag), coalChance=chance(bag), pot=pot,
+             prize=pot if s.get('tour') else pot - min(pot - s['stake'], pot * 2 // 100),   # the bank after the 2% rake (bank.rake)
              leader=max((s['scores'][q] for q in alive), default=None),
              myRisk=0.0 if s['mitten'].get(p) else chance(bag))
     if s['phase'] == 'done':
