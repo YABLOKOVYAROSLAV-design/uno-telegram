@@ -375,6 +375,32 @@ async def fetch_index22(session):
         index22.update(value=float(m['CURRENTVALUE']),t=now_ts())
 
 
+# The CBR publishes the next day's rate on working days around 15:30 MSK; XML_daily returns it at once.
+# The game uses the latest published rate from the moment it is fetched (waiting for its date would leave
+# the next rate known for hours). To leave no window at the old rate, the feed polls every 5 minutes in
+# FX_POLL, and conversion pauses in FX_WAIT until the rate dated after today has arrived.
+FX_POLL = (14 * 60, 17 * 60)        # minutes of the Moscow day
+FX_WAIT = (15 * 60, 17 * 60)
+
+
+def fx_day(rate):
+    try:
+        return datetime.strptime(rate[1], '%d.%m.%Y').date()
+    except (TypeError, ValueError):
+        return None
+
+
+def fx_interval(now):
+    d = datetime.fromtimestamp(now, MSK)
+    return 300 if d.weekday() < 5 and FX_POLL[0] <= d.hour * 60 + d.minute < FX_POLL[1] else 3600
+
+
+def fx_pending(now):
+    """A working-day afternoon before the next day's rate has been fetched."""
+    d = datetime.fromtimestamp(now, MSK)
+    return bool(fx and d.weekday() < 5 and FX_WAIT[0] <= d.hour * 60 + d.minute < FX_WAIT[1] and (fx_day(fx) or d.date()) <= d.date())
+
+
 async def cbr(session):
     global fx
     async with session.get('https://www.cbr.ru/scripts/XML_daily.asp') as r:
@@ -382,6 +408,8 @@ async def cbr(session):
         root = ElementTree.fromstring(await r.read())
     day = datetime.strptime(root.attrib['Date'], '%d.%m.%Y').replace(tzinfo=MSK)
     if abs(time.time() - day.timestamp()) > 8 * 86400:
+        return
+    if fx and fx_day(fx) and day.date() < fx_day(fx):  # a stale copy never replaces a newer rate
         return
     v = root.find("./Valute[CharCode='USD']")
     fx = (Decimal(v.findtext('Value').replace(',', '.')) / int(v.findtext('Nominal')), root.attrib['Date'], time.time())
@@ -401,7 +429,9 @@ async def yahoo(session, batch):
         INST[k] = dict(code=k, name=names.get(k, k), cat='fund' if fund else 'us', cur='USD', lot=1, kind='fund' if fund else 'share', board='US')
         prev = to_px(d['previousClose']) if d.get('previousClose') else None
         if pts:
-            publish(k, to_px(pts[-1][1]), pts[-1][0], prev)
+            px = to_px(pts[-1][1])
+            note_gap(k, px, prev, (Q.get(k) or {}).get('px'), now_ts())
+            publish(k, px, pts[-1][0], prev)
         else:
             quiet(k, prev)
 
@@ -502,7 +532,7 @@ async def feeds(connect):
                         for code in codes:
                             unavailable(code)
                 jobs = []
-                if now - last['fx'] > 3600 or not fx:
+                if now - last['fx'] >= fx_interval(now) or not fx:
                     jobs.append(run('ЦБ РФ', cbr(session)))
                     last['fx'] = now
                 if now - last['moex'] >= 30:
@@ -602,6 +632,8 @@ def fill(db, o, quote, now):
         return False
     if o['cur'] == 'USD' and not fx_fresh(now):
         return False
+    if not ca_clear(o['code'], now):
+        return False
     c, u, code = o['c'], o['u'], o['code']
     i = INST[code]
     px, nkd = quote['px'], quote.get('nkd') or 0
@@ -649,7 +681,7 @@ def order_rows(db, where, params=()):
 def sweep(connect, now=None):
     initial = now if now is not None else now_ts()
     with closing(connect()) as db, db:
-        todo = [o for o in order_rows(db, "status='open'") if ready(o, Q.get(o['code']), initial)]
+        todo = [o for o in order_rows(db, "status='open'") if ready(o, Q.get(o['code']), initial) and ca_clear(o['code'], initial)]
         if not todo:
             return 0
         if not db.in_transaction:
@@ -724,68 +756,168 @@ def bond_events(db, code, data, now):
                 db.execute('UPDATE inv_pos SET cost=cost-? WHERE c=? AND u=? AND code=?', (part, c, u, code))
 
 
-def us_events(db, code, events, now):
-    """Yahoo dividends (ex-date) and splits for holders who owned the share before that date."""
-    holders = db.execute('SELECT c,u,q,since FROM inv_pos WHERE code=?', (code,)).fetchall()
-    for c, u, q, since in holders:
-        for d in (events.get('dividends') or {}).values():
-            t = int(d['date'])
-            if t > now or since >= t or t < now - 10 * 86400:
-                continue
-            pay_income(db, c, u, code, f'div:{code}:{t}', money(q, to_px(d['amount']), code, False), 'USD', 'Дивиденды · ' + INST.get(code, {}).get('name', code), now)
-        for s in (events.get('splits') or {}).values():
-            t = int(s['date'])
-            num, den = int(s.get('numerator') or 1), int(s.get('denominator') or 1)
-            if t > now or since >= t or t < now - 10 * 86400 or num == den or not num or not den:
-                continue
-            if not db.execute('INSERT OR IGNORE INTO inv_event VALUES(?,?,?)', (c, u, f'split:{code}:{t}')).rowcount:
-                continue
-            pos = positions(db, c, u).get(code)
-            if not pos:
-                continue
-            new = pos['q'] * num // den
+def held_at(db, c, u, code, t):
+    """Units held at time t (an ex-date): today's position with every later buy, sell, transfer and split undone."""
+    q = bank.first(db, 'SELECT q FROM inv_pos WHERE c=? AND u=? AND code=?', c, u, code)
+    for kind, n in db.execute("SELECT kind,q FROM inv_tx WHERE c=? AND u=? AND code=? AND t>=? AND kind IN ('buy','sell','move','split')", (c, u, code, t)):
+        q += n if kind == 'sell' else -n
+    return max(0, q)
+
+
+def owners_at(db, code, t):
+    """Current holders and everyone who sold after t: both may have held the paper at t."""
+    return db.execute("SELECT c,u FROM inv_pos WHERE code=? UNION SELECT c,u FROM inv_tx WHERE code=? AND kind='sell' AND t>=?", (code, code, t)).fetchall()
+
+
+def pay_dividend(db, code, t, px, cur, key, label, now):
+    """Dividend of px per unit to whoever held the paper at the ex-date t, once per holder."""
+    for c, u in owners_at(db, code, t):
+        q = held_at(db, c, u, code, t)
+        if q > 0:
+            pay_income(db, c, u, code, key, money(q, px, code, False), cur, label, now)
+
+
+def split(db, code, t, num, den, label):
+    """Only the units held at the ex-date t are split; later purchases were already made at the new price.
+    The cost of the position stays the same; a reverse split rounds the held part down.
+    Orders placed before t are restated in the new units."""
+    who = owners_at(db, code, t) + db.execute("SELECT DISTINCT c,u FROM inv_order WHERE code=? AND status='open' AND t<?", (code, t)).fetchall()
+    for c, u in dict.fromkeys(who):
+        if not db.execute('INSERT OR IGNORE INTO inv_event VALUES(?,?,?)', (c, u, f'split:{code}:{t}')).rowcount:
+            continue
+        q = held_at(db, c, u, code, t)
+        pos = positions(db, c, u).get(code)
+        new = pos['q'] if pos else 0
+        if q:
+            delta = q * num // den - q
+            new = max(0, new + delta)
             if new <= 0:
                 db.execute('DELETE FROM inv_pos WHERE c=? AND u=? AND code=?', (c, u, code))
-            else:
+            elif pos:
                 db.execute('UPDATE inv_pos SET q=? WHERE c=? AND u=? AND code=?', (new, c, u, code))
-            for o in order_rows(db, "c=? AND u=? AND code=? AND status='open'", (c, u, code)):
-                db.execute('UPDATE inv_order SET q=?,target=? WHERE id=?', (max(1, o['q'] * num // den), o['target'] * den // num, o['id']))
-            tx(db, c, u, now, 'split', code, new, 0, 0, 0, 'USD', f'Сплит {num}:{den} · ' + INST.get(code, {}).get('name', code))
+            else:  # sold after the ex-date at the new price: the new units come at no cost
+                db.execute('INSERT INTO inv_pos VALUES(?,?,?,?,?,?)', (c, u, code, new, 0, t))
+            tx(db, c, u, t, 'split', code, delta, 0, 0, 0, INST.get(code, {}).get('cur') or 'USD', label)
+        for o in order_rows(db, "c=? AND u=? AND code=? AND status='open' AND t<?", (c, u, code, t)):
+            db.execute('UPDATE inv_order SET q=?,target=? WHERE id=?', (max(1, o['q'] * num // den), o['target'] * den // num, o['id']))
+        left = locked(db, c, u, code)
+        for o in order_rows(db, "c=? AND u=? AND code=? AND status='open' AND side='sell'", (c, u, code))[::-1]:
+            if left <= new:
+                break
+            close(db, o, 'cancel', 'Сплит: бумаг меньше, чем в заявке')
+            left -= o['q']
+
+
+def us_events(db, code, events, now):
+    """Yahoo dividends (ex-date) and splits, applied to the units held at that date."""
+    name = INST.get(code, {}).get('name', code)
+    evs = [(int(d['date']), 0, d) for d in (events.get('dividends') or {}).values()] + \
+          [(int(s['date']), 1, s) for s in (events.get('splits') or {}).values()]
+    for t, is_split, e in sorted(evs, key=lambda x: x[:2]):
+        if t > now or t < now - 10 * 86400:
+            continue
+        if not is_split:
+            pay_dividend(db, code, t, to_px(e['amount']), 'USD', f'div:{code}:{t}', 'Дивиденды · ' + name, now)
+            continue
+        num, den = int(e.get('numerator') or 1), int(e.get('denominator') or 1)
+        if num != den and num > 0 and den > 0:
+            split(db, code, t, num, den, f'Сплит {num}:{den} · ' + name)
+
+
+def ru_events(db, code, data, now):
+    """ISS dividends of a Moscow share. With T+1 settlement the registry close date is the ex-date:
+    whoever held the share when that day began is in the registry and is paid, net of NDFL, once."""
+    name = INST.get(code, {}).get('name', code)
+    for x in rows(data, 'dividends'):
+        d, v = (x.get('registryclosedate') or '')[:10], x.get('value')
+        cur = {'RUB': 'RUB', 'SUR': 'RUB', 'USD': 'USD'}.get(x.get('currencyid') or 'RUB')
+        if not d or not v or not cur:
+            continue
+        t = day_ts(d)
+        if t > now or t < now - 10 * 86400:
+            continue
+        pay_dividend(db, code, t, to_px(v), cur, f'div:{code}:{d}', 'Дивиденды · ' + name, now)
+
+
+# A split shows up as a price gap before the event feed reports it. Until the events of a US
+# paper are fetched after such a gap, its orders do not fill: no one trades the new price
+# against a position that has not been split yet.
+GAP = 35                            # percent
+CA_HOLD = 6 * 3600                  # give up waiting if the event feed stays down this long
+ca_suspect = {}                     # code -> when a gap was noticed
+ca_checked = {}                     # code -> when the corporate actions were last fetched and applied
+ca_sig = {}                         # code -> previous close that already raised a gap
+
+
+def note_gap(code, px, prev, last, now):
+    jump = lambda a, b: bool(a and b and abs(a - b) * 100 > GAP * b)
+    if jump(px, prev) and ca_sig.get(code) != prev:
+        ca_sig[code] = prev
+        ca_suspect[code] = now
+    elif jump(px, last):
+        ca_suspect[code] = now
+
+
+def ca_clear(code, now):
+    t = ca_suspect.get(code)
+    return not t or ca_checked.get(code, 0) >= t or now - t > CA_HOLD
+
+
+def event_codes(db, now):
+    """Papers whose events matter: held now, or sold recently (a seller may still be owed a dividend)."""
+    held = [k for k, in db.execute('SELECT DISTINCT code FROM inv_pos')]
+    held_cache[:] = held
+    sold = [k for k, in db.execute("SELECT DISTINCT code FROM inv_tx WHERE kind='sell' AND t>=?", (now - 11 * 86400,))]
+    return list(dict.fromkeys(held + sold))
+
+
+async def check_events(session, connect, code):
+    i = INST.get(code) or {}
+    if i.get('kind') == 'bond':
+        data = await moex_get(session, f'securities/{code}/bondization.json', limit='unlimited')
+        with closing(connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            bond_events(db, code, data, now_ts())
+    elif i.get('board') == 'TQBR' and i.get('cat') == 'ru':
+        data = await moex_get(session, f'securities/{code}/dividends.json')
+        remember_div22(code, data, now_ts())
+        with closing(connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            ru_events(db, code, data, now_ts())
+    elif i.get('board') == 'US':
+        start = now_ts()
+        async with session.get('https://query1.finance.yahoo.com/v8/finance/chart/' + code,
+                               params=dict(range='1mo', interval='1d', events='div,splits')) as r:
+            ev = ((await r.json(content_type=None))['chart']['result'][0]).get('events') or {}
+        with closing(connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            us_events(db, code, ev, now_ts())
+        ca_checked[code] = start
 
 
 async def events_worker(connect):
+    """Every held paper each half hour; a US paper with a fresh price gap within a minute."""
     headers = {'User-Agent': 'Mozilla/5.0 (P28 paper exchange)'}
     async with aiohttp.ClientSession(trust_env=True, timeout=aiohttp.ClientTimeout(total=15), headers=headers) as session:
+        last = 0
         while True:
             try:
-                with closing(connect()) as db:
-                    held = [k for k, in db.execute('SELECT DISTINCT code FROM inv_pos')]
-                held_cache[:] = held
                 now = now_ts()
-                for code in held:
-                    i = INST.get(code) or {}
+                codes = []
+                if now - last >= 1800:
+                    last = now
+                    with closing(connect()) as db:
+                        codes = event_codes(db, now)
+                codes += [k for k in list(ca_suspect) if not ca_clear(k, now) and k not in codes and (INST.get(k) or {}).get('board') == 'US']
+                for code in codes:
                     try:
-                        if i.get('kind') == 'bond':
-                            data = await moex_get(session, f'securities/{code}/bondization.json', limit='unlimited')
-                            with closing(connect()) as db, db:
-                                db.execute('BEGIN IMMEDIATE')
-                                bond_events(db, code, data, now)
-                        elif i.get('board')=='TQBR' and i.get('cat')=='ru':
-                            data=await moex_get(session, f'securities/{code}/dividends.json')
-                            remember_div22(code,data,now)
-                        elif i.get('board') == 'US':
-                            async with session.get('https://query1.finance.yahoo.com/v8/finance/chart/' + code,
-                                                   params=dict(range='1mo', interval='1d', events='div,splits')) as r:
-                                ev = ((await r.json(content_type=None))['chart']['result'][0]).get('events') or {}
-                            with closing(connect()) as db, db:
-                                db.execute('BEGIN IMMEDIATE')
-                                us_events(db, code, ev, now)
+                        await check_events(session, connect, code)
                     except Exception as e:
                         print('InvestEvents', code, type(e).__name__, flush=True)
                     await asyncio.sleep(1)
             except Exception as e:
                 print('InvestEvents', type(e).__name__, flush=True)
-            await asyncio.sleep(1800)
+            await asyncio.sleep(30)
 
 
 async def order_worker(connect):
@@ -846,6 +978,7 @@ def transfer(db, c, u, a, b, t):
 def convert(db, c, u, a, b, t):
     """Buy or sell dollars at the CBR rate with a 0.5% spread."""
     check(fx_fresh(t), 'Нет свежего курса ЦБ')
+    check(not fx_pending(t), 'ЦБ публикует новый курс. Обмен откроется через несколько минут')
     cents = b.get('usd')
     check(type(cents) == int and 0 < cents <= 10**12, 'Проверь сумму')
     rate = fx[0]
