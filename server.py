@@ -1,5 +1,5 @@
 from datetime import date, timedelta
-import club,sport,bank,admin,markets,panel,stocks,business,economy,tourney,season,duel,bazaar
+import club,sport,bank,admin,markets,panel,stocks,business,economy,tourney,season,duel,bazaar,telemetry
 import hashlib
 import gzip
 from functools import lru_cache
@@ -1112,7 +1112,11 @@ async def stream(request):
                     await ws.send_json({"kind":"pong","at":data.get("at")})
                     continue
                 args=data["args"];args.update(auth=msg.data,wait=False)
-                result=await asyncio.to_thread(api,args)
+                try:result=await asyncio.to_thread(api,args)
+                except Exception:
+                    telemetry.note("/api",dict(args),400)
+                    raise
+                telemetry.note("/api",dict(args))
                 if not result.get("unchanged") and args["op"] not in ("profile","stats","films","album"):
                     if args.get("base")==getattr(ws,"prev_rev",None) and hasattr(ws,"prev_view"):
                         before=ws.prev_view
@@ -1597,7 +1601,7 @@ async def visual34(request):
 
 
 def app():
-    service=web.Application(client_max_size=32768)
+    service=web.Application(client_max_size=32768,middlewares=[telemetry.middleware])
     service.router.add_get("/visual34/{name}", visual34)
     service.router.add_get("/live",stream)
     service.router.add_get("/club-live",table_stream)
@@ -1895,6 +1899,7 @@ if __name__=="__main__":
     threading.Thread(target=markets.worker,args=(connect,),daemon=True).start()
     threading.Thread(target=business.worker,args=(connect,),daemon=True).start()
     threading.Thread(target=poll,daemon=True).start()
+    telemetry.start(connect,signed)   # anonymous usage events, see telemetry.py
     web.run_app(app(),host="0.0.0.0",port=int(os.environ.get("PORT","8080")),access_log=None)
 
 
