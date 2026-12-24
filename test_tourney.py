@@ -106,6 +106,7 @@ class Evening(unittest.TestCase):
         before = self.wallets()
         self.club('2', '21', 'join')
         self.club('3', '21', 'join')
+        self.club('4', '21', 'join')
         lobby = self.club('2', '21')
         self.assertTrue(lobby['tour'] and lobby['tourOpen'])
         self.assertEqual(lobby['stake'], tourney.CHIPS['21'])
@@ -114,6 +115,7 @@ class Evening(unittest.TestCase):
         # Wallets of 2 and 3 are empty: the tournament still lets them play.
         self.club('2', '21', 'ready')
         self.club('3', '21', 'ready')
+        self.club('4', '21', 'ready')
         v = self.club('2', '21', 'start')
         while v['phase'] == 'game':
             v = self.club(v['actor'], '21', 'stand')
@@ -122,7 +124,7 @@ class Evening(unittest.TestCase):
             got = dict(db.execute('SELECT u,pts FROM tour_result WHERE c=? AND g=?', (C, '21')))
             fund = bank.fund_total(db, C)
             post = db.execute("SELECT text FROM club_messages WHERE game='21'").fetchone()[0]
-        self.assertEqual(set(got), {'2', '3'})
+        self.assertEqual(set(got), {'2', '3', '4'})
         self.assertEqual(v['tourPts'], got)
         self.assertEqual(fund, 100000)                 # no table commission from a free match
         self.assertIn('Турнир дня', post)
@@ -144,14 +146,29 @@ class Evening(unittest.TestCase):
         v = self.club('1', 'poker', 'tour')
         self.assertEqual((v['tour'], v['stake']), (False, 1000))
 
+    def test_tournament_needs_three_players(self):
+        for u in '23':
+            self.club(u, 'durak', 'join')
+        for u in '23':
+            self.club(u, 'durak', 'ready')
+        v = self.club('2', 'durak')
+        self.assertTrue(v['tour'])
+        self.assertNotIn('start', v['ops'])
+        with self.assertRaisesRegex(ValueError, 'недоступно'):
+            self.club('2', 'durak', 'start')
+        self.club('4', 'durak', 'join')
+        self.club('4', 'durak', 'ready')
+        self.assertIn('start', self.club('2', 'durak')['ops'])
+        self.assertEqual(self.club('2', 'durak', 'start')['phase'], 'game')
+
     def test_tournament_lobby_cannot_start_after_23(self):
-        self.club('2', 'durak', 'join')
-        self.club('3', 'durak', 'join')
-        self.club('2', 'durak', 'ready')
-        self.club('3', 'durak', 'ready')
+        for u in '234':
+            self.club(u, 'durak', 'join')
+        for u in '234':
+            self.club(u, 'durak', 'ready')
         self.clock.stop()
         with patch('time.time', return_value=CLOSE + 60):
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, 'закрыт'):
                 self.club('2', 'durak', 'start')
             v = self.club('2', 'durak', 'tour')     # back to the wallet
             self.assertFalse(v['tour'])
@@ -174,7 +191,7 @@ class Evening(unittest.TestCase):
         self.assertEqual(v['phase'], 'game')          # two players still hold cards
         with closing(server.connect()) as db:
             self.assertFalse(db.execute('SELECT 1 FROM tour_result').fetchone())
-        # Finish with two players: the last card leaves 1st place to the first out.
+        # A match of only two players never counts for the tournament.
         s = game.lobby()
         s.update(phase='game', players=['1', '2'], names={q: 'User ' + q for q in '12'},
                  hands={'1': ['r5'], '2': ['b2', 'g3']}, pile=['r1'], color='r', turn='1',
@@ -185,11 +202,25 @@ class Evening(unittest.TestCase):
              patch.object(server, 'wake_views', lambda key: None):
             v = server.api(dict(auth='1', op='play', cards=['r5'], rev=9))
         self.assertEqual(v['phase'], 'done')
-        self.assertEqual(v['tourPts'], {'1': 5, '2': 3})
+        self.assertIsNone(v['tourPts'])
+        self.assertEqual(self.wallets(), before)
+        # Three players: the last card leaves 1st place to the first out.
+        s = game.lobby()
+        s.update(phase='game', players=['1', '2', '3'], names={q: 'User ' + q for q in '123'},
+                 hands={'1': ['r5'], '2': ['b2', 'g3'], '3': []}, places=['3'], pile=['r1'], color='r', turn='1',
+                 deck=['g1', 'b1'], direction=1, penalty=0, forced=None, tour=True, rev=11, turnSince=EVENING)
+        with closing(server.connect()) as db, db:
+            db.execute('UPDATE rooms SET state=? WHERE chat=?', (json.dumps(s), C))
+        with patch.object(server, 'auth', lambda raw: ('room', raw, 'User ' + raw, '')), \
+             patch.object(server, 'wake_views', lambda key: None):
+            v = server.api(dict(auth='1', op='play', cards=['r5'], rev=11))
+        self.assertEqual(v['phase'], 'done')
+        self.assertEqual(v['tourPts'], {'3': 5, '1': 3, '2': 1})
         self.assertEqual(self.wallets(), before)       # no regular win award in a tournament match
         with closing(server.connect()) as db:
-            body = db.execute('SELECT body FROM results').fetchone()[0]
-        self.assertIn('Турнир дня · User 1 5, User 2 3', body)
+            short, full = [r[0] for r in db.execute('SELECT body FROM results ORDER BY rev')]
+        self.assertIn('Турнир дня · меньше 3 игроков', short)
+        self.assertIn('Турнир дня · User 3 5, User 1 3, User 2 1', full)
 
     def test_evening_results_and_prizes(self):
         names = {q: 'User ' + q for q in '1234'}
@@ -197,8 +228,11 @@ class Evening(unittest.TestCase):
                    ('uno', [['1'], ['2']]), ('poker', [['2'], ['1'], ['4']]), ('durak', [['3'], ['2']]),
                    ('21', [['4']])]
         with closing(server.connect()) as db, db:
+            # Two players alone never score: the match does not count.
+            self.assertIsNone(tourney.record(db, C, 'uno', 50, ['1', '2'], [['1'], ['2']], names))
             for rev, (g, groups) in enumerate(matches):
-                players = sorted({q for grp in groups for q in grp} | ({'2'} if g == '21' else set()))
+                # A guest sits at every table and places nowhere, so each match has three players.
+                players = sorted({q for grp in groups for q in grp} | ({'2'} if g == '21' else set()) | {'9'})
                 tourney.record(db, C, g, rev, players, groups, names)
             table = {r['u']: r for r in tourney.standings(db, C, '2026-12-21')}
             self.assertEqual(tourney.tick(db, CLOSE - 1), 0)
@@ -225,13 +259,13 @@ class Evening(unittest.TestCase):
             db.execute('DELETE FROM b11_fund')
             bank.to_fund(db, C, '', EVENING, 'rake', 30000, 'small fund')
             for rev, g in enumerate(['uno', 'poker']):
-                tourney.record(db, C, g, rev, ['1', '2'], [['1'], ['2']], names)
+                tourney.record(db, C, g, rev, ['1', '2', '3'], [['1'], ['2']], names)
             tourney.tick(db, CLOSE + 5)
             post = db.execute("SELECT text FROM club_messages WHERE game='home'").fetchone()[0]
             self.assertEqual(bank.fund_total(db, C), 0)
         self.assertEqual(self.wallets()['1'], 7000 + 25000)
         self.assertEqual(self.wallets()['2'], 5000)
-        self.assertIn('хватило на 30 000 ₽ из 37 000 ₽', post)
+        self.assertIn('хватило на 30 000 ₽ из 45 000 ₽', post)
 
     def test_home_screen(self):
         v = club.transact(server.connect, lambda raw: ('room', raw, 'User ' + raw, ''), dict(auth='1', k='home', op='tour'))

@@ -825,7 +825,7 @@ def legal(s,p):
             ops['config10']='Формат'
             if k=='city':ops['local']='Правило города'
             for q in ps[1:]:ops['kick:'+q]='Убрать'
-            if len(ps)>=GAMES[k][1] and set(ps)==set(s['ready']):ops['start']='Начать партию'
+            if len(ps)>=(max(GAMES[k][1],tourney.MIN_PLAYERS) if s.get('tour') else GAMES[k][1]) and set(ps)==set(s['ready']):ops['start']='Начать партию'
         if k=='city':ops.update(map='Голос за город',piece='Фигурка')
         ops['ready']='Отменить готовность' if p in s['ready'] else 'Я готов'
         ops['leave']='Выйти'
@@ -950,7 +950,7 @@ def settle_club(db,chat,key,s):
     if k=='durak' and s['loser']:lines.append('Дурак · '+s['names'][s['loser']])
     if tour:
         got=s.get('tourPts')
-        lines.append('Очки турнира · '+', '.join(s['names'][q]+' '+str(n) for q,n in sorted(got.items(),key=lambda x:-x[1])) if got else 'Партия закончилась после 23:00 и в зачёт турнира не идёт')
+        lines.append('Очки турнира · '+', '.join(s['names'][q]+' '+str(n) for q,n in sorted(got.items(),key=lambda x:-x[1])) if got else 'Турнир дня · '+tourney.why_not(s['ps']))
     if not quiet(db,chat,k):
         db.execute('INSERT INTO club_messages(chat,game,room,text) VALUES(?,?,?,?)',(chat,k,key,'\n'.join(lines)[:3800]))
 
@@ -988,6 +988,7 @@ def transition(db,chat,key,s,p,name,a,photo=""):
         options={'durak':{'pack10':[24,36,52],'teams10':[0,1]},'21':{'black10':[0,1]},'nard':{'long10':[0,1],'target10':[1,3,5,7]},'poker':{'series10':[1,3,5,7]},'city':{},'mafia':{}}
         options[k]['timer10']=mafia.DAY_TIMERS if k=='mafia' else TIMERS
         require(type(v)==int and type(field)==str and v in options[k].get(field,[]),'Проверь формат')
+        require(not (field=='timer10' and v==0 and paid_table(s)),'На столе со взносом таймер хода нужен всегда')
         s[field]=v;s['ready']=[]
     elif op=='stake':
         require(a.get('n') in stakes(k) and type(a.get('n'))==int,'Неверный взнос')
@@ -1018,6 +1019,7 @@ def transition(db,chat,key,s,p,name,a,photo=""):
     elif op=='start':
         if s.get('tour'):
             require(tourney.open_now(),'Турнир дня закрыт. Выключите турнирный режим, чтобы играть на кошелёк')
+            require(len(ps)>=tourney.MIN_PLAYERS,f'В Турнире дня нужно минимум {tourney.MIN_PLAYERS} игрока. Или выключите турнир и играйте на кошелёк')
             s['tourDay']=tourney.day()
         for q in ps:
             if money:transfer(db,chat,k,q,-cost)
@@ -1069,7 +1071,7 @@ def transition(db,chat,key,s,p,name,a,photo=""):
         if s.get('tour'):
             got=tourney.record(db,chat,k,s['rev']+1,ps,tourney.club_groups(s),s['names'])
             s['tourPts']=got
-            if got is None:say(s,'Турнир дня · партия закончилась после 23:00, в зачёт не идёт')
+            if got is None:say(s,'Турнир дня · '+tourney.why_not(ps))
         remember(db,chat,s)
         settle_club(db,chat,key,s)
     return s
@@ -1212,9 +1214,11 @@ def play(db,chat,key,s,p,name,a,photo=''):
         db.execute('DELETE FROM club_replay WHERE chat=? AND game=? AND match NOT IN (SELECT match FROM club_archive WHERE chat=? AND game=?)',(chat,k,chat,k))
     if op not in ('vote','cancel','bonus'):s['touched']=int(time.time())
     if s['phase']=='game':
-        # The turn clock restarts when the turn passes on or the player to move acts.
+        # The turn clock restarts when the turn passes on or the player to move makes a real move.
+        # Votes, reactions and cancel toggles never buy time, or a losing player could hold the table
+        # until it expires and refunds every buy-in.
         clock=s.get('clock10');now_actor=actor(s)
-        if not clock or clock['p']!=now_actor or clock['p']==p:s['clock10']=dict(p=now_actor,at=time.time())
+        if not clock or clock['p']!=now_actor or (clock['p']==p and op not in CLOCKLESS):s['clock10']=dict(p=now_actor,at=time.time())
     else:s.pop('clock10',None)
     news=s.pop('_news',None)
     if news and s['phase']=='game' and not quiet(db,chat,k):
@@ -1226,7 +1230,10 @@ def play(db,chat,key,s,p,name,a,photo=''):
 # Turn timer: once the player to move has been idle for the chosen time, the server makes a safe move for them.
 TIMER={'poker':60,'21':60,'durak':60,'nard':90,'city':90,'mafia':mafia.DAY}
 TIMERS=[0,30,60,90,120]
-def limit10(s):return s.get('timer10',TIMER[s['k']])
+CLOCKLESS={'cancel','vote','bonus','quick','expire','clear','config10','stake','cheat'}
+def limit10(s):
+    # A table with wallet buy-ins always runs a turn clock, so nobody can stall it into a refund.
+    return s.get('timer10',TIMER[s['k']]) or (TIMER[s['k']] if paid_table(s) else 0)
 def overdue(s,now):
     if s['phase']!='game' or not limit10(s) or not s.get('clock10'):return None
     p=s['clock10']['p']

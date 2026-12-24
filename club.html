@@ -1432,7 +1432,7 @@ function config10(){
  poker:()=>opts('series10',1,[[1,'Раздача'],[3,'3 руки'],[5,'5 рук'],[7,'7 рук']])+(series>1?'<small>Закрытый турнир. Вход '+cash11(series*s.stake)+' за серию. Каждая рука с новым стеком. Побеждает лидер по сумме.</small>':''),
  '21':()=>opts('black10',0,[[0,'Русское очко'],[1,'Блэкджек']])+(s.black10?'<small>52 карты. Туз 1 или 11, картинки 10. Банк стоит на 17. Натуральный блэкджек 3 к 2, ничья — возврат. Без сплита и удвоения.</small>':'')}
  if(room==='mafia')return '<div class="sheet stack"><b>Формат · '+(s.ops.config10?'выбираешь ты':'выбирает ведущий')+'</b><small>Роли раздаются случайно: '+mafiaDeal(Math.max(4,s.ps.length))+'. Ночь — '+45+' секунд на ходы ролей. День — обсуждение в чате группы и голосование здесь.</small><b>Длина дня</b>'+opts('timer10',180,[[0,'Без таймера'],[60,'1 мин'],[120,'2 мин'],[180,'3 мин'],[300,'5 мин']])+'</div>'
- const clock='<small>Таймер хода · если игрок не успел, бот сходит за него: '+({poker:'чек или пас','21':'«хватит»',durak:'взять карты, «бито» или ход младшей картой',nard:'бросок и первые доступные ходы',city:'бросок, торги без участия, завершение хода'})[room]+'</small>'+opts('timer10',s.timer10??60,[[0,'Выкл'],[30,'30 с'],[60,'60 с'],[90,'90 с'],[120,'2 мин']])
+ const clock='<small>Таймер хода · если игрок не успел, бот сходит за него: '+({poker:'чек или пас','21':'«хватит»',durak:'взять карты, «бито» или ход младшей картой',nard:'бросок и первые доступные ходы',city:'бросок, торги без участия, завершение хода'})[room]+'</small>'+opts('timer10',s.timer10||60,[[0,'Выкл'],[30,'30 с'],[60,'60 с'],[90,'90 с'],[120,'2 мин']].filter(x=>x[0]||s.tour||!['poker','21','durak'].includes(room)))
  return '<div class="sheet stack"><b>Формат · '+(s.ops.config10?'выбираешь ты':'выбирает ведущий')+'</b>'+(sets[room]?.()||'')+clock+'</div>'
 }
 const zones10={
@@ -1510,7 +1510,7 @@ function lobby(){
  <small class="note17">Комиссия стола 2% с выигрыша идёт в Фонд клуба</small>${short?'<small class="minus">Не хватает '+cash11(need-s.balance)+'. Выберите взнос меньше или пополните кошелёк.</small>':''}`:''
  const cfg=config10()+(room==='durak'?durakOptions():'')
  const sum=fmtSum17()
- const least=+String(n).split('–')[0]||1
+ const least=Math.max(+String(n).split('–')[0]||1,s.tour?3:1)
  const hint=!inRoom?(s.ops.join?'Займите свободное место за столом':'Стол заполнен'):!ready?'Нажмите «Я готов», когда будете на месте':s.ops.start?'Все готовы — можно начинать':s.ps.length<least?'Ждём игроков: нужно минимум '+least:host?'Ждём готовности: '+s.ready.length+' из '+s.ps.length:'Ведущий начнёт, когда все будут готовы'
  const main=s.ops.start?op('start','primary'):!ready&&s.ops.ready?op('ready','primary'):s.ops.join?op('join','primary'):''
  const rest=[!main.includes('!ready')&&s.ops.ready?op('ready','tag'):'',op('leave','tag'),op('clear','tag warn')].join('')
@@ -1627,7 +1627,7 @@ function day41(){
 function dayModal41(){
  const t=s.tour,g=t.games
  const rows=t.rows.map(r=>`<div class="slot"><b>${esc(r.name)}<br><small>${Object.entries(r.best).map(([k,n])=>esc(g[k])+' '+n).join(' · ')} · бонус ${r.bonus}${r.eligible?'':' · нужна вторая игра'}</small></b><span class="gold">${r.total}${t.paid[r.u]?' · +'+cash11(t.paid[r.u]):!t.settled&&t.want[r.u]?' · '+cash11(t.want[r.u]):''}</span></div>`).join('')
- const rules=`<p>С 20:00 до 23:00 столы 21, Покера, Дурака и Уно играют на турнирные фишки. Кошелёк не трогается.</p><p>Место в партии: 1 место 5 очков, 2 место 3, 3 место 1. В каждой игре считаются ${t.best} лучшие партии. За каждую игру, где сыграна хотя бы одна партия, +${t.variety}.</p><p>В 23:00 бот публикует таблицу в группе и платит из Фонда клуба: ${t.prizes.map(cash11).join(' · ')}. Для приза нужно сыграть минимум в ${t.minGames} разных играх. Равные очки делят призы своих мест.</p>`
+ const rules=`<p>С 20:00 до 23:00 столы 21, Покера, Дурака и Уно играют на турнирные фишки. Кошелёк не трогается.</p><p>Партия идёт в зачёт, если за столом минимум ${t.minPlayers||3} игрока. Место в партии: 1 место 5 очков, 2 место 3, 3 место 1. В каждой игре считаются ${t.best} лучшие партии. За каждую игру, где сыграна хотя бы одна партия, +${t.variety}.</p><p>В 23:00 бот публикует таблицу в группе и платит из Фонда клуба: ${t.prizes.map(cash11).join(' · ')}. Для приза нужно сыграть минимум в ${t.minGames} разных играх. Равные очки делят призы своих мест.</p>`
  modal('Турнир дня',`${rows?'<div class="sheet">'+rows+'</div>':'<p>Сегодня партий пока нет.</p>'}${rules}<small>В Фонде клуба · ${cash11(t.fund)}</small>${t.open?'<div class="act">'+['uno','durak','poker','21'].map(k=>btn('tourgo41:'+k,g[k],'tag')).join('')+'</div>':''}`)
 }
 function rake17(v){const n=Object.values(v.rake11||{}).reduce((a,b)=>a+b,0);return n?'<small class="rake17">Комиссия стола 2% · '+cash11(n)+' → Фонд клуба. Суммы выше уже с её учётом.</small>':''}

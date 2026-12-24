@@ -33,9 +33,22 @@ def log_schema(db):
     db.execute('CREATE INDEX IF NOT EXISTS admin_log_c ON admin_log(c,id)')
 
 
-def to_fund(db, chat, u, t, n, label):
-    """Money an admin takes from a player goes to the club fund; undoing the take returns it (n < 0)."""
-    db.execute('INSERT INTO b11_fund(c,u,t,kind,n,label) VALUES(?,?,?,?,?,?)', (chat, u, t, 'admin', n, label))
+def schema(db):
+    log_schema(db)
+    burn_old_takes(db)
+
+
+def burn_old_takes(db):
+    """Admin takes used to land in the club fund. They burn now: take the old ones back out of the fund once.
+    The fund never goes below zero, in case some of that money has already been paid out."""
+    if not db.execute('INSERT OR IGNORE INTO migrated12 VALUES(52)').rowcount:
+        return
+    t = int(time.time())
+    for chat, n in db.execute("SELECT c,sum(n) FROM b11_fund WHERE kind='admin' GROUP BY c HAVING sum(n)>0").fetchall():
+        n = min(n, max(0, bank.fund_total(db, chat)))
+        if n:
+            db.execute('INSERT INTO b11_fund(c,u,t,kind,n,label) VALUES(?,?,?,?,?,?)',
+                       (chat, '', t, 'admin_fix', -n, 'Списания админа сгорают · исправление фонда'))
 
 
 def record(db, c, actor, action, detail='', target=None, target_n=None, amount=None, tx=None):
@@ -192,9 +205,8 @@ def handle(db, chat, actor, sub, args, target, nonce=None):
         reason = ' '.join(args[1:])[:60] or ('Начисление' if sub == 'give' else 'Списание')
         delta = n if sub == 'give' else -n
         bank.ensure(db, chat, u, name)
+        # A take burns the money: it leaves the economy and never tops up the club fund.
         bank.log(db, chat, u, int(time.time()), 'award', delta, delta, 'Админ · ' + reason, nonce)
-        if delta < 0:
-            to_fund(db, chat, u, int(time.time()), n, 'Списание админом · ' + reason)
         tx = db.execute('SELECT max(id) FROM b11_tx WHERE c=? AND u=?', (chat, u)).fetchone()[0]
         record(db, chat, actor, sub, reason, u, name, delta, tx)
         safe = bank.first(db, 'SELECT safe FROM b11_user WHERE c=? AND u=?', chat, u)
@@ -219,7 +231,7 @@ def handle(db, chat, actor, sub, args, target, nonce=None):
             return f'Стол «{GAMES[k]}» и так пуст'
         s = json.loads(row[0])
         refunded = []
-        if s.get('phase') == 'game' and k in club.MONEY:
+        if s.get('phase') == 'game' and club.paid_table(s):
             cost = s['stake'] * s.get('series10', 1)
             for q in s['ps']:
                 club.transfer(db, chat, k, q, s.get('_fees11', {}).get(q, cost))
