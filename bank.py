@@ -15,6 +15,19 @@ DAILY=1000
 RAKE=2  # percent of what a winner takes from a table, goes to the club fund
 LOAN_FEE=1  # percent of a loan between players, paid by the borrower when the loan starts, to the fund
 PENALTY=5   # percent of a credit or loan collected after its due date, to the fund
+# Club 37 overdue debts (bank credit, loans between players, unpaid wealth tax). After the due date the debt
+# keeps costing: PENALTY % once for a loan, then LATE_BP of the unpaid rest for every full day, never more
+# than LATE_CAP % of what was owed on the due date. Fines go to the club fund and are owed even with an empty
+# wallet; they are collected after the debts themselves.
+LATE_BP=100  # basis points a day: 1 %
+LATE_CAP=30  # percent of the amount owed on the due date, all fines of one debt together
+OVERDUE_RULES=('После срока долг не замирает: сразу штраф 5 % по кредиту или займу, затем пени 1 % в день от остатка, '
+    'всего не больше 30 % суммы на дату срока. Долг и пени списываются автоматически из кошелька, затем со вклада, '
+    'и из каждого нового поступления: сначала займы игрокам, потом кредит, налог и пени. '
+    'Пока есть просрочка, нельзя брать кредит или заём, давать в долг, пополнять вклад и покупать оформление.')
+TAX_NOTE=('Налог считается раз в неделю, в понедельник 00:00 МСК, с капитала клуба: кошелёк, вклад, деньги на столах, '
+    'в купонах и прогнозах, биржа, доли бизнеса и выданные займы минус основной долг по кредиту, займам и ломбарду. '
+    'Списывается из кошелька, затем со вклада; что не хватило, становится долгом по налогу с пени 1 % в день.')
 SPORT_FEE=2 # percent of the profit of a winning coupon, on the part staked from the wallet, to the fund
 TAX=[(100000,1),(300000,2)]  # weekly: 1% of capital above 100 000, 2% above 300 000
 LABELS={'uno':'Уно','durak':'Дурак','poker':'Покер','21':'21','nard':'Нарды','city':'Кварталы','mafia':'Мафия'}
@@ -62,6 +75,10 @@ def schema(db):
     CREATE TABLE IF NOT EXISTS b11_fund(id INTEGER PRIMARY KEY,c INTEGER,u TEXT,t INTEGER,kind TEXT,n INTEGER,label TEXT);
     CREATE INDEX IF NOT EXISTS b11_fund_c ON b11_fund(c,id);
     CREATE TABLE IF NOT EXISTS b11_taxweek(c INTEGER,w INTEGER,PRIMARY KEY(c,w));
+    CREATE TABLE IF NOT EXISTS overdue39(c INTEGER,u TEXT,kind TEXT,ref INTEGER,due INTEGER,base INTEGER,
+        rest INTEGER NOT NULL DEFAULT 0 CHECK(rest>=0),days INTEGER NOT NULL DEFAULT 0,fine INTEGER NOT NULL DEFAULT 0,
+        fine_paid INTEGER NOT NULL DEFAULT 0 CHECK(fine_paid<=fine),done INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(c,u,kind,ref));
+    CREATE INDEX IF NOT EXISTS overdue39_open ON overdue39(done,c,u);
     """)
     db.execute('INSERT INTO b11_epoch SELECT ? WHERE NOT EXISTS(SELECT 1 FROM b11_epoch)',(week(time.time()),))
     schema35(db)
@@ -214,12 +231,25 @@ def to_fund(db,c,u,t,kind,n,label):
     if n>0:db.execute('INSERT INTO b11_fund(c,u,t,kind,n,label) VALUES(?,?,?,?,?,?)',(c,u,t,kind,n,label))
 def fund_total(db,c):
     return first(db,'SELECT coalesce(sum(n),0) FROM b11_fund WHERE c=?',c)
-def taxable(db,c,u):
-    """Wallet plus deposit minus the bank loan principal: borrowed money is not taxed."""
-    assets,owe=business(db,c,u)
-    return portfolio(db,c,u)+assets-owe+first(db,"""SELECT p.safe+coalesce(v.amount,0)-coalesce(l.principal,0) FROM b11_user p
+def capital_parts(db,c,u,play=None):
+    """The club capital of one player, part by part, exactly as the wallet screen shows it:
+    every ruble the player holds anywhere, plus money lent to other players, minus the principal of
+    what they borrowed (bank credit, loans from players, the pawnshop) and minus unpaid tax and fines."""
+    play=play or ingame(db,c,u)
+    safe,savings,principal=db.execute("""SELECT p.safe,coalesce(v.amount,0),coalesce(l.principal,0) FROM b11_user p
         LEFT JOIN vault_save v ON v.c=p.c AND v.u=p.u LEFT JOIN vault_loan l ON l.c=p.c AND l.u=p.u AND l.active=1
-        WHERE p.c=? AND p.u=?""",c,u)
+        WHERE p.c=? AND p.u=?""",(c,u)).fetchone() or (0,0,0)
+    net=first(db,"""SELECT coalesce(sum(CASE WHEN lender=? THEN 1 ELSE -1 END*min(amount,owed)),0) FROM peer12
+        WHERE c=? AND status='live' AND (lender=? OR borrower=?)""",u,c,u,u)
+    parts=dict(wallet=safe,savings=savings,tables=play['tables'],sport=play['sport'],forecasts=play['forecasts'],invest=play['invest'],
+        business=play['business'],peers=net,bank_debt=-principal,pawn_debt=-business(db,c,u)[1])
+    owe=liabilities(db,c,u)
+    if owe:parts['overdue']=-owe
+    return parts
+def taxable(db,c,u):
+    """The wealth tax base: the player's whole club capital (see capital_parts), never below zero.
+    Coupons, forecasts, table stakes, loans given, businesses and stocks all count; borrowed money does not."""
+    return max(0,sum(capital_parts(db,c,u).values()))
 def wealth_tax(capital,cuts=TAX):
     out=0
     for i,(cut,pct) in enumerate(cuts):
@@ -227,27 +257,37 @@ def wealth_tax(capital,cuts=TAX):
         part=max(0,(min(capital,top) if top else capital)-cut)
         out+=part*pct//100
     return out
+def take(db,c,u,t,kind,n,label):
+    """Up to n rubles from the wallet, then from the deposit (with its interest accrued first). Returns the sum taken."""
+    if n<=0:return 0
+    accrue(db,c,u,t)
+    wallet=min(n,first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,u))
+    if wallet:log(db,c,u,t,kind,wallet,-wallet,label)
+    rest=min(n-wallet,first(db,'SELECT amount FROM vault_save WHERE c=? AND u=?',c,u))
+    if rest:
+        db.execute('UPDATE vault_save SET amount=amount-? WHERE c=? AND u=?',(rest,c,u))
+        log(db,c,u,t,kind,rest,0,label+' · со вклада '+str(rest)+' ₽')
+    return wallet+rest
 def tax_week(db,t):
     """Each Monday (Moscow) every player pays the wealth tax into the club fund, once per week.
-    The first run in a group only marks the week, so the tax starts from the next Monday."""
+    The first run in a group only marks the week, so the tax starts from the next Monday.
+    The base is the whole club capital. The wallet pays first, then the deposit; the rest becomes a tax debt
+    that is collected from later income (see collect_user) and costs LATE_BP a day until paid."""
     w=week(t)
     for c, in db.execute('SELECT DISTINCT c FROM b11_user').fetchall():
         started=first(db,'SELECT count(*) FROM b11_taxweek WHERE c=?',c)
         if not db.execute('INSERT OR IGNORE INTO b11_taxweek VALUES(?,?)',(c,w)).rowcount or not started:continue
+        cuts=economy.TAX if economy.started(db,c) else TAX
         for u, in db.execute('SELECT u FROM b11_user WHERE c=?',(c,)).fetchall():
             accrue(db,c,u,t)
-            n=wealth_tax(taxable(db,c,u),economy.TAX if economy.started(db,c) else TAX)
+            n=wealth_tax(taxable(db,c,u),cuts)
             if not n:continue
             label='Налог на богатство · неделя с '+day(w)
-            wallet=min(n,first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,u))
-            if wallet:log(db,c,u,t,'tax',wallet,-wallet,label)
-            rest=n-wallet
-            if rest:
-                rest=min(rest,first(db,'SELECT amount FROM vault_save WHERE c=? AND u=?',c,u))
-                if rest:
-                    db.execute('UPDATE vault_save SET amount=amount-? WHERE c=? AND u=?',(rest,c,u))
-                    log(db,c,u,t,'tax',rest,0,label+' · со вклада '+str(rest)+' ₽')
-            to_fund(db,c,u,t,'tax',wallet+rest,label)
+            paid=take(db,c,u,t,'tax',n,label)
+            to_fund(db,c,u,t,'tax',paid,label)
+            if n>paid:
+                db.execute('INSERT OR IGNORE INTO overdue39(c,u,kind,ref,due,base,rest) VALUES(?,?,?,?,?,?,?)',(c,u,'tax',w,t,n-paid,n-paid))
+                log(db,c,u,t,'taxdebt',n-paid,0,'Долг по налогу · неделя с '+day(w)+' · '+str(n-paid)+' ₽')
 def persona(db,c,u):
     row=db.execute('SELECT equip FROM b11_user WHERE c=? AND u=?',(c,u)).fetchone()
     return json.loads(row[0]) if row else {}
@@ -262,7 +302,7 @@ def wealth(db,c):
        SELECT p.u,p.n,p.safe+coalesce(v.amount,0)-coalesce(l.principal,0)+coalesce(net.value,0) AS capital
        FROM b11_user p LEFT JOIN vault_save v ON v.c=p.c AND v.u=p.u LEFT JOIN vault_loan l ON l.c=p.c AND l.u=p.u AND l.active=1 LEFT JOIN net ON net.u=p.u
        WHERE p.c=? ORDER BY capital DESC,p.u"""
-    rows=[dict(id=u,n=n,value=value+ingame(db,c,u)['total']-business(db,c,u)[1]) for u,n,value in db.execute(sql,(c,c,c))]
+    rows=[dict(id=u,n=n,value=value+ingame(db,c,u)['total']-business(db,c,u)[1]-liabilities(db,c,u)) for u,n,value in db.execute(sql,(c,c,c))]
     return sorted(rows,key=lambda x:(-x['value'],x['id']))
 def ingame(db,c,u):
     """Rubles on a table, a football coupon, a forecast, the exchange account or business shares right now."""
@@ -316,16 +356,16 @@ def state(db,c,u,t):
     play=ingame(db,c,u)
     pawn=business(db,c,u)[1]
     debt=contract(db,c,u)[1]+pawn
-    net=sum((1 if q['out'] else -1)*min(q['n'],q['owed']) for q in p['deals'] if q['status']=='live')
-    parts=dict(wallet=safe,savings=v['savings'],tables=play['tables'],sport=play['sport'],forecasts=play['forecasts'],invest=play['invest'],business=play['business'],peers=net,bank_debt=-(v['loan'] or {}).get('principal',0),pawn_debt=-pawn)
+    parts=capital_parts(db,c,u,play)
     capital=max(0,sum(parts.values()))
+    late=overdue_view(db,c,u,t)
     tier=sum(capital>=cut for cut,_ in TIERS)-1
     d=day(t)
     games=first(db,"SELECT count(distinct g) FROM b11_games WHERE c=? AND u=? AND d=? AND rivals<>''",c,u,d)
     progress=dict(db.execute("SELECT g,count(distinct d) FROM b11_games WHERE c=? AND u=? AND win=1 AND rivals<>'' GROUP BY g",(c,u)))
     club37=economy.summary(db,c,u,t)
     return dict(economy=club37,vault=v,capital=capital,capital_parts=parts,repayment=repayment_schedule(v,p,t,pawn_schedule(db,c,u)),name=n,card=card,safe=safe,balance=balance(db,c,u,w),freebet=weekly(db,c,u,w),ingame=play,debt=debt,
-      lendable=0 if debt else safe,peers=p,daily=economy.VISIT if club37 else DAILY,fund=fund_total(db,c),tax=wealth_tax(taxable(db,c,u),economy.TAX if economy.started(db,c) else TAX),rake=RAKE,taxcuts=economy.TAX if club37 else TAX,
+      lendable=0 if debt or late['total'] else safe,peers=p,daily=economy.VISIT if club37 else DAILY,fund=fund_total(db,c),tax=wealth_tax(capital,economy.TAX if economy.started(db,c) else TAX),taxbase=capital,taxnote=TAX_NOTE,overdue=late,rake=RAKE,taxcuts=economy.TAX if club37 else TAX,
       level=TIERS[tier][1],next=TIERS[tier+1] if tier+1<len(TIERS) else None,idx=tier,items=ITEMS,owned=json.loads(owned),equip=json.loads(equip),history=journal(db,c,u),
       rich=wealth(db,c)[:40],games=games,progress=progress,claimed=[k[len(d):] for k, in db.execute('SELECT reason FROM b11_award WHERE c=? AND u=? AND reason LIKE ?',(c,u,d+'%'))],week=w)
 
@@ -370,6 +410,7 @@ def transact(connect,auth,a):
             it=ITEMS[item];cat=it['group']
             if op=='shop':
                 need(item not in owned,'Уже в коллекции')
+                need(not overdue(db,c,u,t),OVERDUE_BLOCK)
                 owned.append(item);diff=-it['price'];title='Покупка · '+it['name']
             else:
                 need(item in owned,'Сначала открой предмет')
@@ -480,9 +521,7 @@ def collect(db,t):
     fines=[]  # late fines are charged after every debt due has been paid
     db.execute("UPDATE peer12 SET status='expired' WHERE status='offer' AND expires<=?",(t,))
     for i,c,l,r,z,bill in db.execute("SELECT id,c,lender,borrower,owed,bill FROM peer12 WHERE status='live' AND bill<=?",(t,)).fetchall():
-        if economy.started(db,c):
-            economy.collect_debt(db,c,r,t,'peer',i,z,lender=l)
-            continue
+        if economy.started(db,c):continue   # Club 37: collect_user below
         # Due date: the borrower's wallet pays first, the rest is held back from next week's football freebet.
         paid=min(z,first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,r))
         if db.execute("UPDATE peer12 SET status='settled',charge=? WHERE id=? AND status='live'",(z-paid,i)).rowcount:
@@ -492,9 +531,7 @@ def collect(db,t):
             fines.append((c,r,bill,z,'Пени за просрочку займа №'+str(i)))
 
     for i,c,u,bill,n,p in db.execute('SELECT id,c,u,bill,charge,principal FROM vault_loan WHERE active=1 AND bill<=?',(t,)).fetchall():
-        if economy.started(db,c):
-            economy.collect_debt(db,c,u,t,'bank',i,n,p)
-            continue
+        if economy.started(db,c):continue
         paid=min(n,first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,u))
         if db.execute('UPDATE vault_loan SET active=0,charge=? WHERE id=? AND active=1',(n-paid,i)).rowcount:
             if paid:log(db,c,u,bill,'repay',paid,-paid,'Кредит и проценты · списано из кошелька',w=bill)
@@ -503,6 +540,103 @@ def collect(db,t):
             fines.append((c,u,bill,n,'Пени за просрочку кредита'))
             if n-paid:log(db,c,u,bill,'offset',n-paid,0,'Кредит · удержано из фрибета '+day(bill)+' · '+str(n-paid)+' ₽',w=bill)
     for f in fines:penalty(db,*f)
+    for c,u in db.execute("""SELECT p.c,p.borrower FROM peer12 p JOIN economy37 e ON e.c=p.c WHERE p.status='live' AND p.bill<=?
+        UNION SELECT l.c,l.u FROM vault_loan l JOIN economy37 e ON e.c=l.c WHERE l.active=1 AND l.bill<=?
+        UNION SELECT c,u FROM overdue39 WHERE done=0 ORDER BY 1,2""",(t,t)).fetchall():
+        collect_user(db,c,u,t)
+
+ORDER={'peer':0,'bank':1,'tax':2}
+def debt_title(kind,ref):
+    return {'peer':'заём №'+str(ref),'bank':'кредит №'+str(ref)}.get(kind) or 'налог · неделя с '+day(ref)
+
+def debt_left(db,kind,ref,rest):
+    """What is still owed on the debt itself, without fines."""
+    if kind=='bank':return first(db,'SELECT charge FROM vault_loan WHERE id=? AND active=1',ref)
+    if kind=='peer':return first(db,"SELECT owed FROM peer12 WHERE id=? AND status='live'",ref)
+    return rest
+
+def open_overdue(db,c,u,kind,ref,due,owed,t):
+    """Start the overdue record of a loan once, with the one-time PENALTY fine. A loan the earlier rule already fined is not fined again."""
+    fined=first(db,'SELECT 1 FROM collections37 WHERE c=? AND kind=? AND id=?',c,kind,ref)
+    fine=0 if fined else owed*PENALTY//100
+    if db.execute('INSERT OR IGNORE INTO overdue39(c,u,kind,ref,due,base,fine) VALUES(?,?,?,?,?,?,?)',(c,u,kind,ref,due,owed,fine)).rowcount and fine:
+        log(db,c,u,t,'latefee',fine,0,'Штраф '+str(PENALTY)+' % за просрочку · '+debt_title(kind,ref)+' · '+str(fine)+' ₽')
+
+def collect_user(db,c,u,t):
+    """Overdue debts of one player, idempotent: open records for loans past their date, add the late fees for the
+    full days that passed, then take the debts (players first, then the bank, then tax) and the fines from the
+    wallet and the deposit. Runs in the caller's transaction; call it right after crediting a player's income."""
+    if economy.started(db,c):
+        for i,owed,bill in db.execute("SELECT id,owed,bill FROM peer12 WHERE c=? AND borrower=? AND status='live' AND bill<=?",(c,u,t)).fetchall():
+            open_overdue(db,c,u,'peer',i,bill,owed,t)
+        for i,owed,bill in db.execute('SELECT id,charge,bill FROM vault_loan WHERE c=? AND u=? AND active=1 AND bill<=?',(c,u,t)).fetchall():
+            open_overdue(db,c,u,'bank',i,bill,owed,t)
+    rows=db.execute('SELECT kind,ref,due,base,rest,days,fine FROM overdue39 WHERE c=? AND u=? AND done=0',(c,u)).fetchall()
+    rows.sort(key=lambda r:(ORDER.get(r[0],9),r[2],r[1]))
+    # 1. Late fees first, on what was unpaid during those days, so paying on day five still costs five days.
+    for kind,ref,due,base,rest,days,fine in rows:
+        now=max(0,(t-due)//DAY)
+        if now<=days:continue
+        left=debt_left(db,kind,ref,rest)
+        fee=max(0,min(left*LATE_BP*(now-days)//10000,base*LATE_CAP//100-fine))
+        db.execute('UPDATE overdue39 SET days=?,fine=fine+? WHERE c=? AND u=? AND kind=? AND ref=? AND days=?',(now,fee,c,u,kind,ref,days))
+        if fee:log(db,c,u,t,'latefee',fee,0,'Пени '+str(LATE_BP/100).rstrip('0').rstrip('.')+' % в день · '+debt_title(kind,ref)+' · '+str(now-days)+' дн.')
+    # 2. The debts themselves.
+    for kind,ref,due,base,rest,days,fine in rows:
+        left=debt_left(db,kind,ref,rest)
+        if not left:continue
+        if kind=='peer':
+            paid=take(db,c,u,t,'peerpay',left,'Просрочка · возврат, '+debt_title(kind,ref))
+            if paid:
+                pay_lender(db,c,first(db,'SELECT lender FROM peer12 WHERE id=?',ref),ref,left,paid,t)
+                if paid==left:db.execute("UPDATE peer12 SET status='settled' WHERE id=?",(ref,))
+        elif kind=='bank':
+            paid=take(db,c,u,t,'repay',left,'Просрочка · '+debt_title(kind,ref))
+            if paid:
+                p=first(db,'SELECT principal FROM vault_loan WHERE id=?',ref)
+                to_fund(db,c,u,t,'interest',min(paid,max(0,left-p)),'Проценты по кредиту')
+                remain=left-paid;p=min(p,remain)
+                db.execute('UPDATE vault_loan SET principal=?,carry=?,stamp=max(stamp,due),charge=?,active=? WHERE id=?',
+                           (p,(remain-p)*10000*WEEK,remain,int(remain>0),ref))
+        else:
+            label='Долг по налогу · неделя с '+day(ref)
+            paid=take(db,c,u,t,'tax',left,label)
+            if paid:
+                to_fund(db,c,u,t,'tax',paid,label)
+                db.execute('UPDATE overdue39 SET rest=rest-? WHERE c=? AND u=? AND kind=? AND ref=?',(paid,c,u,kind,ref))
+    # 3. The fines, to the club fund.
+    for kind,ref,*_ in rows:
+        fine,got=db.execute('SELECT fine,fine_paid FROM overdue39 WHERE c=? AND u=? AND kind=? AND ref=?',(c,u,kind,ref)).fetchone()
+        label='Пени за просрочку · '+debt_title(kind,ref)
+        n=take(db,c,u,t,'penalty',fine-got,label)
+        if n:
+            to_fund(db,c,u,t,'penalty',n,label)
+            db.execute('UPDATE overdue39 SET fine_paid=fine_paid+? WHERE c=? AND u=? AND kind=? AND ref=?',(n,c,u,kind,ref))
+        rest=first(db,'SELECT rest FROM overdue39 WHERE c=? AND u=? AND kind=? AND ref=?',c,u,kind,ref)
+        if not debt_left(db,kind,ref,rest) and fine-got==n:
+            db.execute('UPDATE overdue39 SET done=1 WHERE c=? AND u=? AND kind=? AND ref=?',(c,u,kind,ref))
+
+def liabilities(db,c,u):
+    """Unpaid wealth tax and unpaid late fines: debts that no loan contract shows."""
+    try:return first(db,'SELECT coalesce(sum(rest+fine-fine_paid),0) FROM overdue39 WHERE c=? AND u=? AND done=0',c,u)
+    except sqlite3.OperationalError:return 0
+
+def overdue(db,c,u,t=None):
+    """Rubles the player owes past due right now (credit, loans from players, tax, fines); 0 when nothing is late.
+    Other modules call it to refuse spending while it is not zero: need(not bank.overdue(db,c,u),bank.OVERDUE_BLOCK)."""
+    t=t or int(time.time())
+    n=first(db,'SELECT coalesce(sum(charge),0) FROM vault_loan WHERE c=? AND u=? AND active=1 AND bill<=?',c,u,t)
+    n+=first(db,"SELECT coalesce(sum(owed),0) FROM peer12 WHERE c=? AND borrower=? AND status='live' AND bill<=?",c,u,t)
+    return n+liabilities(db,c,u)
+OVERDUE_BLOCK='Сначала погаси просроченный долг'
+
+def overdue_view(db,c,u,t):
+    debts=[]
+    for kind,ref,due,base,rest,days,fine,got in db.execute("""SELECT kind,ref,due,base,rest,days,fine,fine_paid FROM overdue39
+        WHERE c=? AND u=? AND done=0 ORDER BY due,ref""",(c,u)).fetchall():
+        debts.append(dict(kind=kind,id=ref,title=debt_title(kind,ref),due=due,left=debt_left(db,kind,ref,rest),fine=fine-got,days=days,
+                          cap=base*LATE_CAP//100))
+    return dict(total=overdue(db,c,u,t),debts=debts,rules=OVERDUE_RULES,penalty=PENALTY,dailyBP=LATE_BP,cap=LATE_CAP)
 
 def penalty(db,c,u,t,debt,label):
     """A fine for a debt collected after its due date: from the wallet, as far as it goes, to the fund."""
@@ -540,6 +674,7 @@ def vault(db,c,u,t):
 def change(db,c,u,t,op,x,a):
     v=vault(db,c,u,t)
     denominator=10000*WEEK if v['weeklyBP'] else DEN
+    if op in ('save','borrow'):need(not overdue(db,c,u,t),OVERDUE_BLOCK)
     if op=='save' or (op=='borrow' and not v['weeklyBP']):
         need(v['fresh'],'Ожидаем обновления ставки ЦБ')
         need(a.get('bp')==v['bp'],'Ставка изменилась. Обнови условия')
@@ -753,6 +888,7 @@ def peer_action(db,c,u,t,op,x,a):
         z=x+(x*bp+5000)//10000
         need(z<=SEED,'К возврату максимум 100 000 ₽')
         need(not contract(db,c,u)[1],'Пока есть кредит или заём, давать в долг нельзя')
+        need(not overdue(db,c,u,t),OVERDUE_BLOCK)
         need(x<=first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,u),'Не хватает средств в кошельке')
         need(not first(db,"SELECT 1 FROM peer12 WHERE c=? AND lender=? AND borrower=? AND status='offer'",c,u,r),'Сначала отмени прошлое предложение')
         i=db.execute("INSERT INTO peer12(c,lender,borrower,amount,bp,owed,status,expires) VALUES(?,?,?,?,?,?,'offer',?)",(c,u,r,x,bp,z,t+DAY)).lastrowid
@@ -772,6 +908,8 @@ def peer_action(db,c,u,t,op,x,a):
         db.execute('UPDATE peer12 SET status=? WHERE id=?',(op,i))
         return 0,'Предложение закрыто №'+str(i)
     need(not peer_live(db,c,r),'Сначала погаси заём у игрока')
+    need(not overdue(db,c,u,t),OVERDUE_BLOCK)
+    need(not overdue(db,c,l,t),'У игрока просроченный долг, заём сейчас недоступен')
     due=t+WEEK;bill=week(due-1)+WEEK
     need(a.get('weekBill')==bill,'Обнови срок возврата')
     g=rights(db,c,l)[0]

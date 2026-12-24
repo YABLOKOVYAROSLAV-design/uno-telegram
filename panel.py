@@ -31,7 +31,7 @@ def need(ok, text):
 
 
 record = admin.record
-schema = admin.log_schema
+schema = admin.schema
 
 
 def category(kind, label):
@@ -122,7 +122,7 @@ def tables(db, c, now):
             continue
         s = json.loads(body)
         pot = 0
-        if s.get('phase') == 'game' and k in club.MONEY:
+        if s.get('phase') == 'game' and club.paid_table(s):
             cost = s.get('stake', 0) * s.get('series10', 1)
             pot = sum(s.get('_fees11', {}).get(q, cost) for q in s.get('ps', []))
         clock = s.get('clock10') or {}
@@ -273,8 +273,6 @@ def money(db, c, actor, b):
         bank.log(db, c, u, int(time.time()), 'award', n, n, 'Админ · ' + reason, 'panel:' + nonce)
     except sqlite3.IntegrityError:
         raise ValueError('Это действие уже выполнено')
-    if n < 0:
-        admin.to_fund(db, c, u, int(time.time()), -n, 'Списание админом · ' + reason)
     tx = db.execute('SELECT max(id) FROM b11_tx WHERE c=? AND u=?', (c, u)).fetchone()[0]
     record(db, c, actor, 'give' if n > 0 else 'take', reason, u, name, n, tx)
     return f'{name} · {n:+,} ₽'.replace(',', ' ')
@@ -290,9 +288,6 @@ def undo(db, c, actor, b):
     safe = bank.first(db, 'SELECT safe FROM b11_user WHERE c=? AND u=?', c, u)
     need(n < 0 or safe >= n, f'Не отменить: в кошельке у {name} уже только {admin.money(safe)} ₽')
     bank.log(db, c, u, int(time.time()), 'award', -n, -n, 'Админ · отмена: ' + detail, f'undo:{b.get("id")}')
-    if n < 0:
-        # The take put the money in the fund: the undo takes it back out.
-        admin.to_fund(db, c, u, int(time.time()), n, 'Отмена списания · ' + detail)
     db.execute('UPDATE admin_log SET undone=1 WHERE id=?', (b.get('id'),))
     record(db, c, actor, 'undo', detail, u, name, -n)
     return f'Отменено · {name} · {-n:+,} ₽'.replace(',', ' ')

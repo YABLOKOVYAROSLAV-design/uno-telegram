@@ -79,12 +79,12 @@ class Panel(TestCase):
             self.call('money', u='2', amount=-9000, nonce='b')
         self.call('money', u='2', amount=-2000, reason='Штраф', nonce='c')
         self.assertEqual(self.safe('2'), 3000)
-        self.assertEqual(self._fund(), 2000)   # the fine goes to the club fund, the prize is not taken from it
+        self.assertEqual(self._fund(), 0)      # the fine burns: it never tops up the club fund
         log = self.call()['service']['log']
         self.assertEqual([(x['action'], x['amount'], x['target']) for x in log], [('take', -2000, 'Петя'), ('give', 5000, 'Петя')])
         self.call('undo', id=log[0]['id'])  # the fine comes back
         self.assertEqual(self.safe('2'), 5000)
-        self.assertEqual(self._fund(), 0)      # and leaves it again when the fine is undone
+        self.assertEqual(self._fund(), 0)      # and the undo does not touch the fund either
         with self.assertRaisesRegex(ValueError, 'Уже отменено'):
             self.call('undo', id=log[0]['id'])
         with closing(self.connect()) as db, db:
@@ -93,6 +93,37 @@ class Panel(TestCase):
             self.call('undo', id=log[1]['id'])
         labels = [h['label'] for h in self.call('player', u='2')['player']['history']]
         self.assertIn('Админ · отмена: Штраф', labels)
+
+    def test_old_takes_leave_the_fund_once(self):
+        with closing(self.connect()) as db, db:
+            db.execute('DELETE FROM migrated12 WHERE version=52')
+            for kind, n in (('admin', 10_000_000), ('admin', -500), ('rake', 820_000)):
+                db.execute("INSERT INTO b11_fund(c,u,t,kind,n,label) VALUES(?,'',0,?,?,'old')", (CHAT, kind, n))
+            panel.schema(db)
+            panel.schema(db)
+        # 4 000 000 of the old takes stay as a reserve, the rest leaves once.
+        self.assertEqual(self._fund(), 4_820_000)
+
+    def test_small_old_takes_stay(self):
+        with closing(self.connect()) as db, db:
+            db.execute('DELETE FROM migrated12 WHERE version=52')
+            db.execute("INSERT INTO b11_fund(c,u,t,kind,n,label) VALUES(?,'',0,'admin',300000,'old')", (CHAT,))
+            panel.schema(db)
+        self.assertEqual(self._fund(), 300_000)
+
+    def test_text_command_take_burns(self):
+        with closing(self.connect()) as db, db:
+            admin.handle(db, CHAT, '7', 'take', ['3000', 'тест'], ('1', 'Вася'), 'n1')
+        self.assertEqual(self.safe('1'), 7000)
+        self.assertEqual(self._fund(), 0)
+
+    def test_reset_does_not_refund_tournament_chips(self):
+        table = dict(club.table('poker', 3, 0), phase='game', ps=['1', '2'], names={'1': 'Вася', '2': 'Петя'}, tour=True, stake=1000)
+        with closing(self.connect()) as db, db:
+            db.execute('INSERT OR REPLACE INTO club_tables VALUES(?,?,?)', (CHAT, 'poker', json.dumps(table)))
+            text = admin.handle(db, CHAT, '7', 'reset', ['poker'], None)
+        self.assertNotIn('взносы', text)
+        self.assertEqual((self.safe('1'), self.safe('2')), (10000, 0))
 
     def test_text_command_is_logged_and_undoable(self):
         admin.run(self.connect, CHAT, '7', '/admin give 700 бонус', ('2', 'Петя'), None, 1)
@@ -106,7 +137,7 @@ class Panel(TestCase):
             for q in ('1', '2'):
                 bank.log(db, CHAT, q, 0, 'award', 1000, 1000, 'test')
                 club.transfer(db, CHAT, 'poker', q, -500)
-            s = dict(club.table('poker', 3), phase='game', ps=['1', '2'], names={'1': 'Вася', '2': 'Петя'}, stake=500)
+            s = dict(club.table('poker', 3), phase='game', ps=['1', '2'], names={'1': 'Вася', '2': 'Петя'}, stake=500, tour=False)
             db.execute('INSERT INTO club_tables VALUES(?,?,?)', (CHAT, 'poker', json.dumps(s)))
         poker = next(t for t in self.call()['tables'] if t['k'] == 'poker')
         self.assertEqual((poker['pot'], poker['players']), (1000, ['Вася', 'Петя']))

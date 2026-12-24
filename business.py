@@ -75,6 +75,11 @@ def schema(db):
     CREATE TABLE IF NOT EXISTS pawn_loan(id INTEGER PRIMARY KEY,biz INTEGER,c INTEGER,u TEXT,n INTEGER,owed INTEGER,paid INTEGER NOT NULL DEFAULT 0,
         t INTEGER,due INTEGER,status TEXT NOT NULL DEFAULT 'live');
     """)
+    if 'week_gov' not in {r[1] for r in db.execute('PRAGMA table_info(biz)')}:
+        # Госзаказ income of the current week; it is part of week_in but not of the turnover ceiling.
+        db.execute('ALTER TABLE biz ADD COLUMN week_gov INTEGER NOT NULL DEFAULT 0')
+        db.execute("""UPDATE biz SET week_gov=(SELECT coalesce(sum(l.n),0) FROM biz_log l WHERE l.biz=biz.id
+                      AND l.kind='earn' AND l.label LIKE 'Госзаказ «%' AND l.t>=biz.w) WHERE w IS NOT NULL""")
     gov.schema(db)
 
 
@@ -87,7 +92,7 @@ def today(t):
 
 
 def row(db, bid):
-    cols = ('id', 'c', 'kind', 'level', 'invested', 'kassa', 'opened', 'tick', 'idle', 'manager', 'status', 'w', 'week_in', 'week_cost', 'total_in')
+    cols = ('id', 'c', 'kind', 'level', 'invested', 'kassa', 'opened', 'tick', 'idle', 'manager', 'status', 'w', 'week_in', 'week_cost', 'total_in', 'week_gov')
     r = db.execute('SELECT ' + ','.join(cols) + ' FROM biz WHERE id=?', (bid,)).fetchone()
     return dict(zip(cols, r)) if r else None
 
@@ -125,8 +130,8 @@ def name_of(db, c, u):
 def week_of(db, b, t):
     w = bank.week(t)
     if b['w'] != w:
-        db.execute('UPDATE biz SET w=?,week_in=0,week_cost=0 WHERE id=?', (w, b['id']))
-        b.update(w=w, week_in=0, week_cost=0)
+        db.execute('UPDATE biz SET w=?,week_in=0,week_cost=0,week_gov=0 WHERE id=?', (w, b['id']))
+        b.update(w=w, week_in=0, week_cost=0, week_gov=0)
     return b
 
 
@@ -358,7 +363,8 @@ def earn(db, b, n, t, label, retained=0):
     b = week_of(db, row(db, b['id']), t)
     modern=economy.started(db,b['c'])
     spec = spec_for(b['kind'],modern)
-    income = min(n * spec['rate'] // 10000, max(0, spec['cap'] - b['week_in']))
+    # Госзаказ payments are in week_in for the weekly reports but do not use up the turnover ceiling.
+    income = min(n * spec['rate'] // 10000, max(0, spec['cap'] - (b['week_in'] - b['week_gov'])))
     if modern:
         income=min(income,max(0,retained))
     if income > 0:
@@ -1011,6 +1017,7 @@ def install(app, connect, auth):
             bank.ensure(db, r[0], u, n)
             t=int(time.time())
             if economy.started(db,r[0]):bank.daily(db,r[0],u,t)
+            bank.collect_user(db, r[0], u, t)   # Overdue debts are taken from the wallet before any new spending.
             return act(db, r[0], u, b, t)
 
     async def api(request):

@@ -53,11 +53,56 @@ wait_lock = threading.Lock()
 listeners = {}
 
 
+class LoopSignal:
+    """Wakes an asyncio waiter from any thread."""
+    def __init__(self):
+        self.loop=asyncio.get_running_loop()
+        self.event=asyncio.Event()
+
+    def set(self):
+        try:self.loop.call_soon_threadsafe(self.event.set)
+        except RuntimeError:pass
+
+
+WAITS_PER_USER=4
+waiting_users={}
+
+
 def wake_views(key):
     with wait_lock:
         for signal in listeners.get(key, ()):
             signal.set()
     broadcast(key,"change")
+
+
+def room_rev(key):
+    with closing(connect()) as db:
+        row = db.execute("SELECT json_extract(state,'$.rev') FROM rooms WHERE key=?", (key,)).fetchone()
+    return row and row[0]
+
+
+async def await_revision(key, known, user):
+    """Long-poll without holding a worker thread: waiting views sit on the event loop,
+    so dropped connections cannot fill the thread pool and freeze every request."""
+    with wait_lock:
+        if waiting_users.get(user,0)>=WAITS_PER_USER:
+            return
+        waiting_users[user]=waiting_users.get(user,0)+1
+        signal=LoopSignal()
+        listeners.setdefault(key, set()).add(signal)
+    try:
+        # Register before reading, so a commit between the check and wait cannot be lost.
+        if await asyncio.to_thread(room_rev,key)==known:
+            try:await asyncio.wait_for(signal.event.wait(),16)
+            except asyncio.TimeoutError:pass
+    finally:
+        with wait_lock:
+            listeners[key].discard(signal)
+            if not listeners[key]:
+                del listeners[key]
+            waiting_users[user]-=1
+            if not waiting_users[user]:
+                del waiting_users[user]
 
 
 def wait_for_revision(key, known):
@@ -402,7 +447,7 @@ def queue_result(db, chat, key, s):
         db.execute("UPDATE album SET body=json_set(body,'$.award',json(?)) WHERE chat=? AND rev=?",(json.dumps(s["award"]),chat,s["rev"]+1))
     if s.get("tour"):
         got=s.get("tourPts")
-        lines.append("Турнир дня · "+(", ".join(f'{s["names"][q]} {n}' for q,n in sorted(got.items(),key=lambda x:-x[1])) if got else "партия закончилась после 23:00, в зачёт не идёт"))
+        lines.append("Турнир дня · "+(", ".join(f'{s["names"][q]} {n}' for q,n in sorted(got.items(),key=lambda x:-x[1])) if got else tourney.why_not(s["players"])))
     lines.extend(["", "Звания группы · "+s["day"], *rank_lines(db,chat)])
     if not club.quiet(db, chat, "uno"):
         db.execute("INSERT INTO results(chat,room,rev,body) VALUES(?,?,?,?)",
@@ -501,7 +546,7 @@ def next_round(past, start):
     if start:
         deal(new)
         new["turnSince"]=time.time()
-        new["tour"]=tourney.open_now()
+        new["tour"]=tourney.open_now() and len(new.get("players",()))>=tourney.MIN_PLAYERS
     return new
 
 
@@ -870,7 +915,7 @@ def api(a):
             if paired(s): balance(s)
             for uid in s["players"]:
                 db.execute("INSERT INTO scores VALUES(?,?,?,0,0,?,0) ON CONFLICT(chat,uid) DO UPDATE SET name=excluded.name WHERE name<>excluded.name",(chat,uid,s["names"][uid],day))
-            if was!="game" and s["phase"]=="game":s["tour"]=tourney.open_now()
+            if was!="game" and s["phase"]=="game":s["tour"]=tourney.open_now() and len(s["players"])>=tourney.MIN_PLAYERS
             if was!="done" or s["phase"]!="done":snapshot(db,chat,s,a["op"],p)
             if was!="done" and s["phase"]=="done":
                 previous=ranks(db,chat)
@@ -1007,6 +1052,10 @@ async def post(request):
     try:
         args=await request.json()
         require(isinstance(args,dict),"Нужен объект")
+        if args.get("op")=="view" and args.get("wait") and isinstance(args.get("known"),int) and args.get("day")==today():
+            key,user,_,_=auth(args.get("auth"))
+            await await_revision(key,args["known"],user)
+            args=dict(args,wait=False)
         result=await asyncio.to_thread(api,args)
         response=web.json_response(result,dumps=lambda v:json.dumps(v,ensure_ascii=False,separators=(",",":")))
         response.enable_compression()
@@ -1598,77 +1647,81 @@ def poll():
     while True:
         try:
             for u in telegram("getUpdates",{"offset":offset,"timeout":25,"allowed_updates":["message","callback_query"]}):
-                if "callback_query" in u:
-                    cb = u["callback_query"]
-                    answer = vote(cb) if cb.get("data","").startswith("moment:") else rematch(cb)
-                    offset = u["update_id"]+1
-                    telegram("answerCallbackQuery", {"callback_query_id":cb["id"],"text":answer,"show_alert":True})
-                    continue
-                m=u.get("message",{})
-                match=re.match(r"^/(admin|casino|bank|card|shop|rich|transactions|missions|exchange|wallet|achievements|settings|profile|help|week|month|online|games|top|uno|score|club|durak|21|poker|nard|mafia|nardy|city|cityranks|monopoly|start|today|yesterday|me|versus|eveningcard|ranks|sport|live|matches|balance|bets|sporttop|sportme|sporthistory|sportall|sportstatus|stocks|markets)(?:@(\w+))?(?:\s|$)",m.get("text",""),re.I)
-                if match and (not match[2] or match[2].lower()==username.lower()):
-                    chat=m["chat"]["id"]
-                    msg={"chat_id":chat}
-                    if match[1].lower()=="admin":
-                        reply=m.get("reply_to_message",{}).get("from",{})
-                        target=(str(reply["id"]),reply.get("first_name","Игрок")) if reply.get("id") and not reply.get("is_bot") else None
-                        actor=str(m["from"]["id"])
-                        if re.match(r"^\S+\s+panel\s*$",m.get("text",""),re.I) and actor in admin.admins() and m["chat"]["type"] in ("group","supergroup"):
+                # Move past each update before handling it: one update that cannot be answered
+                # (bot muted, chat migrated, Telegram error) must not stall every other group.
+                offset=u["update_id"]+1
+                try:
+                    if "callback_query" in u:
+                        cb = u["callback_query"]
+                        answer = vote(cb) if cb.get("data","").startswith("moment:") else rematch(cb)
+                        telegram("answerCallbackQuery", {"callback_query_id":cb["id"],"text":answer,"show_alert":True})
+                        continue
+                    m=u.get("message",{})
+                    match=re.match(r"^/(admin|casino|bank|card|shop|rich|transactions|missions|exchange|wallet|achievements|settings|profile|help|week|month|online|games|top|uno|score|club|durak|21|poker|nard|mafia|nardy|city|cityranks|monopoly|start|today|yesterday|me|versus|eveningcard|ranks|sport|live|matches|balance|bets|sporttop|sportme|sporthistory|sportall|sportstatus|stocks|markets)(?:@(\w+))?(?:\s|$)",m.get("text",""),re.I)
+                    if match and (not match[2] or match[2].lower()==username.lower()):
+                        chat=m["chat"]["id"]
+                        msg={"chat_id":chat}
+                        if match[1].lower()=="admin":
+                            reply=m.get("reply_to_message",{}).get("from",{})
+                            target=(str(reply["id"]),reply.get("first_name","Игрок")) if reply.get("id") and not reply.get("is_bot") else None
+                            actor=str(m["from"]["id"])
+                            if re.match(r"^\S+\s+panel\s*$",m.get("text",""),re.I) and actor in admin.admins() and m["chat"]["type"] in ("group","supergroup"):
+                                with closing(connect()) as db, db:
+                                    db.execute("INSERT OR IGNORE INTO rooms VALUES(?,?,?)",(secrets.token_urlsafe(20),chat,json.dumps(lobby())))
+                                msg.update(club_link(username,key_for_chat(chat),"admin","Админка группы: игроки, столы, экономика, сервис.\nОткроется только у админов из ADMIN_IDS."))
+                            elif re.match(r"^\S+\s+backup\s*$",m.get("text",""),re.I) and actor in admin.admins():
+                                threading.Thread(target=admin_backup,args=(actor,),daemon=True).start()
+                                msg["text"]="Готовлю копию базы. Пришлю файлом в личку через минуту."
+                            elif m["chat"]["type"] in ("group","supergroup"):
+                                msg["text"]=admin.run(connect,chat,str(m["from"]["id"]),m.get("text",""),target,lambda c=chat:wake_views(key_for_chat(c)),f'{chat}:{m.get("message_id")}')
+                            else:
+                                msg["text"]=f'Ваш Telegram id: {m["from"]["id"]}. Админ-команды работают в группе.'
+                        elif m["chat"]["type"] not in ("group","supergroup"):
+                            msg["text"]="Добавьте меня в группу и отправьте /club. Таблица группы — /score."
+                        else:
                             with closing(connect()) as db, db:
                                 db.execute("INSERT OR IGNORE INTO rooms VALUES(?,?,?)",(secrets.token_urlsafe(20),chat,json.dumps(lobby())))
-                            msg.update(club_link(username,key_for_chat(chat),"admin","Админка группы: игроки, столы, экономика, сервис.\nОткроется только у админов из ADMIN_IDS."))
-                        elif re.match(r"^\S+\s+backup\s*$",m.get("text",""),re.I) and actor in admin.admins():
-                            threading.Thread(target=admin_backup,args=(actor,),daemon=True).start()
-                            msg["text"]="Готовлю копию базы. Пришлю файлом в личку через минуту."
-                        elif m["chat"]["type"] in ("group","supergroup"):
-                            msg["text"]=admin.run(connect,chat,str(m["from"]["id"]),m.get("text",""),target,lambda c=chat:wake_views(key_for_chat(c)),f'{chat}:{m.get("message_id")}')
-                        else:
-                            msg["text"]=f'Ваш Telegram id: {m["from"]["id"]}. Админ-команды работают в группе.'
-                    elif m["chat"]["type"] not in ("group","supergroup"):
-                        msg["text"]="Добавьте меня в группу и отправьте /club. Таблица группы — /score."
-                    else:
-                        with closing(connect()) as db, db:
-                            db.execute("INSERT OR IGNORE INTO rooms VALUES(?,?,?)",(secrets.token_urlsafe(20),chat,json.dumps(lobby())))
-                            key=db.execute("SELECT key FROM rooms WHERE chat=?",(chat,)).fetchone()[0]
-                            cmd=match[1].lower()
-                            k={"club":"home","start":"home","monopoly":"city","nardy":"nard"}.get(cmd,cmd)
-                            if cmd in ROUTES11 or cmd in ('week','month','top','games','online','help'):
-                                msg.update(extra11(db,chat,key,cmd,username))
-                            elif cmd=="stocks":
-                                msg.update(club_link(username,key,"stocks","P28 Инвестиции · акции РФ и США, облигации, фонды, валюта, крипта"))
-                            elif cmd=="business":
-                                msg.update(club_link(username,key,"business",business.command(db,chat)))
-                            elif cmd=="markets":
-                                msg.update(club_link(username,key,"markets",markets.command(db,chat)))
-                            elif cmd in sport.COMMANDS:
-                                msg.update(club_link(username,key,"sportlive" if cmd=="live" else "sport",sport.command(db,chat,str(m["from"]["id"]),m["from"]["first_name"],cmd)))
-                            elif k in club.GAMES or k=="home":
-                                msg.update(club_link(username,key,k,"ПАДОНКИ 2028 · "+("Игровой клуб" if k=="home" else club.GAMES[k][0])))
-                            elif cmd=="cityranks":
-                                rows=club.standings(db,chat,"city")
-                                msg["text"]="Кварталы · звания за "+today()+"\n"+("\n".join(f"{r['name']} · {r['title']}  ({r['wins']}/{r['games']})" for r in rows) or "Ещё нет игроков. Отправьте /city")
-                            elif match[1].lower()=="versus":
-                                msg["text"]=versus(db,chat,str(m["from"]["id"]),str(m.get("reply_to_message",{}).get("from",{}).get("id","")))
-                            elif match[1].lower()=="eveningcard":
-                                db.commit()
-                                try:
-                                    posted=eveningcard(db,chat,m["chat"].get("title","ПАДОНКИ · 2028"))
-                                    msg["text"]="" if posted else "Сегодня ещё нет завершённых партий."
-                                except Exception:
-                                    msg["text"]="Не удалось отправить картинку. Попробуйте /eveningcard ещё раз."
-                            elif match[1].lower() in ("today","yesterday","me"):
-                                msg["text"]=report(db,chat,match[1].lower(),str(m["from"]["id"]))
-                            elif match[1].lower()=="ranks":
-                                msg["text"]="Звания группы · "+today()+"\n"+("\n".join(rank_lines(db,chat)) or "Пока нет игроков")
-                            elif match[1].lower()=="score":
-                                rows=scores(db,chat)
-                                msg["text"]="Таблица Уно · победы / очки / звание сегодня\n"+("\n".join(f'{r["name"]}: {r["wins"]} / {r["points"]} / {r["title"]}' for r in rows)[:3850] or "Пока нет завершённых партий.")
-                            else:
-                                msg.update(text="Уно · стол вашей группы",reply_markup={"inline_keyboard":[[{"text":"Открыть стол","url":f"https://t.me/{username}?startapp={key}"}]]})
-                    body=msg["text"]
-                    for pos in range(0,len(body),3000):
-                        telegram("sendMessage",{**msg,"text":body[pos:pos+3000]})
-                offset=u["update_id"]+1
+                                key=db.execute("SELECT key FROM rooms WHERE chat=?",(chat,)).fetchone()[0]
+                                cmd=match[1].lower()
+                                k={"club":"home","start":"home","monopoly":"city","nardy":"nard"}.get(cmd,cmd)
+                                if cmd in ROUTES11 or cmd in ('week','month','top','games','online','help'):
+                                    msg.update(extra11(db,chat,key,cmd,username))
+                                elif cmd=="stocks":
+                                    msg.update(club_link(username,key,"stocks","P28 Инвестиции · акции РФ и США, облигации, фонды, валюта, крипта"))
+                                elif cmd=="business":
+                                    msg.update(club_link(username,key,"business",business.command(db,chat)))
+                                elif cmd=="markets":
+                                    msg.update(club_link(username,key,"markets",markets.command(db,chat)))
+                                elif cmd in sport.COMMANDS:
+                                    msg.update(club_link(username,key,"sportlive" if cmd=="live" else "sport",sport.command(db,chat,str(m["from"]["id"]),m["from"]["first_name"],cmd)))
+                                elif k in club.GAMES or k=="home":
+                                    msg.update(club_link(username,key,k,"ПАДОНКИ 2028 · "+("Игровой клуб" if k=="home" else club.GAMES[k][0])))
+                                elif cmd=="cityranks":
+                                    rows=club.standings(db,chat,"city")
+                                    msg["text"]="Кварталы · звания за "+today()+"\n"+("\n".join(f"{r['name']} · {r['title']}  ({r['wins']}/{r['games']})" for r in rows) or "Ещё нет игроков. Отправьте /city")
+                                elif match[1].lower()=="versus":
+                                    msg["text"]=versus(db,chat,str(m["from"]["id"]),str(m.get("reply_to_message",{}).get("from",{}).get("id","")))
+                                elif match[1].lower()=="eveningcard":
+                                    db.commit()
+                                    try:
+                                        posted=eveningcard(db,chat,m["chat"].get("title","ПАДОНКИ · 2028"))
+                                        msg["text"]="" if posted else "Сегодня ещё нет завершённых партий."
+                                    except Exception:
+                                        msg["text"]="Не удалось отправить картинку. Попробуйте /eveningcard ещё раз."
+                                elif match[1].lower() in ("today","yesterday","me"):
+                                    msg["text"]=report(db,chat,match[1].lower(),str(m["from"]["id"]))
+                                elif match[1].lower()=="ranks":
+                                    msg["text"]="Звания группы · "+today()+"\n"+("\n".join(rank_lines(db,chat)) or "Пока нет игроков")
+                                elif match[1].lower()=="score":
+                                    rows=scores(db,chat)
+                                    msg["text"]="Таблица Уно · победы / очки / звание сегодня\n"+("\n".join(f'{r["name"]}: {r["wins"]} / {r["points"]} / {r["title"]}' for r in rows)[:3850] or "Пока нет завершённых партий.")
+                                else:
+                                    msg.update(text="Уно · стол вашей группы",reply_markup={"inline_keyboard":[[{"text":"Открыть стол","url":f"https://t.me/{username}?startapp={key}"}]]})
+                        body=msg["text"]
+                        for pos in range(0,len(body),3000):
+                            telegram("sendMessage",{**msg,"text":body[pos:pos+3000]})
+                except Exception as e:
+                    print("Update failed",u.get("update_id"),type(e).__name__,str(e)[:200],flush=True)
         except Exception:
             time.sleep(3)
 

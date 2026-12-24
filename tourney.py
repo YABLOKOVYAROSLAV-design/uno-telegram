@@ -2,7 +2,7 @@
 
 Every evening 20:00–23:00 Moscow time the tables of these four games run in tournament mode:
 players play on tournament chips, the wallet is never touched. Each finished match gives place points
-(1st 5, 2nd 3, 3rd 1). Per game only the three best matches count, and every game played at least once
+(1st 5, 2nd 3, 3rd 1); only matches of three or more players count. Per game only the three best matches count, and every game played at least once
 adds a variety bonus of 3. At 23:00 the bot posts the table to the group and pays 25 000 / 12 000 / 8 000
 from the club fund to the top three among players who played at least two different games.
 Tied totals share the prizes of the places they hold. No new money is created: prizes only leave the fund,
@@ -21,6 +21,7 @@ BEST = 3                      # matches that count per game
 VARIETY = 3                   # bonus per game played at least once
 PRIZES = (25000, 12000, 8000)
 MIN_GAMES = 2                 # different games needed to take a prize
+MIN_PLAYERS = 3               # a tournament match needs at least three players, so two friends cannot farm points
 CHIPS = {'21': 100, 'durak': 100, 'poker': 1000}   # tournament stack per match, never money
 
 
@@ -111,7 +112,7 @@ def record(db, c, g, rev, players, groups, names, t=None):
     """Store one finished tournament match. Returns {uid: points} or None when it does not count."""
     t = int(time.time() if t is None else t)
     d = day(t)
-    if g not in GAMES or len(players) < 2 or not open_now(t):
+    if g not in GAMES or len(set(players)) < MIN_PLAYERS or not open_now(t):
         return None
     if db.execute('SELECT 1 FROM tour_day WHERE c=? AND d=?', (c, d)).fetchone():
         return None
@@ -123,6 +124,13 @@ def record(db, c, g, rev, players, groups, names, t=None):
         db.execute('INSERT OR IGNORE INTO tour_result VALUES(?,?,?,?,?,?,?,?,?)',
                    (c, d, g, rev, u, names.get(u, 'Игрок'), place, got[u], t))
     return got
+
+
+def why_not(players):
+    """Why a finished tournament match gave no points, for the table log and the group post."""
+    if len(set(players)) < MIN_PLAYERS:
+        return f'меньше {MIN_PLAYERS} игроков, в зачёт не идёт'
+    return 'партия закончилась после 23:00, в зачёт не идёт'
 
 
 def standings(db, c, d):
@@ -235,6 +243,6 @@ def info(db, c, u, t=None):
     paid = json.loads(settled[0]).get('paid', {}) if settled and settled[0] else {}
     me = next((r for r in rows if r['u'] == u), None)
     return dict(open=open_now(t), day=d, closes=closes(t), opens=opens(t), settled=bool(settled),
-                prizes=list(PRIZES), points=list(POINTS), best=BEST, variety=VARIETY, minGames=MIN_GAMES,
+                prizes=list(PRIZES), points=list(POINTS), best=BEST, variety=VARIETY, minGames=MIN_GAMES, minPlayers=MIN_PLAYERS,
                 games=GAMES, fund=bank.fund_total(db, c), rows=rows[:20], me=me, paid=paid,
                 want=prizes(rows))

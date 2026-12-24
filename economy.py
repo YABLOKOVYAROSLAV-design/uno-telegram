@@ -130,23 +130,10 @@ def credit_base(db,c,u):
         WHERE b.c=? AND s.u=? AND b.status='live'""",c,u)
 
 
-def collect_debt(db,c,u,t,kind,i,owed,principal=0,lender=None):
-    """Keep the unpaid portion active. Never pay a lender with newly created rubles."""
-    paid=min(owed,bank.first(db,'SELECT safe FROM b11_user WHERE c=? AND u=?',c,u))
-    if paid:
-        bank.log(db,c,u,t,'peerpay' if lender else 'repay',paid,-paid,'Автопогашение · №'+str(i))
-        if lender:
-            bank.pay_lender(db,c,lender,i,owed,paid,t)
-            if paid==owed:
-                db.execute("UPDATE peer12 SET status='settled' WHERE id=?",(i,))
-        else:
-            interest=min(paid,owed-principal)
-            bank.to_fund(db,c,u,t,'interest',interest,'Проценты по кредиту')
-            remain=owed-paid
-            db.execute("""UPDATE vault_loan SET principal=?,carry=?,stamp=due,charge=?,active=? WHERE id=?""",
-                       (min(principal,remain),max(0,remain-principal)*10000*bank.WEEK,remain,int(remain>0),i))
-    if db.execute('INSERT OR IGNORE INTO collections37 VALUES(?,?,?)',(c,kind,i)).rowcount:
-        bank.penalty(db,c,u,t,owed,'Пени за просрочку · №'+str(i))
+def collect_debt(db,c,u,t,kind=None,i=None,owed=None,principal=0,lender=None):
+    """Kept for callers of the old per-loan collection. Overdue debts are handled per player by bank.collect_user:
+    late fees, then the debts and fines from the wallet and the deposit. Never pays a lender with new rubles."""
+    bank.collect_user(db,c,u,t)
 
 
 def backup_locked(connect,folder,tag):
@@ -228,7 +215,8 @@ def reset_group(db,c,t,announce):
              'Победы приносят 3 000–5 000 ₽ раз в день на игру. Половину налогов, комиссий и процентов фонд делит поровну.\n\n'
              'Бизнес перечисляет доход ежедневно. Выкуп клубом 80%, совместная покупка втроём дешевле на 10%. '
              'Футбол только из кошелька, комиссия 2% с прибыли. Казино до 15 000 ₽.\n'
-             'Налог с суммы выше 300 000 ₽ по ступеням 1/2/3%. Кредиты через 14 дней под 5% за неделю, до половины стоимости своих долей.')
+             'Налог с капитала выше 300 000 ₽ по ступеням 1/2/3%. Кредиты через 14 дней под 5% за неделю, до половины стоимости своих долей. '
+             'Просрочка: штраф 5%, затем пени 1% в день, не больше 30%; долг списывается из каждого поступления.')
         db.execute("INSERT INTO club_messages(chat,game,room,text) SELECT chat,'home',key,? FROM rooms WHERE chat=?",(msg,c))
     return count,total
 
