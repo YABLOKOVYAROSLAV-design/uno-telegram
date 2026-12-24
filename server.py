@@ -336,8 +336,9 @@ def signed(raw):
 
 # Group membership (since the audit of 24.12.2026). A room key travels in the Mini App link, so anyone who gets
 # the link could open the club and receive the 200 000 ₽ start. Every request now also asks Telegram whether the
-# player is in the group that owns the room. Answers are cached: a member for a few hours, a non-member for a
-# minute, so someone who has just joined gets in quickly.
+# player is in the group that owns the room. Players the club already knows pass without asking; only new
+# accounts are checked. Answers are cached: a member for a few hours, a non-member for a minute, so someone
+# who has just joined gets in quickly.
 MEMBER_TTL = 3 * 3600
 OUTSIDER_TTL = 60
 UNSURE_TTL = 300
@@ -347,31 +348,56 @@ members_lock = threading.Lock()
 
 
 def known(chat, uid):
-    """Has this player been in the club before? Used only when Telegram can't be asked."""
+    """Has this player been in the club before (a wallet or a finished Uno match)?"""
     with closing(connect()) as db:
         return bool(db.execute("SELECT 1 FROM b11_user WHERE c=? AND u=? UNION ALL SELECT 1 FROM scores WHERE chat=? AND uid=? LIMIT 1",
                                (chat, uid, chat, uid)).fetchone())
 
 
+def refusal(error):
+    """(description, migrate_to_chat_id) from a Telegram error response, as far as it can be read."""
+    try:
+        body = json.loads(error.read() or b"{}")
+    except Exception:
+        body = {}
+    return str(body.get("description", "")), (body.get("parameters") or {}).get("migrate_to_chat_id")
+
+
+NOT_IN_CHAT = ("user not found", "participant_id_invalid", "member not found", "user_not_participant")
+
+
 def in_group(chat, uid):
-    """(member, seconds to trust the answer). Asks Telegram; on an outage lets known players in for a while."""
+    """(member, seconds to trust the answer) from Telegram. A refusal counts as "not a member" only when
+    Telegram says so about the user; any other error (wrong or migrated chat, outage) is unsure."""
     if chat > 0:
         return str(chat) == uid, MEMBER_TTL      # a private chat with the bot: only its own user
-    try:
-        m = telegram("getChatMember", {"chat_id": chat, "user_id": int(uid)}, timeout=5)
-    except HTTPError as e:
-        if e.code == 400:
-            return False, OUTSIDER_TTL           # Telegram does not know this user in the group
-        return known(chat, uid), UNSURE_TTL
-    except Exception:
-        return known(chat, uid), UNSURE_TTL
-    status = m.get("status")
-    ok = status in ("creator", "administrator", "member") or (status == "restricted" and bool(m.get("is_member")))
-    return ok, MEMBER_TTL if ok else OUTSIDER_TTL
+    for _ in range(2):
+        try:
+            m = telegram("getChatMember", {"chat_id": chat, "user_id": int(uid)}, timeout=5)
+        except HTTPError as e:
+            text, moved = refusal(e)
+            if moved:
+                chat = moved                     # the group became a supergroup: ask the new chat once
+                continue
+            print(f"Membership {chat} {uid}: HTTP {e.code} {text[:200]}", flush=True)
+            if e.code == 400 and any(k in text.lower() for k in NOT_IN_CHAT):
+                return False, OUTSIDER_TTL
+            return False, UNSURE_TTL
+        except Exception as e:
+            print(f"Membership {chat} {uid}: {type(e).__name__}", flush=True)
+            return False, UNSURE_TTL
+        status = m.get("status")
+        ok = status in ("creator", "administrator", "member") or (status == "restricted" and bool(m.get("is_member")))
+        if not ok:
+            print(f"Membership {chat} {uid}: status {status}", flush=True)
+        return ok, MEMBER_TTL if ok else OUTSIDER_TTL
+    return False, UNSURE_TTL
 
 
 def member(key, uid):
-    """Raises unless uid is in the group of the room. Blocking on a cache miss: call it off the event loop."""
+    """Raises unless uid may use the room. Players who already played or have a wallet in this club always
+    pass: the check is there to stop new accounts from taking the start money, not to lock out friends.
+    Blocking on a cache miss: call it off the event loop."""
     now = time.time()
     with members_lock:
         hit = members.get((key, uid))
@@ -382,7 +408,10 @@ def member(key, uid):
         row = db.execute("SELECT chat FROM rooms WHERE key=?", (key,)).fetchone()
     if not row:
         return                                   # the handlers themselves say that the table was not found
-    ok, ttl = in_group(row[0], uid)
+    if row[0] < 0 and known(row[0], uid):
+        ok, ttl = True, MEMBER_TTL
+    else:
+        ok, ttl = in_group(row[0], uid)
     with members_lock:
         if len(members) > 5000:
             members.clear()

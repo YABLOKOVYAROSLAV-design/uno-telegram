@@ -66,9 +66,51 @@ class Membership(unittest.TestCase):
         self.answer = dict(status='restricted', is_member=True)
         self.assertEqual(self.auth('5')[1], '5')
 
+    @staticmethod
+    def refusal(code, description, **parameters):
+        body = dict(ok=False, error_code=code, description=description)
+        if parameters:
+            body['parameters'] = parameters
+        return HTTPError('url', code, description, {}, BytesIO(json.dumps(body).encode()))
+
     def test_user_telegram_does_not_know(self):
-        self.answer = HTTPError('url', 400, 'Bad Request: user not found', {}, BytesIO())
+        self.answer = self.refusal(400, 'Bad Request: user not found')
         self.assertOut('5')
+        self.assertLess(server.members[('room', '5')][1], 10**10)
+
+    def test_known_players_pass_without_asking(self):
+        # The live regression of 24.12.2026: a friend who plays every day was refused. Players with a wallet
+        # or a finished match in the club pass whatever Telegram answers.
+        self.answer = dict(status='left')
+        self.assertEqual(self.auth('7')[1], '7')
+        with closing(server.connect()) as db, db:
+            db.execute("INSERT INTO scores VALUES(?,'8','Антон',3,40,'2026-12-24',1)", (C,))
+        self.assertEqual(self.auth('8')[1], '8')
+        self.assertEqual(self.calls, [])
+
+    def test_other_refusals_are_not_a_verdict(self):
+        # "chat not found" says nothing about the user: a new account still waits, but only for a few minutes,
+        # and the reason goes to the log.
+        self.answer = self.refusal(400, 'Bad Request: chat not found')
+        with patch('time.time', return_value=1_000_000), patch('builtins.print') as log:
+            self.assertOut('5')
+        self.assertEqual(server.members[('room', '5')][1], 1_000_000 + server.UNSURE_TTL)
+        self.assertIn('chat not found', str(log.call_args))
+
+    def test_migrated_group_is_asked_at_its_new_id(self):
+        answers = [self.refusal(400, 'Bad Request: group chat was upgraded to a supergroup chat',
+                                migrate_to_chat_id=-1009999), dict(status='member')]
+
+        def telegram(method, data, timeout=40):
+            self.calls.append(data['chat_id'])
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        with patch.object(server, 'signed', lambda raw: ('room', '5', 'User', '')), \
+             patch.object(server, 'telegram', telegram):
+            self.assertEqual(server.auth('x')[1], '5')
+        self.assertEqual(self.calls, [C, -1009999])
 
     def test_outsider_can_join_and_come_back_soon(self):
         self.answer = dict(status='left')
@@ -83,7 +125,7 @@ class Membership(unittest.TestCase):
         self.answer = URLError('timeout')
         self.assertEqual(self.auth('7')[1], '7')        # has a wallet in this club
         self.assertOut('5')                             # a stranger waits until Telegram answers
-        self.answer = HTTPError('url', 502, 'Bad Gateway', {}, BytesIO())
+        self.answer = self.refusal(502, 'Bad Gateway')
         server.members.clear()
         self.assertEqual(self.auth('7')[1], '7')
 
