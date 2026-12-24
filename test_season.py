@@ -363,6 +363,19 @@ class Shop(Base):
             season.buy(self.db, C, '1', at(0), 'rub', 'nonce-rub-0003')
         self.assertEqual(self.snow('1'), 50)
 
+    def test_rubles_several_lots_at_once(self):
+        self.give('1', 520)
+        total, fund = self.money(), self.fund()
+        self.assertIn('5 000', season.buy(self.db, C, '1', at(0), 'rub', 'nonce-rub-lots1', n=5))
+        self.assertEqual((self.snow('1'), self.fund(), self.money()), (20, fund - 5000, total))
+        for bad in (0, -2, 1.5, '3', 1001):
+            with self.assertRaisesRegex(ValueError, 'количество'):
+                season.buy(self.db, C, '1', at(0), 'rub', 'nonce-rub-bad' + str(bad).replace('.', ''), n=bad)
+        self.give('1', 280)
+        with self.assertRaisesRegex(ValueError, 'снежинок'):
+            season.buy(self.db, C, '1', at(0), 'rub', 'nonce-rub-lots2', n=4)
+        self.assertEqual((self.snow('1'), self.fund()), (300, fund - 5000))
+
     def test_rubles_closed_below_two_million(self):
         self.give('1', 250)
         self.db.execute("INSERT INTO b11_fund(c,u,t,kind,n,label) VALUES(?,'',?,'test',?,'cut')", (C, T0, -3_500_000))
@@ -829,6 +842,29 @@ class Api(Base):
         self.assertEqual(r['receipt'], 'Уже выполнено')
         with self.assertRaisesRegex(ValueError, 'Неизвестное'):
             self.call('1', at(0), op='season', act='steal')
+
+    def test_home_card_gift_preview_and_firms(self):
+        self.db.commit()
+        self.assertEqual(self.call('1', at(0), op='view')['season']['gift'],
+                         dict(step=1, rub=3000, snow=15, rare=False, tomorrow=False))
+        self.call('1', at(0), op='season', act='open')
+        self.assertEqual(self.call('1', at(0), op='view')['season']['gift'],
+                         dict(step=2, rub=4000, snow=20, rare=False, tomorrow=True))
+        self.assertEqual(self.call('1', at(1), op='view')['season']['gift']['step'], 2)
+        self.assertEqual(self.call('1', at(0), op='season')['season']['firms'], [])
+        with closing(server.connect()) as db, db:
+            business.buy(db, C, '1', 'coffee', at(0))
+            bid = business.live(db, C, 'coffee')[0]['id']
+            season.snow(db, C, '1', at(0), 'test', 300, 'test', key='gift')
+        firms = self.call('1', at(0), op='season')['season']['firms']
+        self.assertEqual([(f['id'], f['kind'], f['boost']) for f in firms], [(bid, 'coffee', 0)])
+        self.call('1', at(0), op='season', act='buy', item='garland', nonce='nonce-garl-0001', biz=bid)
+        self.assertEqual(self.call('1', at(0), op='season')['season']['firms'][0]['boost'], 25)
+        with closing(server.connect()) as db, db:
+            season.snow(db, C, '1', at(0), 'test', 280, 'test', key='gift2')
+        before = self.call('1', at(0), op='season')['season']['snow']
+        r = self.call('1', at(0), op='season', act='buy', item='rub', nonce='nonce-rub-api-01', n=3)
+        self.assertEqual((r['receipt'], r['season']['snow']), ('+3 000 ₽ из фонда', before - 300))
 
     def test_wallet_missions_page_shows_season_tasks(self):
         with closing(server.connect()) as db:

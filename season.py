@@ -874,7 +874,7 @@ def offer(db, c, u, t):
     return out
 
 
-def buy(db, c, u, t, item, nonce, bid=None):
+def buy(db, c, u, t, item, nonce, bid=None, n=1):
     need(active(db, t), 'Лавка закрыта')
     need(isinstance(item, str) and item in SHOP, 'Такого товара нет')
     need(isinstance(nonce, str) and re.fullmatch('[a-zA-Z0-9-]{8,80}', nonce), 'Открой лавку заново')
@@ -886,12 +886,14 @@ def buy(db, c, u, t, item, nonce, bid=None):
     key = 'shop:' + nonce
     label = 'Лавка · ' + it['name']
     if item == 'rub':
+        # The shop's stepper exchanges several lots of 100 ❄ at once.
+        need(type(n) is int and 1 <= n <= 1000, 'Проверь количество')
         fund = bank.fund_total(db, c)
-        n = scaled(it['rub'], fund)
-        need(n > 0 and fund >= n, 'Обмен закрыт: в фонде клуба меньше 2 млн ₽')
-        spend(db, c, u, t, it['price'], label, key)
-        pay_from_fund(db, c, u, n, t, key, 'Лавка · снежинки на рубли', floor=False)
-        return f'+{money(n)} из фонда'
+        rub = scaled(it['rub'], fund) * n
+        need(rub > 0 and fund >= rub, 'Обмен закрыт: в фонде клуба меньше 2 млн ₽')
+        spend(db, c, u, t, it['price'] * n, label + (f' · {flakes(it["price"] * n)}' if n > 1 else ''), key)
+        pay_from_fund(db, c, u, rub, t, key, 'Лавка · снежинки на рубли', floor=False)
+        return f'+{money(rub)} из фонда'
     if item == 'charm':
         need(not first(db, 'SELECT 1 FROM season_charm WHERE c=? AND u=?', c, u), 'Оберег уже куплен')
         spend(db, c, u, t, it['price'], label, key)
@@ -996,10 +998,38 @@ def brief(db, c, u, t):
     opened = bool(first(db, 'SELECT 1 FROM season_cal WHERE c=? AND u=? AND d=?', c, u, day(t)))
     total = tree_total(db, c)
     return dict(active=on, start=s, end=END, snow=balance(db, c, u), canOpen=on and not opened, opened=opened,
+                gift=gift_preview(db, c, u, t, opened),
                 tree=dict(toys=total, goal=GOAL, pct=min(100, total * 100 // GOAL)),
                 sale=dict(on=sale_on(db, t), pct=SALE, ends=END), burnIn=END + 1 - t if on and END - t < 2 * DAY else None,
                 tasksDone=first(db, 'SELECT count(*) FROM season_task WHERE c=? AND u=? AND d=? AND done=1', c, u, day(t)),
                 tasks=len(TIERS))
+
+
+def gift_preview(db, c, u, t, opened):
+    """Step of today's gift for the home card, or tomorrow's once today's is open (the ladder goes on)."""
+    steps = ladder(db)
+    d = day(t)
+    if opened:
+        idx = first(db, 'SELECT idx FROM season_cal WHERE c=? AND u=? AND d=?', c, u, d) + 1
+    else:
+        idx = next_index(db, c, u, d)[0]
+    x = steps[min(idx, len(steps) - 1)]
+    return dict(step=x['step'], rub=x['rub'], snow=x['snow'], rare=x['rare'], tomorrow=bool(opened))
+
+
+def firms(db, c, u, t):
+    """Firms with a daily revenue where the player holds a share: where a season boost can go."""
+    import business, city
+    out = []
+    for bid, kind, level in db.execute("SELECT b.id,b.kind,b.level FROM biz b JOIN biz_share s ON s.biz=b.id "
+                                       "WHERE b.c=? AND s.u=? AND b.status='live' ORDER BY b.id", (c, u)).fetchall():
+        if 'revenue' not in business.KINDS[kind]:
+            continue
+        brand = city.plan(db, bid, kind)['brand']
+        out.append(dict(id=bid, kind=kind, level=level, name=(brand or business.KINDS[kind]['name']) + f' №{bid}',
+                        boost=first(db, 'SELECT coalesce(max(pct),0) FROM season_boost WHERE c=? AND biz=? AND start<=? AND until>?',
+                                    c, bid, t, t)))
+    return out
 
 
 def tree(db, c, u, t):
@@ -1028,7 +1058,7 @@ def state(db, c, u, t):
         fund=dict(state=floor_state(fund), half=FLOOR_HALF, stop=FLOOR_STOP),
         calendar=calendar(db, c, u, t), tree=tree(db, c, u, t), tasks=task_list(db, c, u, t),
         shop=offer(db, c, u, t), boosts=boosts(db, c, u, t),
-        sale=dict(on=sale_on(db, t), pct=SALE, ends=END), toys=toys(db, c, u), owned=owned(db, c, u),
+        sale=dict(on=sale_on(db, t), pct=SALE, ends=END), toys=toys(db, c, u), owned=owned(db, c, u), firms=firms(db, c, u, t),
         caps=dict(matches=MATCH_CAP, pair=PAIR_CAP, bets=BET_CAP, kassa=KASSA_CAP, tree=TREE_DAY_CAP),
         today=dict(snow=first(db, 'SELECT coalesce(sum(n),0) FROM season_snow WHERE c=? AND u=? AND d=? AND n>0', c, u, day(t)),
                    matches=first(db, 'SELECT count(*) FROM season_match WHERE c=? AND u=? AND d=? AND counted=1', c, u, day(t))),
@@ -1073,7 +1103,7 @@ def api(db, c, u, a, t):
         title, rub, n = claim(db, c, u, t)
         receipt = title + (f' · +{money(rub)}' if rub else '') + (f' · бустов {n}' if n else '')
     elif act == 'buy':
-        receipt = buy(db, c, u, t, a.get('item'), a.get('nonce'), a.get('biz'))
+        receipt = buy(db, c, u, t, a.get('item'), a.get('nonce'), a.get('biz'), a.get('n', 1))
     elif act == 'boost':
         receipt = activate(db, c, u, t, a.get('id'), a.get('biz'))
     out = state(db, c, u, t)
