@@ -432,5 +432,75 @@ class Gov(unittest.TestCase):
         self.assertNotIn('19 500', ' '.join(self.posts()))
 
 
+    def holding(self, db, name, members, firms):
+        h = db.execute("INSERT INTO joint38(c,name,badge) VALUES(?,?,'◆')", (C, name)).lastrowid
+        db.executemany('INSERT INTO joint_firm38 VALUES(?,?)', [(f, h) for f in firms])
+        db.executemany('INSERT INTO joint_member38(h,u) VALUES(?,?)', [(h, x) for x in members])
+        return 'h' + str(h)
+
+    def test_one_player_in_two_teams_is_still_a_single_bid(self):
+        cid = self.make(0, 20_000)    # День города: угощение (pizza, kiosk), оформление (flowers, store)
+        with self.db() as db, db:
+            kiosk = biz.found(db, C, 'kiosk', {'1': 5000, '3': 5000}, self.t)
+            store = biz.found(db, C, 'store', {'1': 5000, '3': 5000}, self.t)
+            team = self.holding(db, 'Двойник', ('1', '3'), (kiosk, store))
+        self.send('1', 'govBid', contract=cid, team='u1', price=20_000, roles=[self.pizza, self.flowers])
+        self.send('1', 'govBid', contract=cid, team=team, price=20_000, roles=[kiosk, None])   # a decoy of the same player
+        g = self.award_now()
+        self.assertEqual((g['team'], g['bids'], g['pay'], g['firms_pay']), ('u1', 2, 16_000, 16_000))   # 80% cap still applies
+
+    def test_rival_teams_need_no_common_member(self):
+        with self.db() as db, db:
+            db.execute("UPDATE biz SET status='sold' WHERE id IN (?,?)", (self.kiosk, self.store))
+            kiosk = biz.found(db, C, 'kiosk', {'1': 5000, '3': 5000}, self.t)
+            store = biz.found(db, C, 'store', {'1': 5000, '3': 5000}, self.t)
+            self.holding(db, 'Двойник', ('1', '3'), (kiosk, store))
+            self.assertEqual(len(gov.teams(db, C)), 2)
+            self.assertNotIn(0, gov.eligible(db, C, 1))      # u1 and a holding with u1 are not two competitors
+            self.assertTrue(gov.rivals([{'1'}, {'1', '3'}, {'2'}]))
+            self.assertFalse(gov.rivals([{'1'}, {'1', '3'}]))
+            db.execute("UPDATE biz SET status='live' WHERE id=?", (self.kiosk,))
+            self.assertIn(0, gov.eligible(db, C, 1))
+
+    def test_business_on_subcontract_for_one_team_only(self):
+        cid = self.make(0, 20_000)
+        with self.db() as db, db:
+            flowers = biz.found(db, C, 'flowers', {'3': 10000}, self.t)
+        self.send('1', 'govBid', contract=cid, team='u1', price=15_000, roles=[self.kiosk, self.flowers])
+        self.send('3', 'govBid', contract=cid, team='u3', price=14_000, roles=[self.kiosk, flowers])
+        self.send('2', 'govSub', contract=cid, team='u1', biz=self.kiosk, yes=True)
+        with self.assertRaisesRegex(ValueError, 'на подряде у другой команды'):
+            self.send('2', 'govSub', contract=cid, team='u3', biz=self.kiosk, yes=True)
+        self.assertEqual(self.sub(cid, 'u3', self.kiosk), ('u2', 'wait'))
+        self.send('2', 'govSub', contract=cid, team='u1', biz=self.kiosk, yes=True)    # confirming again is fine
+        with self.db() as db, db:   # a double confirmation from before the fix: the first one keeps the business
+            db.execute("UPDATE gov_sub SET status='yes',t=? WHERE contract=? AND team='u3'", (self.t + 1, cid))
+        g = self.award_now()       # u3 counts as 14 000 / 0.75 = 18 667 and loses to u1 at 15 000
+        self.assertEqual(g['team'], 'u1')
+        with self.db() as db:
+            self.assertEqual(sorted(b for b, in db.execute('SELECT biz FROM gov_role WHERE contract=?', (cid,))),
+                             sorted([self.kiosk, self.flowers]))
+
+    def test_gov_income_leaves_the_turnover_ceiling(self):
+        with self.db() as db, db:
+            slots = biz.found(db, C, 'slots', {'1': 10000}, self.t)
+        cid = self.make(30, 26_000)    # Ночь казино: автоматы (slots), бар (bar, club)
+        self.send('1', 'govBid', contract=cid, team='u1', price=20_000, roles=[slots, None])
+        close = MONDAY + gov.CLOSE
+        for n in range(4):             # Wednesday award, Thursday to Saturday: three parts of 15 000 / 5
+            self.act('3', 'view', t=close + n * 86400)
+        at = close + 3 * 86400
+        with self.db() as db, db:
+            b = biz.row(db, slots)
+            self.assertEqual((b['week_in'], b['week_gov']), (9_000, 9_000))
+            cap = biz.spec_for('slots', True)['cap']
+            got = biz.earn(db, b, 10**9, at, 'Казино', retained=10**9)
+            self.assertEqual(got, cap)                                    # the whole ceiling is still there
+            self.assertEqual(biz.row(db, slots)['week_in'], cap + 9_000)  # reports still show both incomes
+            self.assertEqual(biz.earn(db, b, 10**9, at, 'Казино', retained=10**9), 0)
+            next_week = biz.week_of(db, biz.row(db, slots), close + 5 * 86400)
+            self.assertEqual((next_week['week_in'], next_week['week_gov']), (0, 0))
+
+
 if __name__ == '__main__':
     unittest.main()

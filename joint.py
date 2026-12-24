@@ -219,10 +219,8 @@ def describe(db,c,u,q,t):
         body.update(kind=k,on=on,title=('Подключить ' if on else 'Отключить ')+label+' · '+biz.money(cost)+'/день')
     elif op=='supply':
         seller,n=q.get('seller'),q.get('n')
-        src=biz.row(db,seller) if type(seller) is int else None
-        need(src and src['c']==c and src['status']=='live' and kind in city.SUPPLY.get(src['kind'],[]),'Поставщик недоступен')
+        city.supplier(db,c,bid,kind,seller,n)
         need(not city.supply(db,bid,bank.day(t+bank.DAY)),'Уже есть действующая поставка')
-        need(type(n) is int and n>0 and n==city.plan(db,seller,src['kind'])['ask'],'Цена поставки изменилась')
         body.update(seller=seller,n=n,parts={u:n},title=f'Поставка от №{seller} на 7 дней · 5% выручки')
     else:
         raise ValueError('Неизвестное решение')

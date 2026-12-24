@@ -55,6 +55,8 @@ LANDMARKS = ['Центральный стадион', 'Аэропорт', 'Ба�
 STAFF = {'security': ('Охранник', 125), 'lawyer': ('Юрист', 200), 'finance': ('Финдиректор', 600),
          'director': ('Директор', 900)}
 ROLES = ['Академия', 'Тренерский штаб', 'Стадион', 'Нападающий', 'Защитник']
+MAX_ASK = 50_000
+MANAGE = 2500        # basis points: district, brand, supplier price and the football squad need a 25% share
 
 
 def schema(db):
@@ -130,7 +132,41 @@ def fixtures(db, c, t):
 
 
 def supply(db, bid, d):
-    return db.execute('SELECT seller,amount,expires FROM city_contract WHERE buyer=? AND expires>=? ORDER BY t DESC LIMIT 1', (bid,d)).fetchone()
+    """The current delivery of a live supplier. A sold, merged or bankrupt supplier delivers nothing,
+    and a supplier sharing an owner with the buyer is a delivery to oneself and gives no demand."""
+    for seller, amount, expires in db.execute("""SELECT d.seller,d.amount,d.expires FROM city_contract d JOIN biz s ON s.id=d.seller
+            WHERE d.buyer=? AND d.expires>=? AND s.status='live' ORDER BY d.t DESC""", (bid, d)).fetchall():
+        if not shared(db, bid, seller):
+            return seller, amount, expires
+    return None
+
+
+def shared(db, a, b):
+    """True when two firms have at least one owner in common."""
+    return bool(first(db, 'SELECT 1 FROM biz_share x JOIN biz_share y ON x.u=y.u WHERE x.biz=? AND y.biz=?', a, b))
+
+
+def min_ask(kind):
+    """A week of deliveries costs at least one day of the supplier's own running costs (at most MAX_ASK)."""
+    from business import KINDS
+    return min(MAX_ASK, KINDS[kind]['cost'])
+
+
+def supplier(db, c, bid, kind, seller, n):
+    """Check a delivery offer for firm bid before it is proposed and again when it is signed."""
+    from business import row
+    src = row(db, seller) if type(seller) is int else None
+    need(src and src['c']==c and src['status']=='live' and kind in SUPPLY.get(src['kind'],[]), 'Поставщик недоступен')
+    need(not shared(db, bid, seller), 'Поставка самому себе недоступна')
+    ask = plan(db, seller, src['kind'])['ask']
+    need(type(n) is int and n>0 and n==ask, 'Поставщик сменил цену')
+    need(ask>=min_ask(src['kind']), f"Цена поставщика ниже минимальной {min_ask(src['kind']):,} ₽".replace(',', ' '))
+    return src
+
+
+def manages(shares, u):
+    """District, brand, supplier price and squad changes: at least a 25% share, or the largest holder."""
+    return shares.get(u, 0) >= MANAGE or next(iter(shares), None) == u
 
 
 def effect(db, b, d, plans):
@@ -282,7 +318,10 @@ def action(db,c,u,q,t):
         db.execute('DELETE FROM city_vote WHERE biz=?',(bid,))
         db.execute('INSERT INTO city_plan(biz,brand,zone,tariff) VALUES(?,?,?,?) ON CONFLICT(biz) DO UPDATE SET tariff=excluded.tariff',(bid,'',DEFAULT[kind],tariff))
         return 'Тариф принят большинством'
-    # mine() above checks live membership in this chat. Every positive share grants management.
+    # mine() above checks live membership in this chat. Any share may train staff, open branches and book broadcasts;
+    # district, brand, supplier price and the squad need a 25% share.
+    if op in ('configure','team'):
+        need(manages(shares,u), 'Нужно не меньше 25% доли')
     p = plan(db,bid,kind)
     if op=='configure':
         zone,tariff=q.get('zone'),q.get('tariff')
@@ -290,7 +329,8 @@ def action(db,c,u,q,t):
         need(zone not in branch_zones(db,bid),'Здесь уже есть филиал')
         need(len(shares)==1 or tariff==p['tariff'],'По тарифу нужно голосование')
         ask=q.get('ask',0)
-        need(type(ask) is int and 0<=ask<=50000 and (not ask or kind in SUPPLY),'Цена поставки до 50 000 ₽')
+        need(type(ask) is int and (not ask or kind in SUPPLY),'Это предприятие не поставляет')
+        need(not ask or min_ask(kind)<=ask<=MAX_ASK,f'Цена поставки от {min_ask(kind):,} до {MAX_ASK:,} ₽'.replace(',',' '))
         db.execute("""INSERT INTO city_plan(biz,brand,zone,tariff,supplier_price) VALUES(?,?,?,?,?)
             ON CONFLICT(biz) DO UPDATE SET brand=excluded.brand,zone=excluded.zone,tariff=excluded.tariff,supplier_price=excluded.supplier_price""",
             (bid,brand(q.get('name')),zone,tariff,ask))
@@ -320,9 +360,7 @@ def action(db,c,u,q,t):
     elif op=='supply':
         seller=q.get('seller')
         need(type(seller) is int and not supply(db,bid,bank.day(t+DAY)),'Уже есть действующая поставка')
-        src=biz.row(db,seller)
-        need(src and src['c']==c and src['status']=='live' and kind in SUPPLY.get(src['kind'],[]),'Поставщик недоступен')
-        need(n==plan(db,seller,src['kind'])['ask'] and type(n) is int and n>0,'Поставщик сменил цену')
+        src=supplier(db,c,bid,kind,seller,n)
         biz.pay(db,c,u,n,t,'Поставка от №'+str(seller))
         biz.week_of(db,src,t)
         db.execute('UPDATE biz SET kassa=kassa+?,week_in=week_in+?,total_in=total_in+? WHERE id=?',(n,n,n,seller))

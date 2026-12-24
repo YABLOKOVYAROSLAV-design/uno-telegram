@@ -2,14 +2,15 @@
 
 Week (Moscow time)
 - Monday: up to 2 random scenarios are drawn for every club that has live businesses and announced in the group.
-  A scenario is drawn only if at least 2 different teams could fill at least one of its roles,
+  A scenario is drawn only if at least 2 teams with no common member could fill at least one of its roles,
   only from the tiers open on that date, and only if the club fund can pay its budget.
 - Until Wednesday 20:00 a team (a joint holding, or one player with the firms they mainly own outside holdings)
   submits a sealed price up to the budget and puts its own businesses into the roles. A team can change its bid.
   Подряд: a role can also go to another team's business. That team confirms before the bids close,
   otherwise the role counts as empty. The subcontractor's business is paid its part like the team's own businesses.
 - Wednesday 20:00: the lowest price wins after a 5% discount per upgrade level of the participating firms
-  (sum of levels above 1, at most 30%). A single bid is paid at most 80% of the budget.
+  (sum of levels above 1, at most 30%). A single bid is paid at most 80% of the budget; bids of teams
+  that share a member (a player in a holding who also bids alone) count as one bid for this cap.
   Every empty role sends 25% of the payment back to the fund. No bids: the budget is added to next week's first contract.
 - Thursday to Monday: the payment reaches the cash desks of the participating firms in 5 equal daily parts
   and is distributed to the owners by shares like ordinary revenue.
@@ -35,7 +36,6 @@ DISCOUNT = 5                         # percent per upgrade level of the particip
 MAX_DISCOUNT = 30
 FLOOR = 50                           # percent of the budget a bid must ask at least
 CAP = 800_000
-MIN_TEAMS = 2
 # Tier 1 only for two weeks, then tiers 1–2 for two weeks, then all tiers.
 START = os.environ.get('GOV_START', '2026-12-21')
 SCHEDULE = ((14, 1), (28, 2))
@@ -163,9 +163,17 @@ def fits(team, scenario):
     return any(kinds.intersection(k) for _, k in roles(scenario))
 
 
+def rivals(groups):
+    """True when at least two of the member sets have no player in common.
+    One player in a holding and alone, or in two holdings, is not their own competitor."""
+    groups = [set(x) for x in groups]
+    return any(not a & b for n, a in enumerate(groups) for b in groups[n + 1:])
+
+
 def eligible(db, c, top):
     all_ = teams(db, c)
-    return [i for i, s in enumerate(SCENARIOS) if s[0] <= top and sum(fits(x, i) for x in all_.values()) >= MIN_TEAMS]
+    return [i for i, s in enumerate(SCENARIOS)
+            if s[0] <= top and rivals([x['members'] for x in all_.values() if fits(x, i)])]
 
 
 def busy(db, bid):
@@ -291,8 +299,13 @@ def counts(db, owners, cid, team, bid):
     if owner == team:
         return True
     sub = subcontracts(db, cid, team).get(bid)
-    # One business works for one bid of a contract: the owner's own bid comes first.
-    return bool(sub and sub == (owner, 'yes')) and not own_bid(db, cid, owner, bid)
+    # One business works for one bid of a contract: the owner's own bid comes first,
+    # then the first team that got a confirmed subcontract.
+    if not (sub and sub == (owner, 'yes')) or own_bid(db, cid, owner, bid):
+        return False
+    first_ = db.execute("SELECT team FROM gov_sub WHERE contract=? AND biz=? AND owner=? AND status='yes' ORDER BY t,rowid LIMIT 1",
+                        (cid, bid, owner)).fetchone()
+    return bool(first_ and first_[0] == team)
 
 
 def taken(db, owners, c, cid, bid):
@@ -326,7 +339,9 @@ def award(db, g, t):
         return
     offers.sort(key=lambda b: (score(db, b), b['price'], b['t']))
     win = offers[0]
-    pay = win['price'] if len(offers) > 1 else min(win['price'], g['budget'] * SINGLE // 100)
+    # Bids of teams that share a player are one competitor: a decoy second bid does not lift the 80% cap.
+    people = [(owners[b['team']]['members'] if b['team'] in owners else set()) | {b['u']} for b in offers]
+    pay = win['price'] if rivals(people) else min(win['price'], g['budget'] * SINGLE // 100)
     filled = [(n, i) for n, i in enumerate(win['roles']) if i]
     missing = len(roles(g['scenario'])) - len(filled)
     firms_pay = pay * max(0, 100 - MISSING * missing) // 100
@@ -372,7 +387,8 @@ def pay_day(db, g, t):
             if n <= 0:
                 continue
             b = biz.week_of(db, b, t)
-            db.execute('UPDATE biz SET kassa=kassa+?,week_in=week_in+?,total_in=total_in+? WHERE id=?', (n, n, n, bid))
+            # week_gov keeps this out of the weekly turnover ceiling of slots and bookmakers (business.earn).
+            db.execute('UPDATE biz SET kassa=kassa+?,week_in=week_in+?,week_gov=week_gov+?,total_in=total_in+? WHERE id=?', (n, n, n, n, bid))
             db.execute('UPDATE gov_role SET paid=paid+? WHERE contract=? AND role=?', (n, g['id'], role))
             biz.note(db, b, t, 'earn', n, f'Госзаказ «{title}» · часть {parts} из {PARTS}')
             if economy.started(db, g['c']) and b['kind'] != 'pawn':
@@ -513,6 +529,8 @@ def answer(db, c, u, q, t):
         need(not busy(db, bid), 'Бизнес уже выполняет госзаказ')
         need(not taken(db, owners, c, g['id'], bid), 'Бизнес уже заявлен в другом госзаказе')
         need(not own_bid(db, g['id'], owner, bid), 'Этот бизнес уже в вашей заявке на этот госзаказ. Уберите его оттуда или откажитесь от подряда')
+        need(not first(db, "SELECT 1 FROM gov_sub WHERE contract=? AND biz=? AND status='yes' AND team<>?", g['id'], bid, key),
+             'Бизнес уже на подряде у другой команды')
     db.execute('UPDATE gov_sub SET status=?,u=?,t=? WHERE contract=? AND team=? AND biz=?',
                ('yes' if yes else 'no', u, t, g['id'], key, bid))
     return 'Подряд подтверждён' if yes else 'Вы отказались от подряда'
