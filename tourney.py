@@ -1,10 +1,13 @@
-"""Турнир дня: a free evening tournament across 21, Poker, Durak and Uno.
+"""Турнир дня: a free evening tournament across 21, Poker, Durak, Uno and (since the New Year season) Мешок.
 
 Every evening 20:00–23:00 Moscow time the tables of these four games run in tournament mode:
 players play on tournament chips, the wallet is never touched. Each finished match gives place points
 (1st 5, 2nd 3, 3rd 1); only matches of three or more players count. Per game only the three best matches count, and every game played at least once
 adds a variety bonus of 3. At 23:00 the bot posts the table to the group and pays 25 000 / 12 000 / 8 000
 from the club fund to the top three among players who played at least two different games.
+Дуэльный круг (since the New Year season): free Снежные дуэли on tournament snowballs 20:00–23:00. Only the first
+duel with each opponent in an evening counts: a win 2 points, a tie 1 each; a player's best 2 duels count (at most 4).
+Duels give no variety bonus and do not count toward the two different table games a prize needs.
 Tied totals share the prizes of the places they hold. No new money is created: prizes only leave the fund,
 and if the fund is short it pays what it has.
 """
@@ -14,7 +17,7 @@ from datetime import datetime
 
 import bank
 
-GAMES = {'21': '21', 'poker': 'Покер', 'durak': 'Дурак', 'uno': 'Уно'}
+GAMES = {'21': '21', 'poker': 'Покер', 'durak': 'Дурак', 'uno': 'Уно', 'bag': 'Мешок'}
 OPEN, CLOSE = 20, 23          # Moscow hours: tables count matches from 20:00 to 22:59:59
 POINTS = (5, 3, 1)            # 1st, 2nd and 3rd place in a match
 BEST = 3                      # matches that count per game
@@ -22,7 +25,9 @@ VARIETY = 3                   # bonus per game played at least once
 PRIZES = (25000, 12000, 8000)
 MIN_GAMES = 2                 # different games needed to take a prize
 MIN_PLAYERS = 3               # a tournament match needs at least three players, so two friends cannot farm points
-CHIPS = {'21': 100, 'durak': 100, 'poker': 1000}   # tournament stack per match, never money
+CHIPS = {'21': 100, 'durak': 100, 'poker': 1000, 'bag': 1000}   # tournament stack per match, never money
+DUEL = 'duel'                 # Дуэльный круг rows in tour_result
+DUEL_WIN, DUEL_TIE, DUEL_BEST = 2, 1, 2
 
 
 def schema(db):
@@ -99,6 +104,9 @@ def club_groups(s):
     if k == '21':
         # Everyone plays against the bank: only players who beat it or tied with it place, by chips won.
         return ranked([q for q in ps if s['paid'][q] > 0], s['paid'])
+    if k == 'bag':
+        import bag
+        return bag.groups(s)
     return []
 
 
@@ -129,6 +137,24 @@ def record(db, c, g, rev, players, groups, names, t=None):
     return got
 
 
+def record_duel(db, c, rev, a, b, winner, names, t=None):
+    """One finished tournament duel (Дуэльный круг). Returns {uid: points} or None when it does not count:
+    after 23:00, after the evening was settled, or when the two already met in a tournament duel this evening."""
+    t = int(time.time() if t is None else t)
+    d = day(t)
+    if a == b or not open_now(t) or db.execute('SELECT 1 FROM tour_day WHERE c=? AND d=?', (c, d)).fetchone():
+        return None
+    if db.execute("""SELECT 1 FROM tour_result x JOIN tour_result y ON y.c=x.c AND y.d=x.d AND y.g=x.g AND y.rev=x.rev
+                     WHERE x.c=? AND x.d=? AND x.g=? AND x.u=? AND y.u=?""", (c, d, DUEL, a, b)).fetchone():
+        return None
+    got = {a: DUEL_TIE, b: DUEL_TIE} if winner is None else {u: DUEL_WIN if u == winner else 0 for u in (a, b)}
+    for u in (a, b):
+        place = 1 if winner in (None, u) else 2
+        db.execute('INSERT OR IGNORE INTO tour_result VALUES(?,?,?,?,?,?,?,?,?)',
+                   (c, d, DUEL, rev, u, names.get(u, 'Игрок'), place, got[u], t))
+    return got
+
+
 def why_not(players):
     """Why a finished tournament match gave no points, for the table log and the group post."""
     if len(set(players)) < MIN_PLAYERS:
@@ -139,16 +165,22 @@ def why_not(players):
 def standings(db, c, d):
     people = {}
     for u, name, g, pts in db.execute('SELECT u,name,g,pts FROM tour_result WHERE c=? AND d=? ORDER BY t', (c, d)):
-        x = people.setdefault(u, dict(u=u, name=name, games={}, matches=0))
+        x = people.setdefault(u, dict(u=u, name=name, games={}, matches=0, duels=[]))
         x['name'] = name
+        if g == DUEL:
+            x['duels'].append(pts)
+            continue
         x['games'].setdefault(g, []).append(pts)
         x['matches'] += 1
     rows = []
     for x in people.values():
         best = {g: sum(sorted(v, reverse=True)[:BEST]) for g, v in x['games'].items()}
         bonus = VARIETY * len(x['games'])
+        duel = sum(sorted(x['duels'], reverse=True)[:DUEL_BEST])
         rows.append(dict(u=x['u'], name=x['name'], best=best, played={g: len(v) for g, v in x['games'].items()},
-                         matches=x['matches'], bonus=bonus, total=sum(best.values()) + bonus,
+                         matches=x['matches'], bonus=bonus, total=sum(best.values()) + bonus + duel,
+                         duel=dict(points=duel, played=len(x['duels']), counted=min(len(x['duels']), DUEL_BEST),
+                                   wins=x['duels'].count(DUEL_WIN), max=DUEL_WIN * DUEL_BEST),
                          eligible=len(x['games']) >= MIN_GAMES))
     rows.sort(key=lambda r: (-r['eligible'], -r['total'], r['name']))
     return rows
@@ -175,6 +207,8 @@ def money(n):
 
 def line(r):
     parts = [f"{GAMES[g]} {r['best'][g]}" for g in GAMES if g in r['best']]
+    if r.get('duel', {}).get('points'):
+        parts.append(f"дуэли {r['duel']['points']}")
     return ', '.join(parts) + f" · бонус {r['bonus']}"
 
 
@@ -252,4 +286,15 @@ def info(db, c, u, t=None):
     return dict(open=open_now(t), day=d, closes=closes(t), opens=opens(t), settled=bool(settled),
                 prizes=list(PRIZES), points=list(POINTS), best=BEST, variety=VARIETY, minGames=MIN_GAMES, minPlayers=MIN_PLAYERS,
                 games=GAMES, fund=bank.fund_total(db, c), rows=rows[:20], me=me, paid=paid,
-                want=prizes(rows))
+                want=prizes(rows), duel=dict(win=DUEL_WIN, tie=DUEL_TIE, best=DUEL_BEST, max=DUEL_WIN * DUEL_BEST,
+                                             firstOnly=True, variety=False, eligibility=False),
+                double=season_double(db, c, d), updated=t)
+
+
+def season_double(db, c, d):
+    """Новогодний сезон: the club tree at 50% doubles this evening's bank (paid on top from the fund)."""
+    try:
+        import season
+        return season.tour_double(db, c, d)
+    except Exception:
+        return False

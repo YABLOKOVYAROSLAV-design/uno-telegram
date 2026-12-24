@@ -39,6 +39,8 @@ dialog::backdrop{background:#000a}dialog .in{padding:18px 16px calc(18px + env(s
 /* Новогодняя распродажа */
 .sale52{position:relative;overflow:hidden;margin:12px 0;padding:30px 16px 14px;border-radius:22px;border:1px solid #ffd77f55;color:#fff;background:radial-gradient(90% 90% at 85% 40%,#ff5a6e55,transparent 60%),linear-gradient(150deg,#c8243c,#8f1a2c 55%,#5a1020)}
 .sale52::after{content:'';position:absolute;top:-30px;right:46px;width:24px;height:150px;background:linear-gradient(90deg,#d9a441,#ffe7a6 50%,#d9a441);transform:rotate(-42deg);opacity:.85;pointer-events:none}
+.baz53b{display:flex;align-items:center;gap:12px;width:100%;margin:0 0 12px;padding:14px;border-radius:20px;border:1px solid #61e3a255;color:#fff;text-align:left;background:radial-gradient(90% 90% at 100% 100%,#1f8a5e55,transparent 65%),linear-gradient(150deg,#163a33,#13202b)}
+.baz53b svg{flex:none;width:58px;height:58px}.baz53b>span{flex:1;display:grid;gap:2px;min-width:0}.baz53b small{font-size:11px;letter-spacing:1.4px;text-transform:uppercase;font-weight:800;color:#8ef0c0}.baz53b b{font-size:16px}.baz53b em{font-style:normal;font-size:12.5px;color:#c9d6e4}.baz53b i{flex:none;font-style:normal;font-weight:800;color:#cbfc67;white-space:nowrap}
 .sale52 .gl52{position:absolute;top:0;left:0;width:100%;height:22px}
 .sale52>div{position:relative;z-index:1;max-width:72%}
 .sale52 .k52{display:block;font-size:11px;letter-spacing:1.6px;text-transform:uppercase;font-weight:800;color:#ffd77f}
@@ -177,7 +179,7 @@ function render(){
  const inc=S.offers.filter(o=>!o.out)
  $('main').innerHTML=`<section class="card hero">${skyline35()}<small>Капитал бизнеса</small><h1>${rub(S.assets)}</h1><small>${S.pledged?`взносы в складчинах ${rub(S.pledged)}`:`${S.mine.length} предприятий · ${S.listings.length} лотов`}${S.debt?` · <span class="down">долг ломбарду ${rub(S.debt)}</span>`:''}</small></section>
  ${cityBalance37()}
- ${sale52()}
+ ${sale52()}${bazaar53()}
  ${nav36()}
  <section data-space="city">${S.city?'<button class="portal45" onclick="city45()"><span><small>P28 CITY</small>Город клуба</span><strong>Открыть 3D</strong></button>':''}${city22()}${news36()}</section>
  <section data-space="own">
@@ -228,6 +230,12 @@ function count52(){const x=S.rules.sale,[d,h,m]=left52(x.ends);return `<i><b>${d
 function garland52(){let d='M4 2',b='',c=['#ffd77f','#9fdcff','#cbfc67','#ff9aa8']
  for(let i=0;i<8;i++){const a=4+i*44,z=a+44,m=(a+z)/2;d+=`Q${m} 13 ${z} 2`;for(const t of[.3,.7]){const x=(1-t)**2*a+2*(1-t)*t*m+t*t*z,y=2*(1-t)*t*11+2;b+=`<circle cx="${x.toFixed(1)}" cy="${(y+4).toFixed(1)}" r="5" fill="${c[(i*2+(t>.5))%4]}" opacity=".35"/><circle cx="${x.toFixed(1)}" cy="${(y+4).toFixed(1)}" r="2.6" fill="${c[(i*2+(t>.5))%4]}"/>`}}
  return `<svg class="gl52" viewBox="0 0 360 22" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><path d="${d}" fill="none" stroke="#3a0a14" stroke-width="1.4"/>${b}</svg>`}
+function bazaar53(){
+ // Ёлочный базар lives in the season hub of the club; the city screen links there while the season sale runs.
+ if(!S.rules?.sale)return ''
+ const pine=(x,h)=>`<path d="M${x} ${58-h}L${x+h*.34} ${58-h*.42}H${x+h*.2}L${x+h*.44} 58H${x-h*.44}L${x-h*.2} ${58-h*.42}H${x-h*.34}Z" fill="#2f9566"/>`
+ return `<button class="baz53b" onclick="location.replace('/club?open=bazaar'+hash36)"><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="12" y="30" width="40" height="22" fill="#3b2a24"/><rect x="17" y="35" width="30" height="9" rx="1.5" fill="#ffd77f"/>${[0,1,2,3,4].map(i=>`<path d="M${10+i*9} 26h9v5q-4.5 4-9 0Z" fill="${i%2?'#fff':'#d8263f'}"/>`).join('')}<path d="M8 26h48l-3-5H11Z" fill="#f4fbff"/>${pine(8,22)}${pine(56,26)}<path d="M2 56Q32 50 62 56V64H2Z" fill="#e8f4ff"/>${[12,22,32,42,52].map((x,i)=>`<circle cx="${x}" cy="${12+Math.sin(i)*2}" r="2" fill="${['#ffd77f','#ff5a6e','#9fdcff','#cbfc67'][i%4]}"/>`).join('')}</svg><span><small>Ёлочный базар · до 8 января</small><b>Три сезонных базара в городе</b><em>Купить целиком или в складчину, прибыль каждый день</em></span><i>Открыть ↗</i></button>`
+}
 function sale52(){
  const x=S.rules?.sale;if(!x)return ''
  return `<section class="sale52" aria-label="Новогодняя распродажа">${garland52()}<div><small class="k52">Новогодняя распродажа</small><b class="p52">−${x.pct}%</b><span class="w52">на улучшения и новые филиалы</span><div class="cd52" id="cd52">${count52()}</div></div>

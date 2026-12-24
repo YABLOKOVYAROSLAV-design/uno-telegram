@@ -810,7 +810,8 @@ def capital(db, c, u):
     for bid, bp in db.execute("SELECT s.biz,s.bp FROM biz_share s JOIN biz b ON b.id=s.biz WHERE b.c=? AND s.u=? AND b.status='live'", (c, u)).fetchall():
         assets += worth(db, row(db, bid)) * bp // 10000
     pool = bank.first(db, "SELECT coalesce(sum(l.n),0) FROM biz_pledge l JOIN biz_pool p ON p.id=l.pool WHERE p.c=? AND l.u=? AND p.status='open'", c, u)
-    return assets + pool + city.capital(db,c,u), debt(db, c, u)
+    import bazaar   # Ёлочный базар shares at the buyout value and open pledges
+    return assets + pool + city.capital(db,c,u) + bazaar.capital(db,c,u), debt(db, c, u)
 
 
 def safe_capital(db, c, u):

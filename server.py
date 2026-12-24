@@ -1,5 +1,5 @@
 from datetime import date, timedelta
-import club,sport,bank,admin,markets,panel,stocks,business,economy,tourney,season
+import club,sport,bank,admin,markets,panel,stocks,business,economy,tourney,season,duel,bazaar
 import hashlib
 import gzip
 from functools import lru_cache
@@ -331,7 +331,7 @@ def signed(raw):
     photo = user.get("photo_url", "")
     if not isinstance(photo, str) or not photo.startswith("https://") or len(photo) > 4000:
         photo = ""
-    return re.sub(r"(?:_film_[0-9]+|_p28_(?:home|city|durak|poker|nard|mafia|21|casino|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements|uno|sport|sportlive|markets|stocks|business|admin))$","",pairs["start_param"]), str(user["id"]), user["first_name"], photo
+    return re.sub(r"(?:_film_[0-9]+|_p28_(?:home|city|durak|poker|nard|mafia|21|bag|duel_[0-9]+|season|casino|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements|uno|sport|sportlive|markets|stocks|business|admin))$","",pairs["start_param"]), str(user["id"]), user["first_name"], photo
 
 
 # Group membership (since the audit of 24.12.2026). A room key travels in the Mini App link, so anyone who gets
@@ -1191,7 +1191,7 @@ async def portal(request):
         return send_page(request,MARKETS)
     # Direct group and replay links can skip loading the club UI.
     query=request.query.get("tgWebAppStartParam","")
-    direct=request.path=="/" and re.fullmatch(r"[a-zA-Z0-9_-]+",query) and not re.search(r"_p28_(home|city|durak|poker|nard|mafia|21|casino|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements|markets|stocks|business|admin)$",query)
+    direct=request.path=="/" and re.fullmatch(r"[a-zA-Z0-9_-]+",query) and not re.search(r"_p28_(home|city|durak|poker|nard|mafia|21|bag|duel_[0-9]+|season|casino|bank|exchange|transactions|missions|shop|card|rich|profile|settings|achievements|markets|stocks|business|admin)$",query)
     return send_page(request,HTML if direct else CLUB)
 
 notices={}
@@ -1236,7 +1236,37 @@ def panel_wake(chat,game):
 def club_link(username,key,k,text):
     return {'text':text,'reply_markup':{'inline_keyboard':[[{'text':'Открыть админку' if k=='admin' else 'Открыть клуб' if k=='home' else 'Открыть футбол' if k.startswith('sport') else 'Открыть биржу' if k=='stocks' else 'Открыть прогнозы' if k=='markets' else 'Открыть бизнес' if k=='business' else 'Открыть казино' if k=='casino' else 'За стол','url':f'https://t.me/{username}?startapp={key}_p28_{k}'}]]}}
 
+def duel_post(db,username,chat,key,k,text):
+    """Снежная дуэль in the group: a challenge with «Принять» (deep link into the duel) and «Отказаться», or an edit of it."""
+    m=re.match(r"^\[DUEL:(\d+)\]",text)
+    if not m:return None
+    did=int(m[1]);body=text[m.end():][:4050]
+    row=db.execute('SELECT b,msg FROM season_duel WHERE id=?',(did,)).fetchone()
+    if not row:return None
+    if k=='duelx':
+        if not row[1]:return None
+        try:return telegram('editMessageText',dict(chat_id=chat,message_id=row[1],text=body))
+        except HTTPError as e:
+            if e.code!=400:raise
+            return None
+    keyboard=[[{'text':'Принять','url':f'https://t.me/{username}?startapp={key}_p28_duel_{did}'},
+               {'text':'Отказаться' if row[0] else 'Отменить','callback_data':f'duel:no:{did}'}]]
+    message=telegram('sendMessage',dict(chat_id=chat,text=body,reply_markup={'inline_keyboard':keyboard}))
+    db.execute('UPDATE season_duel SET msg=? WHERE id=?',(message['message_id'],did))
+    return message
+
+def duel_callback(callback):
+    """«Отказаться» / «Отменить» under a duel challenge in the group."""
+    message=callback.get("message",{})
+    chat=message.get("chat",{}).get("id")
+    with closing(connect()) as db,db:
+        db.execute('BEGIN IMMEDIATE')
+        answer=duel.callback(db,chat,str(callback["from"]["id"]),callback.get("data",""))
+    return answer
+
 def report10(db,username,chat,key,k,text):
+    if k in ('duel','duelx'):
+        return duel_post(db,username,chat,key,k,text)
     m=re.match(r"^\[P28:(\d+)\]",text) if k=='sport' else None
     if not m:
         return telegram('sendMessage',dict(chat_id=chat,**club_link(username,key,k,text[:4050])))
@@ -1727,6 +1757,29 @@ async def bankpost(request):
         return web.json_response({'error':str(e) if isinstance(e,ValueError) else 'Проверь данные'},status=400)
 
 
+def duel_message(m,username):
+    """Remember the sender's @nick for duel challenges; handle «/дуэль 5000» (or /duel). True when it was the command."""
+    sender=m.get("from",{})
+    text=m.get("text","") or ""
+    is_cmd=text.lstrip().lower().startswith(("/дуэль","/duel"))
+    if not sender.get("username") and not is_cmd:return False
+    p=duel.parse(text) if is_cmd else None
+    if p and p["bot"] and p["bot"].lower()!=username.lower():return True
+    chat=m["chat"]["id"]
+    reply=None
+    with closing(connect()) as db,db:
+        db.execute('BEGIN IMMEDIATE')
+        if sender.get("username") and not sender.get("is_bot"):duel.seen(db,chat,sender["id"],sender["username"])
+        if p is None:return False
+        if not db.execute("SELECT 1 FROM rooms WHERE chat=?",(chat,)).fetchone():
+            reply="Сначала отправьте /club"
+        else:
+            reply=duel.command(db,chat,m)
+    if reply:
+        telegram("sendMessage",{"chat_id":chat,"text":reply,"reply_to_message_id":m.get("message_id")})
+    return True
+
+
 def poll():
     offset=0
     while True:
@@ -1749,10 +1802,13 @@ def poll():
                 try:
                     if "callback_query" in u:
                         cb = u["callback_query"]
-                        answer = vote(cb) if cb.get("data","").startswith("moment:") else rematch(cb)
+                        data = cb.get("data","")
+                        answer = vote(cb) if data.startswith("moment:") else duel_callback(cb) if data.startswith("duel:") else rematch(cb)
                         telegram("answerCallbackQuery", {"callback_query_id":cb["id"],"text":answer,"show_alert":True})
                         continue
                     m=u.get("message",{})
+                    if m.get("chat",{}).get("type") in ("group","supergroup") and duel_message(m,username):
+                        continue
                     match=re.match(r"^/(admin|casino|bank|card|shop|rich|transactions|missions|exchange|wallet|achievements|settings|profile|help|week|month|online|games|top|uno|score|club|durak|21|poker|nard|mafia|nardy|city|cityranks|monopoly|start|today|yesterday|me|versus|eveningcard|ranks|sport|live|matches|balance|bets|sporttop|sportme|sporthistory|sportall|sportstatus|stocks|markets)(?:@(\w+))?(?:\s|$)",m.get("text",""),re.I)
                     if match and (not match[2] or match[2].lower()==username.lower()):
                         chat=m["chat"]["id"]
