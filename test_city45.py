@@ -3,6 +3,7 @@ import unittest
 from contextlib import closing
 
 import bank
+import city
 import business
 import gov
 import joint
@@ -76,3 +77,58 @@ class CityRelease(unittest.TestCase):
         self.assertEqual(p['completed'], '2026-12-28')
         with game.db() as db:
             self.assertEqual(gov.info(db,C-1,'1',game.t)['plaques'],[])
+
+    def test_management_needs_a_quarter(self):
+        game = self.fixture(test_joint.Joint)
+        with closing(game.connect()) as db, db:
+            taxi = business.found(db, C, 'taxi', {'1': 9999, '2': 1}, game.t)
+            kiosk = business.found(db, C, 'kiosk', {'1': 7500, '2': 2500}, game.t)
+            fc = business.found(db, C, 'fc', {'1': 9900, '2': 100}, game.t)
+            db.execute('INSERT INTO city_team VALUES(?,3,2)', (fc,))
+        opts = dict(id=taxi, name='Угон', zone=0, tariff='normal')
+        with self.assertRaisesRegex(ValueError, '25%'):
+            game.send('2', 'configure', **opts)
+        with self.assertRaisesRegex(ValueError, '25%'):
+            game.send('2', 'team', id=fc, role=3, level=2, sell=True)
+        with self.assertRaisesRegex(ValueError, '25%'):
+            game.send('2', 'team', id=fc, role=0, level=0)
+        game.send('2', 'configure', id=kiosk, name='Ровно четверть', zone=1, tariff='normal')
+        game.send('1', 'configure', **dict(opts, name='Такси'))
+        game.send('1', 'team', id=fc, role=3, level=2, sell=True)
+        with closing(game.connect()) as db:
+            self.assertEqual(city.plan(db, taxi, 'taxi')['brand'], 'Такси')
+            self.assertEqual(city.team(db, fc)[3], 1)
+        # with five equal holders the largest one (first in the list) still manages
+        self.assertTrue(city.manages({'a': 2000, 'b': 2000, 'c': 2000, 'd': 2000, 'e': 2000}, 'a'))
+        self.assertFalse(city.manages({'a': 2000, 'b': 2000, 'c': 2000, 'd': 2000, 'e': 2000}, 'b'))
+
+    def test_no_supply_to_oneself_and_minimum_price(self):
+        game = self.fixture(test_world.City)
+        farm = game.act('1', 'buy', kind='farm')['mine'][0]['id']
+        own = game.act('1', 'buy', kind='coffee')['mine'][-1]['id']
+        for ask in (1, city.min_ask('farm') - 1, city.MAX_ASK + 1):
+            with self.assertRaisesRegex(ValueError, 'Цена поставки от 780'):
+                game.change('1', 'configure', id=farm, ask=ask, zone=3, name='Ферма', tariff='normal')
+        game.change('1', 'configure', id=farm, ask=780, zone=3, name='Ферма', tariff='normal')
+        with self.assertRaisesRegex(ValueError, 'самому себе'):
+            game.change('1', 'supply', id=own, seller=farm, n=780)
+        other = game.act('2', 'buy', kind='coffee')['mine'][0]['id']
+        with closing(game.connect()) as db, db:   # an old price below the minimum cannot be bought
+            db.execute('UPDATE city_plan SET supplier_price=1 WHERE biz=?', (farm,))
+        with self.assertRaisesRegex(ValueError, 'ниже минимальной'):
+            game.change('2', 'supply', id=other, seller=farm, n=1)
+        with closing(game.connect()) as db, db:
+            db.execute('UPDATE city_plan SET supplier_price=780 WHERE biz=?', (farm,))
+        game.change('2', 'supply', id=other, seller=farm, n=780)
+        d = bank.day(game.t + bank.DAY)
+        with closing(game.connect()) as db, db:
+            # a self-supply contract signed before the fix gives no demand
+            db.execute('INSERT INTO city_contract VALUES(?,?,?,?,?)', (own, farm, 1, game.t, bank.day(game.t + 7 * bank.DAY)))
+            self.assertIsNone(city.supply(db, own, d))
+            self.assertEqual(city.supply(db, other, d)[0], farm)
+            b = business.row(db, other)
+            with_supply = city.effect(db, b, d, [])[0]
+            db.execute("UPDATE biz SET status='sold' WHERE id=?", (farm,))
+            self.assertIsNone(city.supply(db, other, d))           # a sold supplier no longer delivers
+            self.assertLess(city.effect(db, b, d, [])[0], with_supply)
+        self.assertFalse(game.act('3', 'view')['city']['routes'])

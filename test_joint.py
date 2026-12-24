@@ -63,7 +63,9 @@ class Joint(unittest.TestCase):
         self.assertEqual((self.safe('1'),self.safe('2')),(500000,493500))
         with closing(self.connect()) as db,db:
             other=biz.found(db,C,'taxi',{'1':9999,'2':1},self.t)
-        self.send('2','configure',id=other,name='Такси',zone=3,tariff='normal')
+        with self.assertRaisesRegex(ValueError,'25%'):    # 0.01% no longer manages the district and brand
+            self.send('2','configure',id=other,name='Такси',zone=3,tariff='normal')
+        self.send('1','configure',id=other,name='Такси',zone=3,tariff='normal')
         self.assertTrue(self.make([other,self.ids[0]]))
 
     def test_joint_approval_and_restart(self):
@@ -195,12 +197,19 @@ class Joint(unittest.TestCase):
     def test_supply_charged_to_initiator_only_after_acceptance(self):
         with closing(self.connect()) as db,db:
             seller=biz.found(db,C,'oil',{'3':10000},self.t)
-        self.send('3','configure',id=seller,name='Нефть',zone=3,tariff='normal',ask=700)
-        pid=self.proposal('2','supply',id=self.ids[-1],seller=seller,n=700)
+        self.send('3','configure',id=seller,name='Нефть',zone=3,tariff='normal',ask=50000)   # oil: the 50 000 ₽ ceiling is also the minimum
+        pid=self.proposal('2','supply',id=self.ids[-1],seller=seller,n=50000)
         self.assertEqual(self.safe('2'),500000)
         self.vote('1',pid)
-        self.assertEqual((self.safe('1'),self.safe('2')),(500000,499300))
-        self.assertEqual(self.act('3','view')['mine'][0]['kassa'],700)
+        self.assertEqual((self.safe('1'),self.safe('2')),(500000,450000))
+        self.assertEqual(self.act('3','view')['mine'][0]['kassa'],50000)
+
+    def test_no_supply_between_firms_with_a_common_owner(self):
+        with closing(self.connect()) as db,db:
+            seller=biz.found(db,C,'oil',{'2':100,'3':9900},self.t)
+        self.send('3','configure',id=seller,name='Нефть',zone=3,tariff='normal',ask=50000)
+        with self.assertRaisesRegex(ValueError,'самому себе'):
+            self.send('2','supply',id=self.ids[-1],seller=seller,n=50000)
 
     def test_three_partners_across_firms(self):
         self.transfer(self.ids[-1],'3')
