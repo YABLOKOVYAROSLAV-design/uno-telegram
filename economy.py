@@ -120,7 +120,7 @@ def maintenance(db,t):
 def snapshot(db,c,t,d):
     total=sum(x['value'] for x in bank.wealth(db,c))
     wallets,players=db.execute('SELECT coalesce(sum(safe),0),count(*) FROM b11_user WHERE c=?',(c,)).fetchone()
-    firms,buyers=db.execute("""SELECT count(distinct b.id),count(distinct s.u) FROM biz b JOIN biz_share s ON s.biz=b.id
+    firms,buyers=db.execute("""SELECT count(distinct b.id),count(distinct s.u) FROM biz b JOIN biz_ownership s ON s.biz=b.id
                             WHERE b.c=? AND b.status='live'""",(c,)).fetchone()
     db.execute('INSERT OR IGNORE INTO stats37 VALUES(?,?,?,?,?,?,?,?)',(c,d,t,players,wallets,total,firms,buyers))
     return players,wallets,total,firms,buyers
@@ -128,7 +128,7 @@ def snapshot(db,c,t,d):
 
 def credit_base(db,c,u):
     # Only purchased shares. Escrow, holding reserves and a pawnshop's customer receivables are excluded.
-    return bank.first(db,"""SELECT coalesce(sum(b.invested*s.bp/10000),0) FROM biz b JOIN biz_share s ON b.id=s.biz
+    return bank.first(db,"""SELECT coalesce(sum(b.invested*s.bp/s.scale),0) FROM biz b JOIN biz_ownership s ON b.id=s.biz
         WHERE b.c=? AND s.u=? AND b.status='live'""",c,u)
 
 
@@ -183,7 +183,7 @@ def reset_group(db,c,t,announce):
         db.execute(f'DELETE FROM {table} WHERE {key} IN (SELECT id FROM {parent} WHERE c=?)',(c,))
     db.execute('DELETE FROM biz_market22 WHERE offer IN (SELECT id FROM biz_offer WHERE biz IN (SELECT id FROM biz WHERE c=?))',(c,))
     db.execute('DELETE FROM city_contract WHERE buyer IN (SELECT id FROM biz WHERE c=?) OR seller IN (SELECT id FROM biz WHERE c=?)',(c,c))
-    for table in 'biz_service biz_log biz_offer biz_share city_day city_vote city_team city_branch city_plan'.split():
+    for table in 'biz_service biz_log biz_offer biz_share biz_fine city_day city_vote city_team city_branch city_plan'.split():
         db.execute(f'DELETE FROM {table} WHERE biz IN (SELECT id FROM biz WHERE c=?)',(c,))
     db.execute("CREATE TABLE IF NOT EXISTS past_games37 AS SELECT * FROM b11_games WHERE 0")
     db.execute("INSERT INTO past_games37 SELECT * FROM b11_games WHERE c=?",(c,))
