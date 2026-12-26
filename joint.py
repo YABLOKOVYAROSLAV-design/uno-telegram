@@ -10,7 +10,7 @@ DURATION = 3 * bank.DAY
 SPONSOR = 50_000
 STYLES = ('Каскад', 'Шпиль', 'Близнецы')
 COLORS = ('Мята', 'Янтарь', 'Лёд', 'Коралл')
-ACTIONS = ('jointLook', 'joint', 'jointIn', 'jointOut', 'jointSponsor', 'jointClose', 'jointAdd', 'jointRemove', 'resolve')
+ACTIONS = ('boardRole','jointLook', 'joint', 'jointIn', 'jointOut', 'jointSponsor', 'jointClose', 'jointAdd', 'jointRemove', 'resolve')
 DECISIONS = ('sell', 'upgrade', 'service', 'supply')
 
 
@@ -138,6 +138,14 @@ def describe(db,c,u,q,t):
     """Only store validated fields. Recompute the same quote before final approval."""
     import business as biz
     op=q['op']
+    if op=='boardRole':
+        import board
+        h,role=q.get('h'),q.get('role')
+        people=active(db,c,u,h)
+        need(role in board.ROLES,'Выберите должность')
+        name=first(db,'SELECT name FROM joint38 WHERE id=?',h)
+        return dict(op=op,h=h,ids=firms(db,h),role=role,
+                    title=f'{name} · {biz.name_of(db,c,u)} · {role} (без смены прав)'),set(people)
     if op=='joint':
         ids=q.get('ids')
         need(isinstance(ids,list) and len(ids)>=2 and all(type(i) is int for i in ids)
@@ -147,6 +155,7 @@ def describe(db,c,u,q,t):
         need(badge in BADGES,'Выберите эмблему')
         for bid in ids:
             biz.mine(db,c,u,bid)
+            need(not in_gov_bid(db,bid),'Компания участвует в заявке госзаказа. Дождитесь итогов')
             need(not holding(db,bid),'Компания уже входит в совместный холдинг')
         shares={str(i):biz.holders(db,i) for i in ids}
         if 'shares' in q:
@@ -184,6 +193,8 @@ def describe(db,c,u,q,t):
         amounts=active(db,c,u,h)
         name,until=db.execute('SELECT name,sponsor FROM joint38 WHERE c=? AND id=?',(c,h)).fetchone()
         body=dict(op=op,h=h,ids=firms(db,h),title='Закрыть «'+name+'» и вернуть взносы')
+        if op=='jointClose':
+            need(not any(in_gov_bid(db,i) for i in body['ids']),'Дождитесь итогов госзаказа')
         if op=='jointSponsor':
             need(until<bank.day(t+bank.DAY),'Спонсорство ещё действует')
             parts=sponsor_parts(amounts)
@@ -264,6 +275,10 @@ def resolve(db,c,u,q,t):
     if sum(votes.values())+1<len(votes):return 'Ваше согласие принято'
     delete_proposal(db,pid)
     op=body['op']
+    if op=='boardRole':
+        db.execute('INSERT INTO board_policy(h,u,role) VALUES(?,?,?) ON CONFLICT(h,u) DO UPDATE SET role=excluded.role',
+                   (body['h'],author,body['role'] if body['role']!='Без должности' else ''))
+        return 'Роль согласована. Права и доли сохранены'
     if op=='joint':
         h=db.execute('INSERT INTO joint38(c,name,badge) VALUES(?,?,?)',(c,body['name'],body['badge'])).lastrowid
         db.executemany('INSERT INTO joint_firm38 VALUES(?,?)',[(i,h) for i in body['ids']])
@@ -335,7 +350,7 @@ def info(db,c,u,t):
     def company(i):
         b=biz.row(db,i)
         name=city.plan(db,i,b['kind'])['brand'] or biz.KINDS[b['kind']]['name']
-        return dict(id=i,name=name,kind=b['kind'],mine=biz.holders(db,i).get(u,0)/100,
+        return dict(id=i,name=name,kind=b['kind'],mine=biz.holders(db,i).get(u,0)/biz.unit(db,i),
                     profit=b['week_in']-b['week_cost'] if b['w']==bank.week(t) else 0)
     groups=[]
     for h,name,badge,sponsor in db.execute('''SELECT g.id,g.name,g.badge,g.sponsor FROM joint38 g

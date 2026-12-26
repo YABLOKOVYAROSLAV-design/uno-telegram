@@ -360,7 +360,7 @@ def has_firm(db, c, u):
     try:
         import business
         return any('revenue' in business.KINDS[k] for k, in db.execute(
-            "SELECT b.kind FROM biz b JOIN biz_share s ON s.biz=b.id WHERE b.c=? AND s.u=? AND b.status='live'", (c, u)))
+            "SELECT b.kind FROM biz b JOIN biz_ownership s ON s.biz=b.id WHERE b.c=? AND s.u=? AND b.status='live'", (c, u)))
     except sqlite3.OperationalError:
         return False
 
@@ -1300,7 +1300,7 @@ def firms(db, c, u, t):
     """Firms with a daily revenue where the player holds a share: where a season boost can go."""
     import business, city
     out = []
-    for bid, kind, level in db.execute("SELECT b.id,b.kind,b.level FROM biz b JOIN biz_share s ON s.biz=b.id "
+    for bid, kind, level in db.execute("SELECT b.id,b.kind,b.level FROM biz b JOIN biz_ownership s ON s.biz=b.id "
                                        "WHERE b.c=? AND s.u=? AND b.status='live' ORDER BY b.id", (c, u)).fetchall():
         if 'revenue' not in business.KINDS[kind]:
             continue

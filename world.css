@@ -165,3 +165,12 @@ html[data-p30-page=sport] #tally37{display:grid;position:relative;grid-template-
 html[data-p30-page=business] body[data-space36=group] #main>section.hero,html[data-p30-page=business] body[data-space36=group] #main>.ledger37{display:none!important}
 #main .council38 button.go{white-space:normal;line-height:1.35}
 #main [data-space=group]>section[hidden]{display:none!important}
+
+.board45 {min-width:0;overflow-wrap:anywhere}
+.board45 .sky45 {display:block;width:100%;padding:0;background:radial-gradient(ellipse at center,#1d415b,#0d1728);border:1px solid #37536a;border-radius:18px}
+.board45 .sky45 svg {display:block;max-height:200px}
+.board45 .track45 {height:5px;border-radius:4px;background:#233449;margin:3px 0 12px}
+.board45 .track45 i {display:block;height:100%;border-radius:4px}
+.board45 summary {padding:13px 0;min-height:44px;cursor:pointer}
+.board45 .row {gap:8px;flex-wrap:wrap}
+.board45 select {max-width:100%}
